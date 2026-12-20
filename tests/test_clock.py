@@ -323,6 +323,68 @@ class TimeDate(unittest.TestCase):
         self.assertIn('-15°F feels -32°', {x[0] for x in self.frames(w)})   # 17 with the F
 
 
+class TimeNotSet(unittest.TestCase):
+    def frames(self, w, seconds=60):
+        out = []
+        for tenth in range(seconds * 10):
+            l1, l2, c = screens.frame(datetime(2026, 12, 20, 12, 56, 7), w, {}, t=tenth / 10,
+                                      time_known=False)
+            self.assertEqual((len(l1), len(l2)), (16, 16))
+            out.append((l1.strip(), l2.strip(), c))
+        return out
+
+    def test_a_guessed_time_is_never_shown(self):
+        for w in (feed(), None, feed('watch'), feed('warning', banner='Tornado Warning')):
+            for l1, l2, c in self.frames(w):
+                self.assertNotIn('12:56', l1 + l2)
+                self.assertNotIn('12/20', l1 + l2)
+
+    def test_it_says_so_in_magenta_and_still_shows_the_weather(self):
+        f = self.frames(feed())
+        self.assertEqual(f[0][:2], ('Setting the time', 'Needs internet'))
+        self.assertIn(('29°F  feels 22°F', 'Wind NE 6 g12'), {x[:2] for x in f})
+        self.assertEqual({x[2] for x in f}, {'magenta'})
+
+    def test_an_alert_still_wins(self):
+        f = self.frames(feed('warning', banner='Tornado Warning · until 3:45 PM'), 20)
+        self.assertEqual({x[2] for x in f}, {'red'})
+        self.assertTrue(all(x[0] == 'Setting the time' for x in f))
+        self.assertTrue(any('Tornado' in x[1] for x in f))
+
+    def test_night_hours_do_not_darken_it(self):
+        _, _, c = screens.frame(datetime(2026, 12, 20, 23, 30), feed(),
+                                {'night_off': '22:00', 'night_on': '06:00'}, t=0, time_known=False)
+        self.assertEqual(c, 'magenta')
+
+
+class TimeCheckRules(unittest.TestCase):
+    def test_known_once_synced_or_with_a_battery_clock_and_stays_known(self):
+        import os, tempfile
+        from weatherclock import timesync
+        with tempfile.TemporaryDirectory() as d:
+            synced = os.path.join(d, 'synchronized')
+            rtc = os.path.join(d, 'rtc')
+            os.makedirs(os.path.join(rtc, 'rtc0'))
+            with open(os.path.join(rtc, 'rtc0', 'name'), 'w') as f:
+                f.write('sun6i-rtc 1f00000.rtc\n')               # no battery: does not count
+            c = timesync.TimeCheck(synced=synced, rtc_dir=rtc, check=True)
+            self.assertFalse(c.known())
+            open(synced, 'w').close()
+            self.assertTrue(c.known())
+            os.remove(synced)
+            self.assertTrue(c.known())                           # latched
+
+            c2 = timesync.TimeCheck(synced=synced, rtc_dir=rtc, check=True)
+            os.makedirs(os.path.join(rtc, 'rtc1'))
+            with open(os.path.join(rtc, 'rtc1', 'name'), 'w') as f:
+                f.write('rtc-ds1307 0-0068\n')                   # a DS3231 module
+            self.assertTrue(c2.known())
+
+    def test_a_computer_without_timesyncd_is_taken_as_set(self):
+        from weatherclock import timesync
+        self.assertTrue(timesync.TimeCheck(timesyncd=('/nonexistent',)).known())
+
+
 class SelfRepair(unittest.TestCase):
     def screen(self):
         sent, now = [], [0.0]

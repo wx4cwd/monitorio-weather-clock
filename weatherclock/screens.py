@@ -372,8 +372,35 @@ def time_date_frame(now, w, cfg, t, tier):
     return center(top), center(bottom)
 
 
-def frame(now, w, settings=None, t=None):
+UNSET = ('Setting the time', 'Needs internet')
+
+
+def unset_frame(w, cfg, t, tier):
+    """Until the time is known since boot, no screen shows a time: the time
+    screen says it is being set, a warning scrolls under that, and the weather
+    screens still take turns, because an alert matters more than the hour."""
+    alert = alert_text(w) if tier not in ('unknown', 'none') else None
+    if alert and TIER_RANK[tier] >= TIER_RANK['warning']:
+        return center(UNSET[0]), marquee(alert, t, cfg['scroll_step'])
+    screens = [UNSET] + weather_screens(w)
+    if alert:
+        first = (w.get('alerts') or [{}])[0]
+        screens.insert(1, ('Alert', first.get('event') or alert))
+    lengths = [cfg['time_seconds']] + [cfg['weather_seconds']] * (len(screens) - 1)
+    at = t % sum(lengths)
+    for sc, n in zip(screens, lengths):
+        if at < n:
+            break
+        at -= n
+    top, bottom = sc
+    return center(top), marquee(bottom, at, cfg['scroll_step']) if len(bottom) > WIDTH else center(bottom)
+
+
+def frame(now, w, settings=None, t=None, time_known=True):
     """(line1, line2, color) for this moment.
+
+    With `time_known` False the box booted after a power cut and has not had
+    the time from the internet yet, so `now` is a guess and is never shown.
 
     `now` is the local time shown on the clock; `t` is seconds since any fixed
     point (the caller passes time.monotonic()), and decides which face and
@@ -384,6 +411,10 @@ def frame(now, w, settings=None, t=None):
     tier = tier_of(w)
     color = color_for(tier, cfg['calm_color'], flash_on=int(t * 2) % 2 == 0)
     loud = tier in ('watch', 'warning', 'emergency')
+    if not time_known:
+        if not loud:
+            color = 'magenta'        # something is not right; never the calm color
+        return unset_frame(w, cfg, t, tier) + (color,)
     if not loud and in_night(now, cfg['night_off'], cfg['night_on']):
         color = 'off'
 

@@ -16,7 +16,7 @@ import threading
 import time
 from datetime import datetime
 
-from . import bigdigits, lcd, screens, settings, weather, web
+from . import bigdigits, lcd, screens, settings, timesync, weather, web
 
 CONFIG = '/etc/weather-clock.json'
 
@@ -110,9 +110,11 @@ def main():
         except OSError as e:                       # the clock matters more than the page
             print('settings page not started on port %d: %s' % (port, e), flush=True)
 
+    clock = timesync.TimeCheck(check=cfg.get('time_check'))
     while True:
         now = live.current()
-        frame = screens.frame(datetime.now(), feed.current(), now, t=time.monotonic())
+        frame = screens.frame(datetime.now(), feed.current(), now, t=time.monotonic(),
+                              time_known=clock.known())
         display.draw(*frame, style=now.get('digit_style'))
         shown.set(*frame, style=now.get('digit_style'))
         time.sleep(0.1)
