@@ -1,0 +1,229 @@
+"""The 16x2 character screen (an HD44780 or a copy of one) and its RGB
+backlight.
+
+Two ways the screen can be wired, chosen in the settings because nobody has
+opened the box yet:
+
+  gpio  the screen's RS, E and D4-D7 on the board's own pins (4-bit mode)
+  i2c   a PCF8574 "backpack" on the screen, at an address like 0x27
+
+The backlight is three pins, one per color, each on or off. Allwinner pin
+names (PA7, PG6, PL10) are accepted as well as chip/offset numbers.
+
+`Preview` draws the same thing in a terminal, for trying it on a Mac.
+"""
+
+import os
+import sys
+import time
+
+DEGREE = 0xDF          # the degree sign in the HD44780's built-in (A00) characters
+
+RGB = {
+    'off': (0, 0, 0), 'red': (1, 0, 0), 'green': (0, 1, 0), 'blue': (0, 0, 1),
+    'yellow': (1, 1, 0), 'cyan': (0, 1, 1), 'magenta': (1, 0, 1), 'white': (1, 1, 1),
+}
+
+
+def encode(text):
+    """Text to screen bytes. Anything the screen has no character for is '?',
+    never dropped, so a line keeps its length and nothing shifts."""
+    out = bytearray()
+    for ch in text:
+        if ch == '°':
+            out.append(DEGREE)
+        elif 32 <= ord(ch) < 126:      # 126 is an arrow on this ROM, not ~
+            out.append(ord(ch))
+        else:
+            out.append(ord('?'))
+    return bytes(out)
+
+
+# --- pins -----------------------------------------------------------------
+
+def parse_pin(pin):
+    """'PA7' -> ('/dev/gpiochip0', 7); 'PL10' -> ('/dev/gpiochip1', 10);
+    [0, 7] or '0:7' -> ('/dev/gpiochip0', 7). On an H2+/H3 the L bank is on its
+    own chip; every other bank is 32 lines of chip 0."""
+    if isinstance(pin, (list, tuple)):
+        return '/dev/gpiochip%d' % int(pin[0]), int(pin[1])
+    s = str(pin).strip().upper()
+    if ':' in s:
+        c, o = s.split(':')
+        return '/dev/gpiochip%d' % int(c), int(o)
+    if len(s) >= 3 and s[0] == 'P' and s[1].isalpha() and s[2:].isdigit():
+        bank, n = s[1], int(s[2:])
+        if bank == 'L':
+            return '/dev/gpiochip1', n
+        return '/dev/gpiochip0', (ord(bank) - ord('A')) * 32 + n
+    raise ValueError('pin %r: use a name like PA7 or chip:offset like 0:7' % (pin,))
+
+
+class GpioOut:
+    """Output pins through libgpiod's Python binding, either version: Debian 12
+    ships 1.x, Debian 13 ships 2.x, and they share nothing but the name."""
+
+    def __init__(self, pins, consumer='weather-clock'):
+        import gpiod  # only on the box
+        self._set = {}
+        by_chip = {}
+        for name in pins:
+            chip, off = parse_pin(name)
+            by_chip.setdefault(chip, []).append((name, off))
+        for chip, items in by_chip.items():
+            offs = [o for _, o in items]
+            if hasattr(gpiod, 'request_lines'):                       # 2.x
+                from gpiod.line import Direction, Value
+                req = gpiod.request_lines(chip, consumer=consumer, config={
+                    tuple(offs): gpiod.LineSettings(direction=Direction.OUTPUT)})
+                for name, off in items:
+                    self._set[name] = (lambda r, o: lambda v: r.set_value(
+                        o, Value.ACTIVE if v else Value.INACTIVE))(req, off)
+            else:                                                      # 1.x
+                c = gpiod.Chip(chip)
+                for name, off in items:
+                    line = c.get_line(off)
+                    line.request(consumer=consumer, type=gpiod.LINE_REQ_DIR_OUT)
+                    self._set[name] = line.set_value
+
+    def set(self, name, value):
+        self._set[name](1 if value else 0)
+
+
+# --- buses: how one nibble reaches the screen ---------------------------------
+
+class GpioBus:
+    def __init__(self, rs, e, d4, d5, d6, d7, out=None):
+        self.p = dict(rs=rs, e=e, d=[d4, d5, d6, d7])
+        self.out = out or GpioOut([rs, e, d4, d5, d6, d7])
+
+    def nibble(self, n, rs):
+        o = self.out
+        o.set(self.p['rs'], rs)
+        for i, pin in enumerate(self.p['d']):
+            o.set(pin, (n >> i) & 1)
+        o.set(self.p['e'], 1)
+        time.sleep(0.000001)
+        o.set(self.p['e'], 0)
+        time.sleep(0.00005)          # a command takes 37 us; leave room
+
+
+class I2cBus:
+    """PCF8574 backpack, the common wiring: P0 RS, P1 RW, P2 E, P3 backlight,
+    P4-P7 D4-D7. Written with the kernel's i2c-dev, so no library."""
+
+    I2C_SLAVE = 0x0703
+
+    def __init__(self, bus=0, address=0x27, writer=None):
+        if writer is None:
+            import fcntl
+            fd = os.open('/dev/i2c-%d' % int(bus), os.O_RDWR)
+            fcntl.ioctl(fd, self.I2C_SLAVE, int(address))
+            writer = lambda b: os.write(fd, bytes([b]))
+        self.write = writer
+        self.light = 0x08
+
+    def nibble(self, n, rs):
+        b = ((n & 0x0F) << 4) | self.light | (1 if rs else 0)
+        self.write(b | 0x04)
+        self.write(b)
+        time.sleep(0.00005)
+
+
+# --- the screen ------------------------------------------------------------
+
+class Hd44780:
+    def __init__(self, bus):
+        self.bus = bus
+        self.shown = [None, None]
+        self.reset()
+
+    def _byte(self, b, rs):
+        self.bus.nibble(b >> 4, rs)
+        self.bus.nibble(b & 0x0F, rs)
+
+    def command(self, b):
+        self._byte(b, 0)
+        if b in (0x01, 0x02):        # clear and home take 1.5 ms
+            time.sleep(0.002)
+
+    def reset(self):
+        """The datasheet's start-up for 4-bit mode: three 8-bit "function set"s
+        get the controller into a known state whatever it was doing, then a 4-bit one."""
+        time.sleep(0.05)
+        for wait in (0.0045, 0.0045, 0.00015):
+            self.bus.nibble(0x3, 0)
+            time.sleep(wait)
+        self.bus.nibble(0x2, 0)
+        self.command(0x28)           # 4-bit, 2 lines, 5x8 dots
+        self.command(0x0C)           # display on, no cursor
+        self.command(0x06)           # move right after each character
+        self.command(0x01)           # clear
+        self.shown = [None, None]
+
+    def show(self, line1, line2):
+        """Writes only a line that changed, so the clock ticking does not make
+        the other line flicker."""
+        for row, text in enumerate((line1, line2)):
+            data = encode(text)
+            if data == self.shown[row]:
+                continue
+            self.command(0x80 | (0x40 * row))
+            for b in data:
+                self._byte(b, 1)
+            self.shown[row] = data
+
+
+class RgbBacklight:
+    def __init__(self, red, green, blue, active_low=False, out=None):
+        self.pins = (red, green, blue)
+        self.low = active_low
+        self.out = out or GpioOut(list(self.pins))
+        self.color = None
+
+    def set(self, color):
+        if color == self.color:
+            return
+        for pin, on in zip(self.pins, RGB[color]):
+            self.out.set(pin, (not on) if self.low else on)
+        self.color = color
+
+
+class NoBacklight:
+    def set(self, color):
+        pass
+
+
+# --- the Mac preview -----------------------------------------------------------
+
+ANSI = {'off': '40;90', 'red': '41;97', 'green': '42;30', 'blue': '44;97',
+        'yellow': '43;30', 'cyan': '46;30', 'magenta': '45;97', 'white': '47;30'}
+
+
+class Preview:
+    """Draws the screen in a terminal. Characters the real screen cannot show
+    come out as '?' here too, because it goes through the same `encode`."""
+
+    def __init__(self, stream=sys.stdout):
+        self.s = stream
+        self.last = None
+
+    def _text(self, line):
+        return ''.join('°' if b == DEGREE else chr(b) for b in encode(line))
+
+    def draw(self, line1, line2, color):
+        state = (line1, line2, color)
+        if state == self.last:
+            return
+        self.last = state
+        a = ANSI[color]
+        if self.s.isatty():
+            self.s.write('\x1b[H\x1b[2J')
+            self.s.write('+%s+\n' % ('-' * 18))
+            for line in (line1, line2):
+                self.s.write('| \x1b[%sm%s\x1b[0m |\n' % (a, self._text(line)))
+            self.s.write('+%s+  %s\n' % ('-' * 18, color))
+        else:
+            self.s.write('[%s] %s | %s | %s\n' % (time.strftime('%H:%M:%S'),
+                         self._text(line1), self._text(line2), color))
+        self.s.flush()

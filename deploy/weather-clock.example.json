@@ -1,0 +1,16 @@
+{
+  "screen": "preview",
+
+  "gpio": { "rs": "PA?", "e": "PA?", "d4": "PA?", "d5": "PA?", "d6": "PA?", "d7": "PA?" },
+  "i2c": { "bus": 0, "address": "0x27" },
+  "backlight": { "red": "PA?", "green": "PA?", "blue": "PA?", "active_low": false },
+
+  "calm_color": "white",
+  "page_seconds": 4,
+  "clock_24h": false,
+  "night_off": null,
+  "night_on": null,
+
+  "feed_url": "https://dicksonweather.com/api/v1/conditions",
+  "feed_seconds": 60
+}

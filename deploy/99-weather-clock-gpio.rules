@@ -1,0 +1,3 @@
+# Lets the gpio group drive the pins, so the clock does not run as root.
+SUBSYSTEM=="gpio", KERNEL=="gpiochip*", GROUP="gpio", MODE="0660"
+SUBSYSTEM=="i2c-dev", GROUP="i2c", MODE="0660"

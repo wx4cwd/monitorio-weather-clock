@@ -1,0 +1,16 @@
+[Unit]
+Description=Weather clock on the 16x2 screen
+Wants=network-online.target
+After=network-online.target time-sync.target
+
+[Service]
+User=weatherclock
+Group=weatherclock
+SupplementaryGroups=gpio i2c
+WorkingDirectory=/opt/weather-clock
+ExecStart=/usr/bin/python3 -m weatherclock --config /etc/weather-clock.json
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
