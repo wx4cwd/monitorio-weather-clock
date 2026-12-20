@@ -177,3 +177,15 @@ class AlertEnds(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TemperaturePicture(unittest.TestCase):
+    def test_the_picture_fits_by_shortening_feels(self):
+        w = {'status': 'live', 'station': {'temperature_f': 57, 'feels_like_f': 54}}
+        top = screens.weather_screens(w, icons.char('clear'))[0][0]
+        self.assertEqual(top, icons.char('clear') + ' 57°F feels 54°')
+
+    def test_no_room_keeps_the_reading_and_drops_the_picture(self):
+        w = {'status': 'live', 'station': {'temperature_f': -15, 'feels_like_f': -32}}
+        top = screens.weather_screens(w, icons.char('snow'))[0][0]
+        self.assertEqual(top, '-15°F feels -32°')

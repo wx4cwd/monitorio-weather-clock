@@ -351,9 +351,11 @@ def face_for(t, faces):
     return faces[-1][0]
 
 
-def weather_screens(w):
+def weather_screens(w, pic=''):
     """The two-line weather screens, in turn. A reading the station did not
-    send is left out, and a screen with nothing on it is dropped."""
+    send is left out, and a screen with nothing on it is dropped. `pic` is the
+    sky's picture, put before the temperature when a form of the line has
+    room for it; the full wording without it beats a picture."""
     if w is None or w.get('station') is None:
         return [('Weather', 'offline')]
     if w.get('status') == 'down':
@@ -364,12 +366,13 @@ def weather_screens(w):
     t, feels = _num(s.get('temperature_f')), _num(s.get('feels_like_f'))
     temp = None
     if t is not None:
-        temp = '%d°F' % t
-        if feels is not None and feels != t:
-            for form in ('%d°F  feels %d°F', '%d°F feels %d°F', '%d°F feels %d°'):
-                temp = form % (t, feels)
-                if len(temp) <= WIDTH:      # -15°F feels -32°F is 17
-                    break
+        forms = [('%d°F', (t,))]
+        if feels is not None and feels != t:   # -15°F feels -32°F is 17
+            forms = [(f, (t, feels)) for f in ('%d°F  feels %d°F', '%d°F feels %d°F', '%d°F feels %d°')]
+        texts = [f % v for f, v in forms]
+        if pic:
+            texts = [pic + ' ' + x for x in texts] + texts
+        temp = next((x for x in texts if len(x) <= WIDTH), texts[-1])
     wind, gust = s.get('wind_mph'), s.get('wind_gust_mph')
     wind_line = None
     if wind is not None:
@@ -503,12 +506,8 @@ def time_date_frame(now, w, cfg, t, tier, outlook=None, lights=None):
     if alert and TIER_RANK[tier] >= TIER_RANK['warning']:
         return clock, marquee(alert, t, cfg['scroll_step'])   # the time stays up
 
-    weather = weather_screens(w)
     pic = icons.char((outlook or {}).get('sky')) if cfg['show_icons'] else ''
-    if pic and weather and weather[0][0] and w and w.get('status') == 'live':
-        top = pic + ' ' + weather[0][0]
-        if len(top) <= WIDTH:                                  # never at the cost of the reading
-            weather[0] = (top, weather[0][1])
+    weather = weather_screens(w, pic if w and w.get('status') == 'live' else '')
     screens = [None] + weather + extra_screens(now, cfg, outlook, lights)
     if tier == 'unknown' and w is not None:
         screens.insert(1, ("Can't check", 'for alerts'))

@@ -254,7 +254,8 @@ class Shown:
         state = {'codes': [list(lcd.encode(line1)), list(lcd.encode(line2))],
                  'glyphs': bigdigits.glyphs(style or 'rounded'),
                  'color': color,
-                 'text': (lcd.as_text(line1).strip() + ' / ' + lcd.as_text(line2).strip())}
+                 'text': (lcd.as_text(line1, bigdigits.preview_map(style or 'rounded')).strip() + ' / '
+                          + lcd.as_text(line2, bigdigits.preview_map(style or 'rounded')).strip())}
         with self._lock:
             self._state = state
 
