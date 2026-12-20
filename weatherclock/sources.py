@@ -384,7 +384,9 @@ def choose_outlook(cfg, get=get_json):
 def lights(url, get=get_json):
     url = url.rstrip('/')
     eps = get(url + '/api/endpoints')
-    on = [e for e in eps if isinstance(e, dict) and not e.get('hidden')
+    # A smart bulb inside a light (fixture_id: the fan's light kit) is that
+    # light, not another one; a fan is not a light.
+    on = [e for e in eps if isinstance(e, dict) and not e.get('hidden') and not e.get('fixture_id')
           and e.get('kind') != 'fan' and (e.get('state') or {}).get('on') is True]
     nxt = None
     try:

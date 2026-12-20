@@ -78,6 +78,7 @@ class Lights(unittest.TestCase):
                 {'name': 'Fan', 'kind': 'fan', 'state': {'on': True}},          # not a light
                 {'name': 'Hidden', 'kind': 'bulb', 'hidden': True, 'state': {'on': True}},
                 {'name': 'Den', 'kind': 'bulb', 'state': {'on': False}},
+                {'name': 'Lamp bulb 1', 'kind': 'bulb', 'fixture_id': 7, 'state': {'on': True}},
             ],
             'http://lights/api/schedules': {'away': False, 'coming': [
                 {'what': 'Porch Off', 'at': '2026-12-20T23:00:00-06:00', 'skipped': True},
