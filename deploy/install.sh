@@ -21,5 +21,6 @@ cp -r weatherclock /opt/weather-clock/
 
 install -m 0644 deploy/weather-clock.service /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable --now weather-clock
+systemctl enable weather-clock
+systemctl restart weather-clock   # an update must replace the running copy
 systemctl --no-pager status weather-clock | head -5
