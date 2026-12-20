@@ -16,8 +16,13 @@ The original monitor-io case covers every port. This one leaves all of them open
 The microSD card comes out through the back without opening the case: there is a scoop
 in the wall for your fingernail.
 
+The Pi's power button is inside, but a 3 mm hole low on the left side, near the back, lines
+up with it. Push a paperclip or a 2 mm hex key straight in, about 30 mm. A ring inside
+guides it onto the button.
+
 ![Front](previews/front.png)
 ![Back, with the ports](previews/back.png)
+![Left side, with the power button hole](previews/left.png)
 ![Opened up](previews/exploded.png)
 
 ## Power
@@ -31,10 +36,10 @@ as power input".
 | File | What it is |
 |---|---|
 | `weather_clock_case.scad` | OpenSCAD source. Every size is a setting at the top, and the Customizer lists them all. |
-| `stl/tray.stl` | The bottom: floor, the Pi's standoffs, the clock module's pocket. Prints as it lies. |
+| `stl/tray.stl` | The bottom: floor, the Pi's standoffs, the clock module's clip. Prints as it lies. |
 | `stl/shell.stl` | The top: walls, screen face and top. Already flipped upside down for printing. |
 | `stl/fit_test.stl` | Only the back and right walls with the Pi's standoffs. **Print this first.** |
-| `previews/` | The pictures on this page. `section.png` is a cut down the middle. |
+| `previews/` | The pictures on this page. `section.png` is a cut down the middle, `clip.png` the clock module's clip. |
 
 ## Print the fit test first
 
@@ -72,7 +77,6 @@ These are for a Bambu Lab printer with a 0.4 mm nozzle:
 | 4 | M2 x 6 pan or socket head | screen to its posts |
 | 3 | #4 x 3/8" flat head (or M2.5 x 10 countersunk) | shell to tray, from underneath |
 | 4 | rubber bumpers, about 8 mm across and 2 mm tall (3M SJ5302 or similar) | feet |
-| 1 | double-sided foam tape, about 20 x 20 mm | holds the clock module |
 
 Every screw cuts its own thread in the plastic, so no heat-set inserts are needed. Don't
 overtighten them.
@@ -83,8 +87,9 @@ overtighten them.
    row at the top, then fit the four M2 screws. Leave its wires on.
 2. **Pi into the tray.** Fit the microSD first if you like. Put the Pi on its standoffs,
    ports to the back and right, then fit the four M2.5 screws.
-3. **Clock module into its pocket.** It goes battery side up, with its angled pins toward
-   the front. A square of foam tape on the middle pad holds it.
+3. **Clock module into its clip.** It goes battery side up, with its angled pins toward
+   the front. Set it between the four corner stops and press down until the four fingers
+   click over its edges. To take it out, ease the two fingers at one end outward.
 4. **Wire it.** The clock module's jumpers go on the 40-pin header:
 
    | Clock module | Header pin |
@@ -97,9 +102,13 @@ overtighten them.
    Then plug the screen's wires back on the header where they were. Pin 1 is at the end
    of the header nearest the clock module.
 5. **Close it.** Fold the spare wire into the space above the board, then lower the shell
-   straight down. Its notches drop over the ports.
+   straight down. Its notches drop over the ports, and the tab in the back right corner
+   clicks into the tray.
 6. **Screw it shut.** Turn it over and fit the three flat head screws. Stick the four
    bumpers in their pockets.
+
+To open it again, take out the three screws, then put a small flat screwdriver under the
+tab at the back right corner and ease it outward as you lift the shell.
 
 ## Wi-Fi
 
@@ -124,3 +133,5 @@ better behind the board's metal ports.
   - frame 8.6 mm deep on that sheet, 8.9 mm on later drawings (the posts suit both).
 - **Clock module:** 38 x 22 mm, the size sellers give. Measure yours and change
   `rtc_size` if it differs.
+- **Power button:** 8.2 mm from the board's port edge, scaled from the same photos as
+  the ports. If the paperclip misses it, change `power_at` and print the shell again.

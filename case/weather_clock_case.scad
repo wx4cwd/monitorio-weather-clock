@@ -9,15 +9,20 @@
 //   right side  Ethernet, USB-A (a nano Wi-Fi dongle fits here)
 // Power comes in on the barrel jack, 5 V 2 A. The micro USB is OTG only: the Orange Pi One
 // user manual says it "cannot be used as power input".
-// The clock module sits in a pocket on the floor, left of the Pi, battery side up.
+// The clock module snaps into a clip on the floor, left of the Pi, battery side up.
+// A 3 mm hole in the left wall lines up with the Pi's power button: push a paperclip or a
+// 2 mm hex key straight in, about 30 mm, and a ring inside guides it onto the button.
 //
 // Parts
-//   tray    Floor, the low walls, the Pi's standoffs and the clock module's pocket.
+//   tray    Floor, the low walls, the Pi's standoffs and the clock module's clip.
 //           Underneath: four rubber foot pockets and three countersunk screw holes.
 //   shell   Everything above the board: the walls, the top, the screen face with the
 //           screen's window and posts, and three pillars that come down to the floor and
 //           take the screws from underneath. The port openings are notches open at the
-//           bottom edge, so the shell lowers straight down over the ports.
+//           bottom edge, so the shell lowers straight down over the ports. The back right
+//           corner, where the Pi leaves no room for a screw, has a springy tab in the right
+//           wall that clicks into a groove in the tray. To open the case, take out the three
+//           screws, then ease the tab out from below with a small flat screwdriver.
 //   fit_test  The back and right walls with the Pi's standoffs only, about 45 min to print.
 //           Print this first: if the Pi drops onto its standoffs and every plug goes in,
 //           print the rest.
@@ -33,7 +38,6 @@
 //   4x M2 x 6 pan or socket head     screen to its posts (self tapping)
 //   3x #4 x 3/8" flat head           shell to tray, from underneath (or M2.5 x 10)
 //   4x rubber bumpers                8 mm across, about 2 mm tall (3M SJ5302 or similar)
-//   1x square of double-sided foam tape, about 20 x 20 mm, holds the clock module
 //
 // Units mm. X across (+X = right, facing the screen), Y front to back (0 = the front
 // bottom edge), Z up (0 = the desk, not counting the feet).
@@ -76,7 +80,17 @@ win_flare = 1.2;   // chamfer around the window, outside
 rtc_size  = [22, 38];   // measure yours: sellers list 37-38 x 22
 rtc_fit   = 0.6;
 rtc_ledge = 3.5;   // the board rests on corner ledges, components down, battery up
-rtc_wall  = 1.2;
+rtc_finger_t = 1.0;     // the four snap fingers: thin enough to bend in PETG
+rtc_lip   = 0.6;   // how far each finger's lip reaches over the board's edge
+
+/* [Power button] */
+power_hole = 3.0;  // a paperclip or a 2 mm hex key goes through it to the Pi's power button
+
+/* [Back corner hook] */
+hook_w    = 7.6;   // the springy tab on the shell's right wall, at the back corner
+hook_t    = 1.4;
+hook_lip  = 0.7;
+hook_top  = 18;    // where the tab joins the wall: taller bends more easily
 
 /* [Fasteners] */
 s4_pilot = 2.3;
@@ -132,13 +146,23 @@ function face_y(z) = z * tt + wall / ct;   // inside of the screen face at heigh
 // pillars: two at the front corners beside the screen, one at the back left. The back
 // right corner is the board's, so that side is held by the other three.
 pillar_y0 = face_y(split) + pillar_d / 2 + 0.3;
-pillars = [[xi0 + 4, pillar_y0], [xi1 - 4, pillar_y0], [xi0 + 4, yi1 - 4]];
+pillars = [[xi0 + 4, pillar_y0], [xi1 - 4, pillar_y0], [xi0 + 4, yi1 - 3.5]];
 
-// clock module pocket, against the left wall, header end open toward the front
+// clock module pocket, against the left wall, header end toward the front. The left
+// fingers keep 1 mm from the wall so they can bend out as the board snaps in.
 rtc_in = rtc_size + [rtc_fit, rtc_fit];
-rtc_x0 = xi0 + 0.3 + rtc_wall;       // inside of the pocket
-rtc_y1 = pillars[2][1] - pillar_d / 2 - 0.4 - rtc_wall;
+rtc_x0 = xi0 + 1 + rtc_finger_t;     // inside of the pocket
+rtc_y1 = pillars[2][1] - pillar_d / 2 - 0.4 - 1;   // 1 mm end stops behind it
 rtc_y0 = rtc_y1 - rtc_in[1];
+rtc_pcb_top = wall + rtc_ledge + pcb_t;
+
+// the Pi's power button sticks out of its left edge, 8.2 mm from the port edge (estimate)
+power_at = [Xb - 69 - 1.8, Yb - 8.2, pcb_top + 1.75];   // the button's face
+ring_x   = -29;                      // guide ring for the paperclip, short of the button
+
+// back right corner hook: [y from, y to] along the right wall
+hook_y = [yi1 - 2 - hook_w, yi1 - 2];
+hook_z0 = 2.6;                       // the tab's bottom
 
 feet = [[X0 + 9, 9], [X1 - 9, 9], [X0 + 9, D - 9], [X1 - 9, D - 9]];
 
@@ -200,16 +224,42 @@ module pillar(p, z0) {
         translate([p[0] < 0 ? xi0 - 1 : xi1 + 1 - pillar_d, p[1] - pillar_d / 2, split]) cube([pillar_d, pillar_d, H - split]);
     }
 }
+// guide ring near the power button, held up by a web from the top
+module power_guide() {
+    hull() {
+        translate([ring_x, power_at[1], power_at[2]]) rotate([0, 90, 0]) cylinder(d = power_hole + 2.4, h = 2);
+        translate([ring_x, power_at[1] - (power_hole + 2.4) / 2, H - wall - eps]) cube([2, power_hole + 2.4, eps]);
+    }
+}
+module power_cuts() {
+    translate([X0 - 1, power_at[1], power_at[2]]) rotate([0, 90, 0]) {
+        cylinder(d = power_hole, h = ring_x + 3 - X0);
+        cylinder(d1 = power_hole + 2, d2 = power_hole, h = 1 + 1);   // lead-in outside
+    }
+}
+// back right corner: a springy tab in the right wall, its lip snaps into a groove in the tray
+module hook_tab() {
+    x1 = X1; x0 = X1 - hook_t;
+    translate([x0, hook_y[0], hook_z0]) cube([hook_t, hook_w, split - hook_z0 + 0.5]);
+    translate([0, hook_y[1], 0]) rotate([90, 0, 0]) linear_extrude(hook_w)
+        polygon([[x0 + eps, hook_z0], [x0 - hook_lip, hook_z0 + hook_lip], [x0 - hook_lip, hook_z0 + hook_lip + 0.9], [x0 + eps, hook_z0 + hook_lip + 0.9]]);
+}
+module hook_frees() {   // slits beside the tab and a thinner wall behind it, so it bends
+    for (y = [hook_y[0] - 0.8, hook_y[1]]) translate([xi1 - 1, y, split - 1]) cube([wall + 2, 0.8, hook_top - split + 1]);
+    translate([xi1 - 1, hook_y[0], split - 1]) cube([1 + wall - hook_t, hook_w, hook_top - split + 1]);
+}
 module shell() {
     difference() {
         union() {
             intersection() { body(); above(split); }
             intersection() {
-                union() { for (p = pillars) pillar(p, wall + 0.2); lcd_posts(); }
+                union() { for (p = pillars) pillar(p, wall + 0.2); lcd_posts(); power_guide(); }
                 inner();
             }
         }
         port_cuts();
+        power_cuts();
+        hook_frees();
         lcd_window();
         lcd_post_holes();
         for (p = pillars) translate([p[0], p[1], wall]) cylinder(d = s4_pilot, h = 12);
@@ -220,23 +270,33 @@ module shell() {
         for (i = [-6:6]) translate([i * 6 - vent_w / 2, yi1 - 1, 28]) cube([vent_w, wall + 2, 12]);
         for (i = [0:9]) translate([X0 - 1, 18 + i * 6 - vent_w / 2, split + 3]) cube([wall + 2, vent_w, 14]);
     }
+    hook_tab();
 }
 
 // ---------- tray ----------
+// The board sits on four corner ledges, components down, battery up. A stop at each corner
+// keeps it from sliding, and four fingers at the ends of the long sides snap their lips over
+// its edges. Everything stays within 3 mm of the corners and 1 mm of the edges: the
+// header's pins are in the middle of each end, and the battery holder in the middle.
+module rtc_finger(sx) {   // sx = -1 left side, +1 right side; built at x = 0 (the board's edge)
+    h = rtc_pcb_top + 0.1 - wall;    // finger up to the lip's underside
+    mirror([sx < 0 ? 1 : 0, 0, 0]) {
+        translate([0, 0, wall - eps]) cube([rtc_finger_t, 4, h + 1.2 + eps]);
+        // lip: flat underneath, 45 deg on top so the board pushes the finger out
+        translate([0, 0, wall + h]) rotate([90, 0, 0]) mirror([0, 0, 1])
+            linear_extrude(4) polygon([[eps, 0], [-rtc_lip, 0], [-rtc_lip, 0.4], [0, 0.4 + rtc_lip], [eps, 0.4 + rtc_lip]]);
+    }
+}
 module rtc_pocket() {
-    x0 = rtc_x0; y0 = rtc_y0; w = rtc_in[0]; l = rtc_in[1]; h = rtc_ledge + pcb_t + 1.5;
-    difference() {
-        union() {
-            // side and back guides
-            translate([x0 - rtc_wall, y0 + 4, wall - eps]) cube([rtc_wall, l - 4 + rtc_wall, h]);
-            translate([x0 + w, y0 + 4, wall - eps]) cube([rtc_wall, l - 4 + rtc_wall, h]);
-            translate([x0 - rtc_wall, y0 + l, wall - eps]) cube([w + 2 * rtc_wall, rtc_wall, h]);
-            // corner ledges, clear of the parts on the board's underside
-            for (cx = [x0, x0 + w - 4], cy = [y0 + 4, y0 + l - 4])
-                translate([cx, cy, wall - eps]) cube([4, 4, rtc_ledge]);
-            // a pad in the middle for the foam tape, same height as the ledges
-            translate([x0 + w / 2 - 6, y0 + l / 2 - 4, wall - eps]) cube([12, 12, rtc_ledge - 2.8]);
-        }
+    x0 = rtc_x0; y0 = rtc_y0; w = rtc_in[0]; l = rtc_in[1];
+    for (cx = [0, 1], cy = [0, 1]) {
+        lx = cx ? x0 + w - 3 : x0;
+        // ledge under the corner
+        translate([lx, cy ? y0 + l - 3 : y0, wall - eps]) cube([3, 3, rtc_ledge + eps]);
+        // end stop just past the corner
+        translate([lx, cy ? y0 + l : y0 - 1, wall - eps]) cube([3, 1, rtc_ledge + pcb_t + 0.5]);
+        // finger beside the corner
+        translate([cx ? x0 + w : x0, cy ? y0 + l - 4.5 : y0 + 0.5, 0]) rtc_finger(cx ? 1 : -1);
     }
 }
 module tray() {
@@ -245,8 +305,14 @@ module tray() {
             intersection() { body(); below(split); }
             for (h = pi_holes) let(c = bw(h[0], h[1])) translate([c[0], c[1], wall - eps]) cylinder(d = 6, h = standoff + eps);
             rtc_pocket();
+            // the right wall is 1 mm thicker where the hook's groove goes
+            translate([xi1 - 1, hook_y[0] - 1.5, wall - eps]) cube([1 + eps, yi1 - hook_y[0] + 1.5 + eps, split - wall + eps]);
         }
         port_cuts();
+        // hook: a recess the tab sits flush in, and the groove its lip clicks into. The recess
+        // runs 1.4 mm below the tab so a small screwdriver can pull it out to open the case.
+        translate([X1 - hook_t - 0.1, hook_y[0] - 0.2, 1.2]) cube([hook_t + 1.1, hook_w + 0.4, split]);
+        translate([X1 - hook_t - 0.1 - hook_lip - 0.2, hook_y[0] - 0.2, hook_z0 - 0.2]) cube([hook_lip + 0.2 + eps, hook_w + 0.4, hook_lip + 0.9 + 0.5]);
         for (h = pi_holes) let(c = bw(h[0], h[1])) translate([c[0], c[1], pcb_bot - 6]) cylinder(d = m25_tap, h = 7);
         for (p = pillars) translate([p[0], p[1], 0]) csk4(wall + 1);
         for (f = feet) translate([f[0], f[1], -1]) cylinder(d = foot_d, h = foot_dep + 1);
@@ -295,15 +361,19 @@ module rtc() {
     x0 = rtc_x0 + rtc_fit / 2; y0 = rtc_y0 + rtc_fit / 2; z0 = wall + rtc_ledge;
     color("MediumBlue") translate([x0, y0, z0]) cube([rtc_size[0], rtc_size[1], pcb_t]);
     color("Silver") translate([x0 + rtc_size[0] / 2, y0 + rtc_size[1] / 2 + 3, z0 + pcb_t]) cylinder(d = 21, h = 5.5);
-    color("Black") translate([x0 + 2, y0 - 6, z0 - 2.5]) cube([rtc_size[0] - 4, 8, 2.5]);   // angled header, front
-    %translate([x0 + 2, y0 - 20, z0 - 2.6]) cube([rtc_size[0] - 4, 14, 2.6]);              // jumper plugs on it
+    hx = x0 + (rtc_size[0] - 6 * 2.54) / 2;   // 6 pins, 2.54 apart, centred on the end
+    color("Black") translate([hx, y0 - 6, z0 - 2.5]) cube([6 * 2.54, 8, 2.5]);    // angled header, front
+    %translate([hx, y0 - 20, z0 - 2.6]) cube([6 * 2.54, 14, 2.6]);               // jumper plugs on it
 }
 
 // ---------- checks ----------
 lcd_low_z = lcd_u0 * ct - (wall + lcd_depth) * st;   // the screen's lowest back corner
 echo(str("Screen's lowest back corner ", lcd_low_z, " mm above the desk; floor top at ", wall));
 assert(lcd_low_z > wall + 0.5, "screen hits the floor: raise lcd_u0");
-assert(rtc_x0 + rtc_in[0] + rtc_wall < Xb - 69 - 1.8 - 1, "clock pocket hits the Pi's power switch: widen W_in");
+assert(rtc_x0 + rtc_in[0] + rtc_finger_t < power_at[0] - 1, "clock pocket hits the Pi's power button: widen W_in");
+assert(power_at[2] - power_hole / 2 - 1.2 > rtc_pcb_top + 0.4, "power guide ring hits the clock module");
+assert(rtc_y1 + 1 < pillars[2][1] - pillar_d / 2, "clock pocket hits the back left pillar");
+assert(power_at[1] + power_hole / 2 < pillars[2][1] - pillar_d / 2, "power hole cuts the back left pillar");
 assert((lcd_u0 + lcd_holes[1] + 2.5 + lcd_post_d * 0.71) * ct < H - wall, "screen's top posts reach the top: raise H");
 
 // ---------- output ----------
