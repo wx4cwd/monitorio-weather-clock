@@ -13,7 +13,7 @@ import threading
 import time
 from datetime import datetime
 
-from . import lcd, screens, weather
+from . import bigdigits, lcd, screens, weather
 
 CONFIG = '/etc/weather-clock.json'
 
@@ -43,7 +43,7 @@ class Display:
             bus = lcd.I2cBus(i.get('bus', 0), int(str(i.get('address', '0x27')), 0))
         else:
             raise SystemExit('screen must be preview, gpio or i2c, not %r' % kind)
-        self.screen = lcd.Hd44780(bus)
+        self.screen = lcd.Hd44780(bus, glyphs=bigdigits.GLYPHS)
         b = cfg.get('backlight')
         self.light = (lcd.RgbBacklight(b['red'], b['green'], b['blue'],
                                        b.get('active_low', False))
@@ -88,7 +88,7 @@ def main():
             time.sleep(1)
     threading.Thread(target=ask, daemon=True).start()
 
-    screen_cfg = {k: cfg[k] for k in screens.DEFAULTS if k in cfg}
+    screen_cfg = {k: cfg[k] for k in screens.DEFAULTS if k in cfg}  # faces included
     while True:
         display.draw(*screens.frame(datetime.now(), feed.current(), screen_cfg,
                                     t=time.monotonic()))

@@ -37,6 +37,7 @@ class ClockLine(unittest.TestCase):
 
 class Frames(unittest.TestCase):
     def all_lines(self, w, seconds=120, **cfg):
+        cfg.setdefault('faces', [['classic', 1]])
         out = set()
         for tenth in range(seconds * 10):
             l1, l2, c = screens.frame(NOON, w, cfg, t=tenth / 10)
@@ -89,7 +90,7 @@ class Frames(unittest.TestCase):
         self.assertIn('Old: 0 min', lines)
 
     def test_night_turns_the_light_off_except_for_a_watch_or_worse(self):
-        night = dict(night_off='22:00', night_on='06:00')
+        night = dict(night_off='22:00', night_on='06:00', faces=[['classic', 1]])
         late = datetime(2026, 12, 20, 23, 30)
         self.assertEqual(screens.frame(late, feed(), night, t=0)[2], 'off')
         self.assertEqual(screens.frame(late, feed('advisory'), night, t=0)[2], 'off')
@@ -112,7 +113,28 @@ class Frames(unittest.TestCase):
 class Encoding(unittest.TestCase):
     def test_degree_and_unknowns_keep_the_length(self):
         self.assertEqual(lcd.encode('29°F'), bytes([50, 57, 0xDF, 70]))
-        self.assertEqual(lcd.encode('a·b'), b'a?b')
+        self.assertEqual(lcd.encode('a·b'), bytes([97, 0xA5, 98]))
+        self.assertEqual(lcd.encode('a—b'), b'a?b')
+        self.assertEqual(lcd.encode('\x00\x07█'), bytes([0, 7, 0xFF]))
+
+    def test_custom_characters_are_loaded_and_resent(self):
+        from weatherclock import bigdigits
+        sent, now = [], [0.0]
+
+        class Bus:
+            eight_bit = True
+
+            def byte(self, b, rs):
+                sent.append((b, rs))
+
+        s = lcd.Hd44780(Bus(), glyphs=bigdigits.GLYPHS, clock=lambda: now[0])
+        i = sent.index((0x40, 0))
+        rows = [b for b, rs in sent[i + 1:i + 65]]
+        self.assertEqual(rows, [r for g in bigdigits.GLYPHS for r in g])
+        sent.clear()
+        now[0] = 60
+        s.show('a' * 16, 'b' * 16)
+        self.assertIn((0x40, 0), sent)          # sent again with the mode
 
     def test_pin_names(self):
         self.assertEqual(lcd.parse_pin('PA7'), ('/dev/gpiochip0', 7))
@@ -140,6 +162,70 @@ class Encoding(unittest.TestCase):
         b = lcd.I2cBus(writer=out.append)
         b.nibble(0xA, 1)
         self.assertEqual(out, [0xA0 | 0x08 | 0x04 | 1, 0xA0 | 0x08 | 1])
+
+
+class Faces(unittest.TestCase):
+    ROTATE = [['big_time', 20], ['time_temp', 10], ['classic', 12]]
+
+    def test_big_time_keeps_its_colon_in_one_place(self):
+        from weatherclock import bigdigits
+        for h in range(24):
+            for m in (0, 7, 59):
+                top, bottom = screens.big_time(datetime(2026, 12, 20, h, m))
+                self.assertEqual((len(top), len(bottom)), (16, 16), (h, m))
+                self.assertEqual((top[7], bottom[7]), bigdigits.COLON)
+                self.assertEqual(bottom[15], 'a' if h < 12 else 'p')
+
+    def test_big_digits_are_whole_digits(self):
+        from weatherclock import bigdigits
+        top, bottom = screens.big_time(NOON)            # 12:56p
+        self.assertEqual(top[:3] + bottom[:3], ''.join(bigdigits.DIGITS['1']))
+        self.assertEqual(top[12:15] + bottom[12:15], ''.join(bigdigits.DIGITS['6']))
+        top, _ = screens.big_time(datetime(2026, 1, 1, 9, 5))
+        self.assertEqual(top[:3], '   ')                # 9:05, no leading zero
+
+    def test_time_temp_fits_every_temperature_we_could_see(self):
+        w = feed()
+        for temp in (-15, -5, 0, 7, 29, 99, 102, 115):
+            w['station']['temperature_f'] = temp
+            top, bottom = screens.time_temp(NOON, w)
+            self.assertEqual((len(top), len(bottom)), (16, 16), temp)
+            self.assertTrue(top.endswith('°'), temp)
+        w['station']['temperature_f'] = 29
+        top, bottom = screens.time_temp(NOON, w)
+        self.assertTrue(top.startswith('12:56p'))
+        self.assertTrue(bottom.startswith('Sun 20'))
+
+    def test_an_old_or_missing_temperature_is_never_big(self):
+        for w in (None, feed(status='stale'), feed(status='down')):
+            self.assertIsNone(screens.time_temp(NOON, w))
+        w = feed()
+        w['station']['temperature_f'] = None
+        self.assertIsNone(screens.time_temp(NOON, w))
+        # its turn goes to the classic face, which says what is wrong
+        l1, l2, _ = screens.frame(NOON, feed(status='stale'), {'faces': self.ROTATE}, t=25)
+        self.assertEqual(l1, screens.clock_line(NOON))
+
+    def test_faces_take_turns_by_their_seconds(self):
+        f = lambda t: screens.face_for(t, self.ROTATE)
+        self.assertEqual([f(0), f(19.9), f(20), f(29.9), f(30), f(41.9), f(42)],
+                         ['big_time', 'big_time', 'time_temp', 'time_temp',
+                          'classic', 'classic', 'big_time'])
+        self.assertEqual(screens.face_for(5, [['nonsense', 5]]), 'classic')
+
+    def test_a_warning_shows_only_the_scrolling_alert_face(self):
+        w = feed('warning', banner='Tornado Warning · until 3:45 PM')
+        for tenth in range(0, 420, 7):
+            l1, l2, c = screens.frame(NOON, w, {'faces': self.ROTATE}, t=tenth / 10)
+            self.assertEqual(l1, screens.clock_line(NOON))
+            self.assertEqual(c, 'red')
+
+    def test_alert_colors_stay_on_the_big_faces(self):
+        l1, l2, c = screens.frame(NOON, feed('watch'), {'faces': self.ROTATE}, t=5)
+        self.assertEqual(l1, screens.big_time(NOON)[0])
+        self.assertEqual(c, 'yellow')
+        _, _, c = screens.frame(NOON, None, {'faces': self.ROTATE}, t=5)
+        self.assertEqual(c, 'magenta')
 
 
 class SelfRepair(unittest.TestCase):
@@ -211,7 +297,8 @@ class EightBit(unittest.TestCase):
     def test_example_settings_load(self):
         import json, os
         here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        cfg = json.load(open(os.path.join(here, 'deploy', 'weather-clock.example.json')))
+        with open(os.path.join(here, 'deploy', 'weather-clock.example.json')) as f:
+            cfg = json.load(f)
         for name in list(cfg['gpio'].values()) + [cfg['backlight'][c] for c in ('red', 'green', 'blue')]:
             lcd.parse_pin(name)
 

@@ -20,6 +20,8 @@ off. The colors mean, in order of what wins:
 import math
 from datetime import datetime
 
+from . import bigdigits
+
 WIDTH = 16
 
 COLORS = ('off', 'red', 'green', 'blue', 'yellow', 'cyan', 'magenta', 'white')
@@ -33,7 +35,12 @@ DEFAULTS = {
     'clock_24h': False,
     'night_off': None,       # "22:00": backlight off from here...
     'night_on': None,        # "06:00": ...until here, unless there is a watch or worse
+    # The faces take turns, each for its seconds. A warning or emergency shows
+    # the classic face only, so its alert scrolls.
+    'faces': [['big_time', 20], ['time_temp', 10], ['classic', 12]],
 }
+
+FACES = ('big_time', 'time_temp', 'classic')
 
 
 def fit(text):
@@ -156,18 +163,79 @@ def color_for(tier, calm, flash_on=True):
     return calm
 
 
+def big_time(now, h24=False):
+    """12:56 two lines tall. Fixed columns, so the colon never moves:
+    hour 0-2 and 4-6, colon 7, minutes 8-10 and 12-14, a/p in 15."""
+    if h24:
+        hour, mark = now.hour, ' '
+    else:
+        hour, mark = (now.hour % 12 or 12), ('a' if now.hour < 12 else 'p')
+    h = '%2d' % hour
+    m = '%02d' % now.minute
+    ht, hb = bigdigits.big(h)
+    mt, mb = bigdigits.big(m)
+    return (ht + bigdigits.COLON[0] + mt + ' ',
+            hb + bigdigits.COLON[1] + mb + mark)
+
+
+def time_temp(now, w, h24=False):
+    """Small time and day on the left, the temperature big on the right, or
+    None when there is no current temperature to show: a big number that is
+    old or missing would read as now."""
+    if not w or w.get('status') != 'live' or not w.get('station'):
+        return None
+    t = _num(w['station'].get('temperature_f'))
+    if t is None:
+        return None
+    top, bottom = bigdigits.big(str(t))
+    if len(top) + 1 > 10:                       # 102 or -12: close the gaps
+        top, bottom = bigdigits.big(str(t), gap=0)
+    top, bottom = top + '°', bottom + ' '
+    left = WIDTH - len(top)
+    clock = clock_line(now, h24).split()[-1]    # "12:56p"
+    day = '%s %d' % (now.strftime('%a'), now.day)
+    return (clock[:left].ljust(left) + top, day[:left].ljust(left) + bottom)
+
+
+def face_for(t, faces):
+    """Which face is up at time t, by each face's seconds in turn."""
+    faces = [(f, s) for f, s in faces if f in FACES and s > 0] or [('classic', 1)]
+    total = sum(s for _, s in faces)
+    at = t % total
+    for f, s in faces:
+        if at < s:
+            return f
+        at -= s
+    return faces[-1][0]
+
+
 def frame(now, w, settings=None, t=None):
     """(line1, line2, color) for this moment.
 
     `now` is the local time shown on the clock; `t` is seconds since any fixed
-    point (the caller passes time.monotonic()), and decides which reading is up
-    and where the scroll is."""
+    point (the caller passes time.monotonic()), and decides which face and
+    reading are up and where the scroll is."""
     cfg = dict(DEFAULTS, **(settings or {}))
     if t is None:
         t = now.timestamp()
     tier = tier_of(w)
-    line1 = clock_line(now, cfg['clock_24h'])
+    color = color_for(tier, cfg['calm_color'], flash_on=int(t * 2) % 2 == 0)
+    loud = tier in ('watch', 'warning', 'emergency')
+    if not loud and in_night(now, cfg['night_off'], cfg['night_on']):
+        color = 'off'
 
+    face = 'classic'
+    if TIER_RANK.get(tier, 0) < TIER_RANK['warning']:
+        face = face_for(t, cfg['faces'])
+    if face == 'big_time':
+        return big_time(now, cfg['clock_24h']) + (color,)
+    if face == 'time_temp':
+        lines = time_temp(now, w, cfg['clock_24h'])
+        if lines:
+            return lines + (color,)
+        # nothing current to show big: the classic face says why
+
+    line1 = clock_line(now, cfg['clock_24h'])
     pages = reading_pages(w)
     if tier == 'unknown' and w is not None and w.get('station') is not None:
         pages = pages + ['No alert check']
@@ -181,9 +249,4 @@ def frame(now, w, settings=None, t=None):
     else:
         n = slot // 2 if alert else slot
         line2 = fit(pages[n % len(pages)])
-
-    color = color_for(tier, cfg['calm_color'], flash_on=int(t * 2) % 2 == 0)
-    loud = tier in ('watch', 'warning', 'emergency')
-    if not loud and in_night(now, cfg['night_off'], cfg['night_on']):
-        color = 'off'
     return line1, line2, color

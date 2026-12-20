@@ -25,15 +25,27 @@ RGB = {
 }
 
 
+FULL_BLOCK = 0xFF
+MIDDLE_DOT = 0xA5      # the ROM's centered dot (a katakana middle dot on A00)
+
+
 def encode(text):
     """Text to screen bytes. Anything the screen has no character for is '?',
-    never dropped, so a line keeps its length and nothing shifts."""
+    never dropped, so a line keeps its length and nothing shifts.
+    '\\x00'-'\\x07' are our own 8 characters (see bigdigits)."""
     out = bytearray()
     for ch in text:
-        if ch == '°':
+        o = ord(ch)
+        if o < 8:
+            out.append(o)
+        elif ch == '°':
             out.append(DEGREE)
-        elif 32 <= ord(ch) < 126:      # 126 is an arrow on this ROM, not ~
-            out.append(ord(ch))
+        elif ch == '█':
+            out.append(FULL_BLOCK)
+        elif ch == '·':
+            out.append(MIDDLE_DOT)
+        elif 32 <= o < 126:            # 126 is an arrow on this ROM, not ~
+            out.append(o)
         else:
             out.append(ord('?'))
     return bytes(out)
@@ -159,9 +171,10 @@ class Hd44780:
     re-sending the mode settings now and then (never "clear", which blinks)
     recovers a controller that noise has knocked out of its mode."""
 
-    def __init__(self, bus, rewrite_every=5, remode_every=60, clock=time.monotonic):
+    def __init__(self, bus, rewrite_every=5, remode_every=60, clock=time.monotonic, glyphs=None):
         self.bus = bus
         self.rewrite_every, self.remode_every, self._clock = rewrite_every, remode_every, clock
+        self.glyphs = glyphs
         self.shown = [None, None]
         self.reset()
 
@@ -200,6 +213,17 @@ class Hd44780:
         self.command(0x38 if eight else 0x28)   # 8- or 4-bit, 2 lines, 5x8 dots
         self.command(0x0C)           # display on, no cursor
         self.command(0x06)           # move right after each character
+        if self.glyphs:
+            self.load_glyphs(self.glyphs)
+
+    def load_glyphs(self, glyphs):
+        """Our 8 characters into the screen's character memory. Sent again
+        with the mode every minute, so noise cannot leave a digit misshapen."""
+        self.command(0x40)           # character memory, address 0
+        for rows in glyphs[:8]:
+            for r in rows[:8]:
+                self._byte(r & 0x1F, 1)
+        self.shown = [None, None]    # leaves the address in character memory
 
     def show(self, line1, line2):
         """Writes a line that changed, and both lines every `rewrite_every`
@@ -258,7 +282,20 @@ class Preview:
         self.last = None
 
     def _text(self, line):
-        return ''.join('°' if b == DEGREE else chr(b) for b in encode(line))
+        from .bigdigits import PREVIEW
+        out = []
+        for ch, b in zip(line, encode(line)):
+            if b < 8:
+                out.append(PREVIEW.get(ch, '?'))
+            elif b == DEGREE:
+                out.append('°')
+            elif b == FULL_BLOCK:
+                out.append('█')
+            elif b == MIDDLE_DOT:
+                out.append('·')
+            else:
+                out.append(chr(b))
+        return ''.join(out)
 
     def draw(self, line1, line2, color):
         state = (line1, line2, color)
