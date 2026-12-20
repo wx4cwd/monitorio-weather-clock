@@ -465,12 +465,13 @@ class FeedReader(unittest.TestCase):
         now = [0.0]
         answers = [feed()]
 
-        def fetcher(url):
+        def fetch():
             if not answers:
                 raise OSError('no network')
             return answers.pop()
 
-        f = weather.Feed(every=60, give_up=300, fetcher=fetcher, clock=lambda: now[0])
+        f = weather.Feed(clock=lambda: now[0])
+        f.use((('feed', 'x'), fetch, 60))
         f.poll()
         self.assertIsNotNone(f.current())
         for minute in range(1, 7):
@@ -478,6 +479,22 @@ class FeedReader(unittest.TestCase):
             f.poll()
         self.assertEqual(f.error, 'no network')
         self.assertIsNone(f.current())
+
+    def test_a_new_town_forgets_the_old_weather_at_once(self):
+        f = weather.Feed(clock=lambda: 0.0)
+        f.use((('nws', 1, 2), lambda: feed(), 300))
+        f.poll()
+        self.assertIsNotNone(f.current())
+        f.use((('nws', 3, 4), lambda: feed(), 300))
+        self.assertIsNone(f.current())              # not the old town's weather
+        self.assertTrue(f.due())
+
+    def test_a_slow_source_waits_longer_before_offline(self):
+        f = weather.Feed()
+        f.use((('open_meteo', 1, 2), lambda: feed(), 900))
+        self.assertEqual(f.give_up, 2700)
+        f.use((('feed', 'x'), lambda: feed(), 60))
+        self.assertEqual(f.give_up, 300)
 
 
 if __name__ == '__main__':

@@ -1,0 +1,10 @@
+[Unit]
+Description=Weather clock: look for a new release every six hours
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=6h
+RandomizedDelaySec=30min
+
+[Install]
+WantedBy=timers.target

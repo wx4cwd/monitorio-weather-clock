@@ -1,0 +1,10 @@
+[Unit]
+Description=Weather clock: the settings page asked to check or update
+
+[Path]
+# The settings page writes one word here ("check" or "install"); the
+# updater reads it and deletes it before doing anything else.
+PathExists=/var/lib/weather-clock/update-request
+
+[Install]
+WantedBy=paths.target

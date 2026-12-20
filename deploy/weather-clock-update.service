@@ -1,0 +1,13 @@
+[Unit]
+Description=Weather clock: check for and install updates from GitHub
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Root, because installing replaces /opt/weather-clock and the system units.
+# What it does is set by the `updates` setting (ask, auto or off); see
+# weatherclock/update.py.
+WorkingDirectory=/opt/weather-clock
+ExecStart=/usr/bin/python3 -m weatherclock.update
+TimeoutStartSec=20min

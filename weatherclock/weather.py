@@ -1,53 +1,53 @@
-"""Reads Dickson Weather's /api/v1/conditions, which already does the hard
-parts: the station reading, how old it is, the NWS alerts for our point, and
-whether it could ask for them at all.
+"""Asks the weather source on a timer and keeps the last good answer.
 
-The one rule kept here: a feed we cannot reach is not "no alerts". After
+The one rule kept here: a source we cannot reach is not "no alerts". After
 `give_up` seconds without an answer the clock gets None, which shows
 "Weather offline" in magenta, rather than an old all-clear looking current.
+
+Which source to ask (sources.choose) can change while the clock runs: a town
+picked on the settings page. `use` takes the new one, and forgets the old
+answer at once when the place changed.
 """
 
-import json
 import time
-import urllib.request
-
-URL = 'https://dicksonweather.com/api/v1/conditions'
-
-
-def fetch(url=URL, timeout=10):
-    req = urllib.request.Request(url, headers={
-        'user-agent': 'weather-clock/1',
-        'cache-control': 'no-store',
-    })
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        data = json.loads(r.read().decode('utf-8'))
-    if not isinstance(data, dict) or data.get('ok') is not True:
-        raise ValueError('feed answered without ok: true')
-    return data
 
 
 class Feed:
-    """Asks every `every` seconds and keeps the last good answer until it is
-    `give_up` seconds old."""
+    def __init__(self, clock=time.monotonic):
+        self._clock = clock
+        self.key = self._fetch = None
+        self.every = 60
+        self.data = self.got_at = self.asked_at = self.error = None
 
-    def __init__(self, url=URL, every=60, give_up=300, fetcher=fetch, clock=time.monotonic):
-        self.url, self.every, self.give_up = url, every, give_up
-        self._fetch, self._clock = fetcher, clock
-        self.data, self.got_at, self.asked_at, self.error = None, None, None, None
+    @property
+    def give_up(self):
+        # Three missed answers, and never under five minutes.
+        return max(300, 3 * self.every)
+
+    def use(self, chosen):
+        """chosen: (key, fetch, every) from sources.choose, or None."""
+        key, fetch, every = chosen if chosen else (None, None, 60)
+        if key != self.key:
+            self.data = self.got_at = self.asked_at = self.error = None
+        self.key, self._fetch, self.every = key, fetch, every
 
     def due(self):
-        return self.asked_at is None or self._clock() - self.asked_at >= self.every
+        return self._fetch is not None and (
+            self.asked_at is None or self._clock() - self.asked_at >= self.every)
 
     def poll(self):
         """Ask if it is time. Never raises: a failure is kept in `error`."""
         if not self.due():
             return
         self.asked_at = self._clock()
+        key = self.key
         try:
-            self.data = self._fetch(self.url)
-            self.got_at, self.error = self._clock(), None
+            data = self._fetch()
         except Exception as e:  # network, HTTP, bad JSON: all mean "did not hear"
             self.error = str(e) or e.__class__.__name__
+            return
+        if key == self.key:                # the town did not change while it asked
+            self.data, self.got_at, self.error = data, self._clock(), None
 
     def current(self):
         if self.data is None or self.got_at is None:

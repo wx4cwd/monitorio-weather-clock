@@ -49,7 +49,12 @@ class Page(unittest.TestCase):
         self.live = settings.Settings({}, os.path.join(self.dir.name, 'settings.json'))
         self.shown = web.Shown()
         self.shown.set('  12:56:07 PM   ', ' Sun 12/20/2026 ', 'white', 'rounded')
-        self.srv = web.serve(self.live, self.shown, port=0, host='127.0.0.1')
+        self.found = [{'name': 'Dickson', 'label': 'Dickson, Tennessee, US', 'latitude': 36.077,
+                       'longitude': -87.38779, 'country_code': 'US', 'timezone': 'America/Chicago'},
+                      {'name': '<b>x', 'label': '<b>Evil</b>, US', 'latitude': 1, 'longitude': 2,
+                       'country_code': 'US', 'timezone': 'America/Chicago'}]
+        self.srv = web.serve(self.live, self.shown, port=0, host='127.0.0.1',
+                             state_dir=self.dir.name, geocode=lambda name: self.found)
         self.base = 'http://127.0.0.1:%d' % self.srv.server_address[1]
 
     def tearDown(self):
@@ -98,6 +103,44 @@ class Page(unittest.TestCase):
         body = urllib.request.urlopen(self.base + '/').read().decode()
         self.assertNotIn('</script><b>', body)
         self.assertNotIn('<b>', body.split('<script>')[1])
+
+    def test_a_new_box_asks_for_a_town(self):
+        body = urllib.request.urlopen(self.base + '/').read().decode()
+        self.assertIn('Not set yet', body)
+
+    def test_search_lists_towns_escaped(self):
+        body = urllib.request.urlopen(self.base + '/?find=37055').read().decode()
+        self.assertIn('Dickson, Tennessee, US', body)
+        self.assertNotIn('<b>Evil', body)
+        self.assertIn('&lt;b&gt;Evil', body)
+
+    def test_picking_a_town_saves_it_and_a_forged_one_is_refused(self):
+        import urllib.parse, urllib.error
+        data = urllib.parse.urlencode(self.found[0]).encode()
+        urllib.request.urlopen(urllib.request.Request(self.base + '/place', data=data))
+        self.assertEqual(self.live.current()['location']['label'], 'Dickson, Tennessee, US')
+        bad = urllib.parse.urlencode(dict(self.found[0], timezone='Nowhere/Here')).encode()
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(urllib.request.Request(self.base + '/place', data=bad))
+        self.assertEqual(e.exception.code, 400)
+
+    def test_update_buttons_leave_one_word_for_the_updater(self):
+        import urllib.error
+        urllib.request.urlopen(urllib.request.Request(self.base + '/update', data=b'action=install'))
+        with open(os.path.join(self.dir.name, 'update-request')) as f:
+            self.assertEqual(f.read(), 'install')
+        with self.assertRaises(urllib.error.HTTPError):
+            urllib.request.urlopen(urllib.request.Request(self.base + '/update', data=b'action=rm+-rf'))
+
+    def test_a_newer_release_offers_an_update(self):
+        with open(os.path.join(self.dir.name, 'update.json'), 'w') as f:
+            json.dump({'latest': '99.0.0', 'checked_at': 1}, f)
+        body = urllib.request.urlopen(self.base + '/').read().decode()
+        self.assertIn('Update to 99.0.0', body)
+
+    def test_the_feed_choice_shows_only_where_install_named_one(self):
+        body = urllib.request.urlopen(self.base + '/').read().decode()
+        self.assertNotIn('value="feed"', body)
 
 
 if __name__ == '__main__':

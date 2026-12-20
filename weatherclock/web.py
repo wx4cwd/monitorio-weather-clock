@@ -2,21 +2,26 @@
 for each setting. Saving changes the screen at once.
 
 It is on the home network only, with no password, so it offers only picks
-from settings.CHOICES and reads nothing else from a request.
+from settings.CHOICES, a town found by the search (checked by
+settings.clean_place), and two buttons that ask the updater to check or to
+install the newest release. It reads nothing else from a request.
 """
 
 import html
 import json
+import os
 import threading
+import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import bigdigits, lcd
+from . import __version__, bigdigits, lcd, sources
+from .update import newer
 from .font_a00 import FONT
 from .settings import CHOICES, LABELS
 
 ORDER = ['layout', 'time_format', 'date_format', 'time_seconds', 'weather_seconds',
-         'calm_color', 'night_off', 'night_on', 'digit_style']
+         'calm_color', 'night_off', 'night_on', 'digit_style', 'weather_source', 'updates']
 
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -34,16 +39,40 @@ PAGE = """<!doctype html>
           border-radius: 8px; background: #1f6feb; color: #fff; }}
  .saved {{ background: #dafbe1; color: #116329; padding: 10px 12px; border-radius: 8px; margin-bottom: 14px; }}
  .note {{ color: #57606a; font-size: 14px; margin-top: 18px; }}
+ h2 {{ font-size: 17px; margin: 28px 0 4px; }}
+ .town {{ display: flex; gap: 8px; }}
+ .town input {{ flex: 1; min-width: 0; font-size: 16px; padding: 10px; border-radius: 8px; border: 1px solid #c9ced4; }}
+ .town button, .small {{ margin-top: 0; width: auto; padding: 10px 16px; }}
+ .place {{ display: flex; justify-content: space-between; align-items: center; gap: 8px;
+          background: #fff; border: 1px solid #d8dde2; border-radius: 8px; padding: 8px 10px; margin-top: 8px; }}
+ .place button {{ margin: 0; width: auto; padding: 8px 14px; font-size: 15px; }}
+ .now {{ margin: 6px 0 10px; }}
+ .row {{ display: flex; gap: 8px; margin-top: 10px; }}
+ .row button {{ margin: 0; }}
+ .secondary {{ background: #e6e9ed; color: #1f2328; }}
+ .warn {{ background: #fff8c5; color: #4d3800; padding: 10px 12px; border-radius: 8px; margin-top: 8px; }}
 </style></head><body><main>
 <h1>Weather Clock</h1>
 {saved}
 <div class="lcd"><canvas id="glass" width="{cw}" height="{ch}" role="img" aria-label="{alt}"></canvas></div>
+<h2>Your town</h2>
+<p class="now">{town}</p>
+<form method="get" action="/" class="town">
+<input name="find" value="{find}" placeholder="Town or ZIP code" aria-label="Town or ZIP code" maxlength="80">
+<button type="submit">Search</button>
+</form>
+{matches}
+<h2>Settings</h2>
 <form method="post" action="/">
 {fields}
 <button type="submit">Save</button>
 </form>
+{version}
 <p class="note">Alerts always win: red for a warning, yellow for a watch, cyan for an advisory,
 magenta when the clock cannot check for alerts.</p>
+<p class="note">Weather from the <a href="https://www.weather.gov/">National Weather Service</a>
+and <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0). Town search by
+Open-Meteo, using <a href="https://www.geonames.org/">GeoNames</a>.</p>
 </main>
 <script>
 // Draws the screen dot for dot: the same character codes the box sends it,
@@ -109,11 +138,81 @@ LOOKS = {
 CANVAS = (10 * 2 + 16 * 25 + 15 * 5, 10 * 2 + 2 * 40 + 5)     # PAD, cells, gaps
 
 
-def page(current, state, saved=False):
+def _ago(ts):
+    if not ts:
+        return 'never'
+    m = int((time.time() - ts) // 60)
+    if m < 2:
+        return 'just now'
+    if m < 120:
+        return '%d minutes ago' % m
+    return '%d hours ago' % (m // 60)
+
+
+def town_html(current):
+    loc = current.get('location')
+    src = sources.which(current)
+    if src == 'feed':
+        host = urllib.parse.urlparse(current.get('feed_url') or '').hostname or 'its own feed'
+        where = 'Weather comes from %s.' % html.escape(host)
+        if loc:
+            where += ' The clock keeps %s time.' % html.escape(loc['label'])
+        return where
+    if not loc:
+        return 'Not set yet. Search for your town, then pick it.'
+    names = {'nws': 'the National Weather Service', 'open_meteo': 'Open-Meteo'}
+    text = '<strong>%s</strong>. Weather from %s.' % (html.escape(loc['label']), names.get(src, src))
+    if src == 'open_meteo':
+        text += ('<div class="warn">Open-Meteo has no weather alerts, so the light only '
+                 'ever shows the calm color.</div>')
+    return text
+
+
+def matches_html(find, results, error=None):
+    if not find:
+        return ''
+    if error:
+        return '<div class="warn">Could not search right now: %s</div>' % html.escape(error)
+    if not results:
+        return '<div class="warn">No town called &ldquo;%s&rdquo;.</div>' % html.escape(find)
+    out = []
+    for r in results:
+        hidden = ''.join('<input type="hidden" name="%s" value="%s">' % (k, html.escape(str(r[k])))
+                         for k in ('name', 'label', 'latitude', 'longitude', 'country_code', 'timezone'))
+        out.append('<form method="post" action="/place" class="place"><span>%s</span>%s'
+                   '<button type="submit">Use this</button></form>' % (html.escape(r['label']), hidden))
+    return ''.join(out)
+
+
+def version_html(status):
+    if status is None:
+        return ''
+    latest = status.get('latest')
+    lines = ['<h2>Version</h2>', '<p class="now">Version %s.' % html.escape(__version__)]
+    if latest and newer(latest):
+        lines.append(' Version <strong>%s</strong> is out.' % html.escape(latest))
+    elif status.get('checked_at'):
+        lines.append(' Up to date.')
+    lines.append(' Checked %s.</p>' % _ago(status.get('checked_at')))
+    if status.get('installing'):
+        lines.append('<div class="warn">Updating now. The screen will blink when it restarts.</div>')
+    if status.get('error'):
+        lines.append('<div class="warn">%s</div>' % html.escape(status['error']))
+    lines.append('<form method="post" action="/update" class="row">'
+                 '<button class="secondary" name="action" value="check">Check now</button>')
+    if latest and newer(latest):
+        lines.append('<button name="action" value="install">Update to %s</button>' % html.escape(latest))
+    lines.append('</form>')
+    return ''.join(lines)
+
+
+def page(current, state, saved=False, find='', results=None, error=None, status=None):
     fields = []
     for key in ORDER:
         opts = []
         for value, label in CHOICES[key]:
+            if value == 'feed' and not current.get('feed_url'):
+                continue                      # only offered where install named a feed
             v = '' if value is None else str(value)
             sel = ' selected' if current.get(key) == value else ''
             opts.append('<option value="%s"%s>%s</option>' % (html.escape(v), sel, html.escape(label)))
@@ -123,6 +222,8 @@ def page(current, state, saved=False):
     look = LOOKS.get(current.get('lcd_look'), LOOKS['positive'])
     return PAGE.format(
         saved='<div class="saved">Saved. The screen has changed.</div>' if saved else '',
+        town=town_html(current), find=html.escape(find),
+        matches=matches_html(find, results, error), version=version_html(status),
         cw=CANVAS[0], ch=CANVAS[1],
         alt=html.escape(state['text']),
         fields='\n'.join(fields),
@@ -159,7 +260,16 @@ class Shown:
             return dict(self._state)
 
 
-def handler(settings, shown):
+def handler(settings, shown, geocode=sources.geocode, state_dir=None):
+    def status():
+        if not state_dir:
+            return None
+        try:
+            with open(os.path.join(state_dir, 'update.json')) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+
     class H(BaseHTTPRequestHandler):
         def _send(self, code, body, kind='text/html; charset=utf-8', extra=()):
             data = body.encode('utf-8')
@@ -175,21 +285,45 @@ def handler(settings, shown):
         def do_GET(self):
             path = urllib.parse.urlparse(self.path)
             if path.path == '/':
-                saved = 'saved=1' in (path.query or '')
-                return self._send(200, page(settings.current(), shown.get(), saved))
+                q = urllib.parse.parse_qs(path.query or '')
+                saved = q.get('saved') == ['1']
+                find = (q.get('find') or [''])[-1].strip()[:80]
+                results, error = None, None
+                if find:
+                    try:
+                        results = geocode(find)
+                    except Exception as e:
+                        error = str(e) or e.__class__.__name__
+                return self._send(200, page(settings.current(), shown.get(), saved,
+                                            find, results, error, status()))
             if path.path == '/now':
                 return self._send(200, json.dumps(shown.get()), 'application/json')
             return self._send(404, 'Not found', 'text/plain; charset=utf-8')
 
         def do_POST(self):
-            if urllib.parse.urlparse(self.path).path != '/':
+            where = urllib.parse.urlparse(self.path).path
+            if where not in ('/', '/place', '/update'):
                 return self._send(404, 'Not found', 'text/plain; charset=utf-8')
             n = int(self.headers.get('content-length') or 0)
             if n > 4096:
                 return self._send(413, 'Too large', 'text/plain; charset=utf-8')
             form = urllib.parse.parse_qs(self.rfile.read(n).decode('utf-8', 'replace'),
                                          keep_blank_values=True)
-            settings.update({k: v[-1] for k, v in form.items()})
+            form = {k: v[-1] for k, v in form.items()}
+            if where == '/place':
+                if not settings.update({'location': form}):
+                    return self._send(400, 'That place could not be used.', 'text/plain; charset=utf-8')
+            elif where == '/update':
+                action = form.get('action')
+                if action not in ('check', 'install') or not state_dir:
+                    return self._send(400, 'Unknown request', 'text/plain; charset=utf-8')
+                # The updater (root, started by a systemd path unit) reads
+                # only this one word; it never runs anything named here.
+                with open(os.path.join(state_dir, 'update-request'), 'w') as f:
+                    f.write(action)
+                return self._send(303, '', extra=[('location', '/')])
+            else:
+                settings.update(form)
             return self._send(303, '', extra=[('location', '/?saved=1')])
 
         def log_message(self, *args):
@@ -198,8 +332,8 @@ def handler(settings, shown):
     return H
 
 
-def serve(settings, shown, port=80, host='0.0.0.0'):
-    srv = ThreadingHTTPServer((host, port), handler(settings, shown))
+def serve(settings, shown, port=80, host='0.0.0.0', state_dir=None, geocode=sources.geocode):
+    srv = ThreadingHTTPServer((host, port), handler(settings, shown, geocode, state_dir))
     srv.daemon_threads = True
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv

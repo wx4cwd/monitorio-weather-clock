@@ -4,6 +4,12 @@ Every setting is a pick from a fixed list (CHOICES), so the page can never
 store something the screen does not know how to draw, and a form posted by
 anything on the network can at worst choose another listed option.
 
+The one exception is the town (`location`), which comes from a search. It is
+checked field by field (clean_place): numbers in range, a time zone the box
+knows, short text. Its name is only ever shown escaped and its numbers only
+ever sent to the weather services, so a posted place can at worst be
+somewhere else.
+
 Where each value comes from, last wins:
   screens.DEFAULTS
   /etc/weather-clock.json        what install wrote: the wiring, the feed
@@ -13,6 +19,7 @@ Where each value comes from, last wins:
 import json
 import os
 import threading
+from zoneinfo import ZoneInfo
 
 from . import bigdigits, screens
 
@@ -37,6 +44,17 @@ CHOICES = {
     'night_off': [(None, 'Never')] + [('%d:00' % h, '%d:00 PM' % (h - 12)) for h in (20, 21, 22, 23)],
     'night_on': [(None, 'Never')] + [('%d:00' % h, '%d:00 AM' % h) for h in (5, 6, 7, 8)],
     'digit_style': [(k, k.capitalize()) for k in bigdigits.STYLES],
+    'weather_source': [
+        ('auto', 'Automatic, by your town'),
+        ('nws', 'National Weather Service (US, with alerts)'),
+        ('open_meteo', 'Open-Meteo (anywhere, no alerts)'),
+        ('feed', 'The feed named in /etc/weather-clock.json'),
+    ],
+    'updates': [
+        ('ask', 'Show new versions here; I press Update'),
+        ('auto', 'Install new versions by themselves'),
+        ('off', 'Never check'),
+    ],
 }
 
 LABELS = {
@@ -49,7 +67,39 @@ LABELS = {
     'night_off': 'Light off at night from',
     'night_on': 'Light back on at',
     'digit_style': 'Big digit style',
+    'weather_source': 'Weather from',
+    'updates': 'Updates',
 }
+
+DEFAULTS = {'weather_source': 'auto', 'updates': 'ask', 'location': None}
+
+
+def clean_place(p):
+    """A town as the settings keep it, or None if anything about it is off."""
+    if not isinstance(p, dict):
+        return None
+    try:
+        lat, lon = float(p['latitude']), float(p['longitude'])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return None
+    cc = str(p.get('country_code') or '').upper()
+    if not (len(cc) == 2 and cc.isalpha() and cc.isascii()):
+        return None
+    tz = str(p.get('timezone') or '')
+    try:
+        if not tz or len(tz) > 64:
+            raise ValueError
+        ZoneInfo(tz)
+    except Exception:
+        return None
+    name = ' '.join(str(p.get('name') or '').split())[:60]
+    label = ' '.join(str(p.get('label') or name).split())[:100]
+    if not name:
+        return None
+    return {'name': name, 'label': label, 'latitude': round(lat, 4),
+            'longitude': round(lon, 4), 'country_code': cc, 'timezone': tz}
 
 
 def state_path():
@@ -62,6 +112,11 @@ def clean(changes):
     posted "8" finds 8 and "" finds None. Anything else is dropped."""
     out = {}
     for key, value in changes.items():
+        if key == 'location':
+            place = clean_place(value)
+            if place:
+                out['location'] = place
+            continue
         for v, _ in CHOICES.get(key, []):
             if ('' if v is None else str(v)) == str(value):
                 out[key] = v
@@ -85,6 +140,7 @@ class Settings:
     def current(self):
         with self._lock:
             merged = dict(screens.DEFAULTS)
+            merged.update(DEFAULTS)
             merged.update(self._base)
             merged.update(self._saved)      # the page wins, key by key
             return merged

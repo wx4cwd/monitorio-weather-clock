@@ -12,11 +12,13 @@ off). With --preview it is off unless --web-port names a port.
 import argparse
 import json
 import os
+import socket
 import threading
 import time
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
-from . import bigdigits, lcd, screens, settings, timesync, weather, web
+from . import bigdigits, lcd, screens, settings, sources, timesync, weather, web
 
 CONFIG = '/etc/weather-clock.json'
 
@@ -68,6 +70,28 @@ class Display:
             self.light.set(color)
 
 
+def address():
+    """This box's address on the home network, for the setup screen. Opening a
+    UDP socket toward the internet sends nothing; it only asks the system
+    which address it would use."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(('192.0.2.1', 80))
+            return s.getsockname()[0]
+    except OSError:
+        return 'No network'
+
+
+def zone(current):
+    """The town's own time zone, so a box set to another town keeps its time
+    without anybody changing the system's. None: the system's own."""
+    loc = current.get('location')
+    try:
+        return ZoneInfo(loc['timezone']) if loc else None
+    except Exception:
+        return None
+
+
 def test_colors(display):
     for c in screens.COLORS:
         display.draw(screens.fit('Color test'), screens.fit(c), c)
@@ -90,14 +114,18 @@ def main():
     if args.test_colors:
         return test_colors(display)
 
-    feed = weather.Feed(cfg.get('feed_url', weather.URL),
-                        every=cfg.get('feed_seconds', 60))
+    feed = weather.Feed()
 
     # The feed is asked on its own thread: a slow answer (up to 10 s) must not
-    # stop the clock.
+    # stop the clock. Which source it asks is read again every second, so a
+    # town picked on the settings page is used at once.
     def ask():
         while True:
-            feed.poll()
+            try:
+                feed.use(sources.choose(live.current()))
+                feed.poll()
+            except Exception as e:                 # never let the thread die
+                feed.error = str(e)
             time.sleep(1)
     threading.Thread(target=ask, daemon=True).start()
 
@@ -106,15 +134,23 @@ def main():
         0 if args.preview else cfg.get('web_port', 80))
     if port:
         try:
-            web.serve(live, shown, port)
+            state = None if args.preview else os.path.dirname(settings.state_path())
+            web.serve(live, shown, port, state_dir=state if state and os.path.isdir(state) else None)
         except OSError as e:                       # the clock matters more than the page
             print('settings page not started on port %d: %s' % (port, e), flush=True)
 
     clock = timesync.TimeCheck(check=cfg.get('time_check'))
+    here, here_at = address(), time.monotonic()
     while True:
         now = live.current()
-        frame = screens.frame(datetime.now(), feed.current(), now, t=time.monotonic(),
-                              time_known=clock.known())
+        t = time.monotonic()
+        if sources.which(now) is None and clock.known():
+            if t - here_at > 30:                   # the address can arrive late
+                here, here_at = address(), t
+            frame = screens.setup_frame(here, t, now.get('calm_color'))
+        else:
+            frame = screens.frame(datetime.now(zone(now)), feed.current(), now, t=t,
+                                  time_known=clock.known())
         display.draw(*frame, style=now.get('digit_style'))
         shown.set(*frame, style=now.get('digit_style'))
         time.sleep(0.1)

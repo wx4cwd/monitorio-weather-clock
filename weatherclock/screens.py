@@ -203,8 +203,16 @@ def in_night(now, off, on):
 
 
 def tier_of(w):
-    """'unknown' when nobody could ask whether there are alerts."""
-    if not w or w.get('alerts_status') != 'ok':
+    """'unknown' when nobody could ask whether there are alerts.
+
+    'not_offered' is Open-Meteo, which has no alerts anywhere: there is no
+    question to fail to ask, so it is none rather than a box that stays
+    magenta for ever outside the US. The settings page says alerts are off."""
+    if not w:
+        return 'unknown'
+    if w.get('alerts_status') == 'not_offered':
+        return 'none'
+    if w.get('alerts_status') != 'ok':
         return 'unknown'
     return w.get('highest_tier') or 'none'
 
@@ -370,6 +378,16 @@ def time_date_frame(now, w, cfg, t, tier):
     if top == 'ALERT':                                          # a long name scrolls
         return center('Alert'), marquee(bottom, at, cfg['scroll_step']) if len(bottom) > WIDTH else center(bottom)
     return center(top), center(bottom)
+
+
+SETUP = (('Weather clock', 'needs your town'), ('Open in browser:', None))
+
+
+def setup_frame(address, t, calm='white'):
+    """A new box with no town and no feed: where to go to set one. The
+    address is the box's own (or 'No network' when it has none)."""
+    top, bottom = SETUP[int(t // 4) % 2]
+    return center(top), center(bottom or address), ('white' if calm == 'off' else calm)
 
 
 UNSET = ('Setting the time', 'Needs internet')
