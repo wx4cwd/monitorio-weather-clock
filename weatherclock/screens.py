@@ -468,7 +468,8 @@ def lights_screen(lights, now, fmt='12h_seconds'):
     top = 'Away mode' if lights.get('away') else ('Lights all off' if n == 0 else 'Lights: %d on' % n)
     nxt = lights.get('next') or {}
     at = when(nxt.get('at'), now)
-    bottom = ('%s %s' % (clock_time(at, fmt), nxt.get('what') or '')).strip() if at else None
+    what = (nxt.get('what') or '').removeprefix('Run ')   # "Run Christmas Lights": the scene's name says it
+    bottom = ('%s %s' % (clock_time(at, fmt), what)).strip() if at else None
     return (top, bottom)
 
 
