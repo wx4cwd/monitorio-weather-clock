@@ -1,0 +1,17 @@
+[Unit]
+Description=Weather clock: read the battery clock module at boot
+# Early, before the network or the clock screen: right after fake-hwclock
+# restored its old guess, and before timesyncd and anything that reads time.
+DefaultDependencies=no
+After=fake-hwclock-load.service systemd-modules-load.service local-fs.target
+Before=time-set.target sysinit.target systemd-timesyncd.service weather-clock.service
+Wants=time-set.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/weather-clock
+ExecStart=/usr/bin/python3 -m weatherclock.rtc load
+
+[Install]
+WantedBy=sysinit.target

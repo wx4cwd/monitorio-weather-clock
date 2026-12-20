@@ -29,12 +29,30 @@ rm -rf /opt/weather-clock/weatherclock
 cp -r weatherclock /opt/weather-clock/
 [ -f /etc/weather-clock.json ] || install -m 0644 deploy/weather-clock.example.json /etc/weather-clock.json
 
+# Turn on the header's I2C (pins 3 and 5) for a battery clock module. Those
+# pins are free on every monitor-io box, so this is harmless without one; it
+# takes effect at the next reboot.
+env=/boot/armbianEnv.txt
+if [ -f "$env" ] && grep -q '^overlay_prefix=sun8i-h3' "$env" \
+   && ! grep -Eq '^overlays=(.* )?i2c0( |$)' "$env"; then
+  cp "$env" "$env.before-weather-clock"
+  if grep -q '^overlays=' "$env"; then
+    sed -i 's/^overlays=\(.*\)$/overlays=\1 i2c0/; s/^overlays= /overlays=/' "$env"
+  else
+    echo 'overlays=i2c0' >> "$env"
+  fi
+  echo "Turned on the header I2C for a clock module. Reboot once to use one."
+fi
+
 for unit in weather-clock.service weather-clock-update.service \
-            weather-clock-update.timer weather-clock-update.path; do
+            weather-clock-update.timer weather-clock-update.path \
+            weather-clock-rtc.service weather-clock-rtc-save.service \
+            weather-clock-rtc-save.timer; do
   install -m 0644 "deploy/$unit" /etc/systemd/system/
 done
 systemctl daemon-reload
-systemctl enable weather-clock weather-clock-update.timer weather-clock-update.path
-systemctl start weather-clock-update.timer weather-clock-update.path
+systemctl enable weather-clock weather-clock-update.timer weather-clock-update.path \
+  weather-clock-rtc.service weather-clock-rtc-save.timer
+systemctl start weather-clock-update.timer weather-clock-update.path weather-clock-rtc-save.timer
 systemctl restart weather-clock   # an update must replace the running copy
 systemctl --no-pager status weather-clock | head -5

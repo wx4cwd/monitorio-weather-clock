@@ -358,26 +358,22 @@ class TimeNotSet(unittest.TestCase):
 
 
 class TimeCheckRules(unittest.TestCase):
-    def test_known_once_synced_or_with_a_battery_clock_and_stays_known(self):
+    def test_known_once_synced_or_set_from_the_clock_module_and_stays_known(self):
         import os, tempfile
         from weatherclock import timesync
         with tempfile.TemporaryDirectory() as d:
             synced = os.path.join(d, 'synchronized')
-            rtc = os.path.join(d, 'rtc')
-            os.makedirs(os.path.join(rtc, 'rtc0'))
-            with open(os.path.join(rtc, 'rtc0', 'name'), 'w') as f:
-                f.write('sun6i-rtc 1f00000.rtc\n')               # no battery: does not count
-            c = timesync.TimeCheck(synced=synced, rtc_dir=rtc, check=True)
+            mark = os.path.join(d, 'rtc-mark')
+            c = timesync.TimeCheck(synced=synced, mark=mark, check=True)
             self.assertFalse(c.known())
             open(synced, 'w').close()
             self.assertTrue(c.known())
             os.remove(synced)
             self.assertTrue(c.known())                           # latched
 
-            c2 = timesync.TimeCheck(synced=synced, rtc_dir=rtc, check=True)
-            os.makedirs(os.path.join(rtc, 'rtc1'))
-            with open(os.path.join(rtc, 'rtc1', 'name'), 'w') as f:
-                f.write('rtc-ds1307 0-0068\n')                   # a DS3231 module
+            c2 = timesync.TimeCheck(synced=synced, mark=mark, check=True)
+            self.assertFalse(c2.known())                         # a module alone is not enough
+            open(mark, 'w').close()                              # time read from it this boot
             self.assertTrue(c2.known())
 
     def test_a_computer_without_timesyncd_is_taken_as_set(self):

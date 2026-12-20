@@ -1,0 +1,7 @@
+[Unit]
+Description=Weather clock: save internet time to the battery clock module
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/weather-clock
+ExecStart=/usr/bin/python3 -m weatherclock.rtc save
