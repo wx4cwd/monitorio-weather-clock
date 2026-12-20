@@ -117,3 +117,41 @@ class Save(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Link(unittest.TestCase):
+    def setUp(self):
+        from weatherclock import link
+        self.link = link
+        self.t = tempfile.TemporaryDirectory()
+        for name, flags in (('end0', '0x1002'), ('eth1', '0x1003'), ('lo', '0x9'), ('wlan0', '0x1002')):
+            os.makedirs(os.path.join(self.t.name, name))
+            with open(os.path.join(self.t.name, name, 'flags'), 'w') as f:
+                f.write(flags + '\n')
+        self.calls = []
+
+    def tearDown(self):
+        self.t.cleanup()
+
+    def run_(self, ok=True):
+        class R:
+            returncode = 0 if ok else 1
+        def run(cmd, **kw):
+            self.calls.append(cmd)
+            return R()
+        return run
+
+    def test_a_wired_port_that_is_down_is_asked_up_and_reconfigured(self):
+        self.link.check(self.t.name, self.run_(), log=lambda *a, **k: None)
+        self.assertEqual(self.calls, [['ip', 'link', 'set', 'dev', 'end0', 'up'],
+                                      ['networkctl', 'reconfigure', 'end0']])
+
+    def test_a_port_that_is_up_is_left_alone(self):
+        with open(os.path.join(self.t.name, 'end0', 'flags'), 'w') as f:
+            f.write('0x1003\n')
+        self.link.check(self.t.name, self.run_(), log=lambda *a, **k: None)
+        self.assertEqual(self.calls, [])
+
+    def test_still_no_cable_means_no_reconfigure(self):
+        self.link.check(self.t.name, self.run_(ok=False), log=lambda *a, **k: None)
+        self.assertEqual(self.calls, [['ip', 'link', 'set', 'dev', 'end0', 'up']])

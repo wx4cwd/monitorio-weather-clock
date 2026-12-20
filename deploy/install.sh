@@ -47,12 +47,13 @@ fi
 for unit in weather-clock.service weather-clock-update.service \
             weather-clock-update.timer weather-clock-update.path \
             weather-clock-rtc.service weather-clock-rtc-save.service \
-            weather-clock-rtc-save.timer; do
+            weather-clock-rtc-save.timer weather-clock-link.service; do
   install -m 0644 "deploy/$unit" /etc/systemd/system/
 done
 systemctl daemon-reload
 systemctl enable weather-clock weather-clock-update.timer weather-clock-update.path \
-  weather-clock-rtc.service weather-clock-rtc-save.timer
+  weather-clock-rtc.service weather-clock-rtc-save.timer weather-clock-link.service
 systemctl start weather-clock-update.timer weather-clock-update.path weather-clock-rtc-save.timer
+systemctl restart weather-clock-link.service
 systemctl restart weather-clock   # an update must replace the running copy
 systemctl --no-pager status weather-clock | head -5

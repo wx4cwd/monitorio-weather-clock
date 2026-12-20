@@ -1,0 +1,12 @@
+[Unit]
+Description=Weather clock: bring the wired network up when the cable goes in late
+After=systemd-networkd.service
+
+[Service]
+WorkingDirectory=/opt/weather-clock
+ExecStart=/usr/bin/python3 -u -m weatherclock.link
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
