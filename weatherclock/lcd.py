@@ -93,19 +93,38 @@ class GpioOut:
 # --- buses: how one nibble reaches the screen ---------------------------------
 
 class GpioBus:
-    def __init__(self, rs, e, d4, d5, d6, d7, out=None):
-        self.p = dict(rs=rs, e=e, d=[d4, d5, d6, d7])
-        self.out = out or GpioOut([rs, e, d4, d5, d6, d7])
+    """RS, E and the data pins on the board. With all eight data pins it runs
+    the screen in 8-bit mode, which is how monitor-io wired it; with D4-D7
+    only, 4-bit mode."""
+
+    def __init__(self, rs, e, d4, d5, d6, d7, d0=None, d1=None, d2=None, d3=None, out=None):
+        low = [d0, d1, d2, d3]
+        self.eight_bit = all(p is not None for p in low)
+        data = (low if self.eight_bit else []) + [d4, d5, d6, d7]
+        self.p = dict(rs=rs, e=e, d=data)
+        self.out = out or GpioOut([rs, e] + data)
+
+    def _strobe(self):
+        self.out.set(self.p['e'], 1)
+        time.sleep(0.000001)
+        self.out.set(self.p['e'], 0)
+        time.sleep(0.00005)          # a command takes 37 us; leave room
 
     def nibble(self, n, rs):
+        """4 bits on D4-D7 (in 8-bit wiring D0-D3 are left as they are; the
+        start-up only sends nibbles while the controller ignores D0-D3)."""
+        o = self.out
+        o.set(self.p['rs'], rs)
+        for i, pin in enumerate(self.p['d'][-4:]):
+            o.set(pin, (n >> i) & 1)
+        self._strobe()
+
+    def byte(self, b, rs):
         o = self.out
         o.set(self.p['rs'], rs)
         for i, pin in enumerate(self.p['d']):
-            o.set(pin, (n >> i) & 1)
-        o.set(self.p['e'], 1)
-        time.sleep(0.000001)
-        o.set(self.p['e'], 0)
-        time.sleep(0.00005)          # a command takes 37 us; leave room
+            o.set(pin, (b >> i) & 1)
+        self._strobe()
 
 
 class I2cBus:
@@ -139,8 +158,11 @@ class Hd44780:
         self.reset()
 
     def _byte(self, b, rs):
-        self.bus.nibble(b >> 4, rs)
-        self.bus.nibble(b & 0x0F, rs)
+        if getattr(self.bus, 'eight_bit', False):
+            self.bus.byte(b, rs)
+        else:
+            self.bus.nibble(b >> 4, rs)
+            self.bus.nibble(b & 0x0F, rs)
 
     def command(self, b):
         self._byte(b, 0)
@@ -148,14 +170,21 @@ class Hd44780:
             time.sleep(0.002)
 
     def reset(self):
-        """The datasheet's start-up for 4-bit mode: three 8-bit "function set"s
-        get the controller into a known state whatever it was doing, then a 4-bit one."""
+        """The datasheet's start-up: three 8-bit "function set"s get the
+        controller into a known state whatever it was doing, then the mode."""
         time.sleep(0.05)
+        eight = getattr(self.bus, 'eight_bit', False)
         for wait in (0.0045, 0.0045, 0.00015):
-            self.bus.nibble(0x3, 0)
+            if eight:
+                self.bus.byte(0x30, 0)
+            else:
+                self.bus.nibble(0x3, 0)
             time.sleep(wait)
-        self.bus.nibble(0x2, 0)
-        self.command(0x28)           # 4-bit, 2 lines, 5x8 dots
+        if eight:
+            self.command(0x38)       # 8-bit, 2 lines, 5x8 dots
+        else:
+            self.bus.nibble(0x2, 0)
+            self.command(0x28)       # 4-bit, 2 lines, 5x8 dots
         self.command(0x0C)           # display on, no cursor
         self.command(0x06)           # move right after each character
         self.command(0x01)           # clear

@@ -1,9 +1,12 @@
 {
-  "screen": "preview",
-
-  "gpio": { "rs": "PA?", "e": "PA?", "d4": "PA?", "d5": "PA?", "d6": "PA?", "d7": "PA?" },
-  "i2c": { "bus": 0, "address": "0x27" },
-  "backlight": { "red": "PA?", "green": "PA?", "blue": "PA?", "active_low": false },
+  "_wiring": "monitor-io box, Orange Pi One. Read out of monitor-io's own lcdwrite program on 20 Dec 2026: 8-bit screen, RW tied low, RGB backlight on when its pin is LOW.",
+  "screen": "gpio",
+  "gpio": {
+    "rs": "PC7", "e": "PA2",
+    "d0": "PA7", "d1": "PA8", "d2": "PA9", "d3": "PA10",
+    "d4": "PA20", "d5": "PG9", "d6": "PG6", "d7": "PG7"
+  },
+  "backlight": { "red": "PA3", "green": "PA0", "blue": "PA1", "active_low": true },
 
   "calm_color": "white",
   "page_seconds": 4,

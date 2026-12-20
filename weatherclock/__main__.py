@@ -36,7 +36,8 @@ class Display:
         self.preview = None
         if kind == 'gpio':
             g = cfg['gpio']
-            bus = lcd.GpioBus(g['rs'], g['e'], g['d4'], g['d5'], g['d6'], g['d7'])
+            bus = lcd.GpioBus(g['rs'], g['e'], g['d4'], g['d5'], g['d6'], g['d7'],
+                              g.get('d0'), g.get('d1'), g.get('d2'), g.get('d3'))
         elif kind == 'i2c':
             i = cfg.get('i2c', {})
             bus = lcd.I2cBus(i.get('bus', 0), int(str(i.get('address', '0x27')), 0))

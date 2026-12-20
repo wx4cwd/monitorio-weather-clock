@@ -142,6 +142,45 @@ class Encoding(unittest.TestCase):
         self.assertEqual(out, [0xA0 | 0x08 | 0x04 | 1, 0xA0 | 0x08 | 1])
 
 
+class EightBit(unittest.TestCase):
+    def test_monitor_io_wiring_sends_whole_bytes(self):
+        sets = []
+
+        class Out:
+            def set(self, name, v):
+                sets.append((name, v))
+
+        bus = lcd.GpioBus('PC7', 'PA2', 'PA20', 'PG9', 'PG6', 'PG7',
+                          'PA7', 'PA8', 'PA9', 'PA10', out=Out())
+        self.assertTrue(bus.eight_bit)
+        bus.byte(0b10100101, 1)
+        data = dict(sets[1:9])
+        self.assertEqual([data[p] for p in ('PA7', 'PA8', 'PA9', 'PA10',
+                                            'PA20', 'PG9', 'PG6', 'PG7')],
+                         [1, 0, 1, 0, 0, 1, 0, 1])
+        self.assertEqual(sets[0], ('PC7', 1))
+        self.assertEqual(sets[-2:], [('PA2', 1), ('PA2', 0)])
+
+    def test_eight_bit_start_up_says_eight_bit(self):
+        sent = []
+
+        class Bus:
+            eight_bit = True
+
+            def byte(self, b, rs):
+                sent.append(b)
+
+        lcd.Hd44780(Bus())
+        self.assertEqual(sent[:4], [0x30, 0x30, 0x30, 0x38])
+
+    def test_example_settings_load(self):
+        import json, os
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        cfg = json.load(open(os.path.join(here, 'deploy', 'weather-clock.example.json')))
+        for name in list(cfg['gpio'].values()) + [cfg['backlight'][c] for c in ('red', 'green', 'blue')]:
+            lcd.parse_pin(name)
+
+
 class FeedReader(unittest.TestCase):
     def test_an_old_answer_expires_instead_of_staying_all_clear(self):
         now = [0.0]
