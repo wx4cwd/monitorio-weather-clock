@@ -2,8 +2,13 @@
 the weather and the settings. No hardware and no network here, so every rule
 is tested on a Mac.
 
-The screen is 16 characters by 2 lines. Line 1 is always the clock. Line 2
-takes turns through the readings, and an alert takes it over.
+The screen is 16 characters by 2 lines. Three layouts:
+
+  time_date  the time, centered, over the date; then weather screens of two
+             lines each, taking turns. A warning keeps the time on top and
+             scrolls the alert below it. (The default.)
+  classic    a date-and-time line on top, one reading at a time below
+  big        the big-digit faces from bigdigits, taking turns
 
 The backlight has three on/off color pins, so it can show seven colors and
 off. The colors mean, in order of what wins:
@@ -29,6 +34,11 @@ COLORS = ('off', 'red', 'green', 'blue', 'yellow', 'cyan', 'magenta', 'white')
 TIER_RANK = {'none': 0, 'advisory': 1, 'watch': 2, 'warning': 3, 'emergency': 4}
 
 DEFAULTS = {
+    'layout': 'time_date',
+    'time_format': '12h_seconds',
+    'date_format': 'dow_mdy',
+    'time_seconds': 8,       # time_date: the time screen stays up this long...
+    'weather_seconds': 4,    # ...then each weather screen this long
     'calm_color': 'white',
     'page_seconds': 4,       # how long each reading stays on line 2
     'scroll_step': 0.35,     # seconds per character when an alert scrolls
@@ -43,6 +53,54 @@ DEFAULTS = {
 }
 
 FACES = ('big_time', 'time_temp', 'classic', 'big_minutes_seconds', 'time_seconds')
+
+# Every format the settings page offers, by key. A key the page does not know
+# is never stored (settings.py), so a format here is the whole list.
+TIME_FORMATS = {
+    '12h_seconds': '12:56:07 PM',
+    '12h': '12:56 PM',
+    '24h_seconds': '12:56:07 (24-hour)',
+    '24h': '12:56 (24-hour)',
+}
+DATE_FORMATS = {
+    'dow_mdy': 'Sun 12/20/2026',
+    'dow_mdy_zero': 'Sun 01/07/2026',
+    'long': 'Sunday, Dec 20',
+    'short': 'Sun Dec 20',
+    'mdy': '12/20/2026',
+}
+
+
+def center(text):
+    text = '' if text is None else str(text)
+    return text[:WIDTH].center(WIDTH)
+
+
+def time_text(now, fmt='12h_seconds'):
+    if fmt.startswith('24h'):
+        t = '%d:%02d' % (now.hour, now.minute)
+    else:
+        t = '%d:%02d' % (now.hour % 12 or 12, now.minute)
+    if fmt.endswith('seconds'):
+        t += ':%02d' % now.second
+    if not fmt.startswith('24h'):
+        t += ' AM' if now.hour < 12 else ' PM'
+    return t
+
+
+def date_text(now, fmt='dow_mdy'):
+    day = now.strftime('%a')
+    if fmt == 'dow_mdy_zero':
+        return '%s %02d/%02d/%d' % (day, now.month, now.day, now.year)
+    if fmt == 'long':
+        # "Wednesday, Dec 30" is 17: the one case that drops the comma
+        text = '%s, %s %d' % (now.strftime('%A'), now.strftime('%b'), now.day)
+        return text if len(text) <= WIDTH else text.replace(',', '', 1)
+    if fmt == 'short':
+        return '%s %s %d' % (day, now.strftime('%b'), now.day)
+    if fmt == 'mdy':
+        return '%d/%d/%d' % (now.month, now.day, now.year)
+    return '%s %d/%d/%d' % (day, now.month, now.day, now.year)
 
 
 def fit(text):
@@ -238,6 +296,82 @@ def face_for(t, faces):
     return faces[-1][0]
 
 
+def weather_screens(w):
+    """The two-line weather screens, in turn. A reading the station did not
+    send is left out, and a screen with nothing on it is dropped."""
+    if w is None or w.get('station') is None:
+        return [('Weather', 'offline')]
+    if w.get('status') == 'down':
+        return [('Weather station', 'not reporting')]
+    s = w['station']
+    screens = []
+
+    t, feels = _num(s.get('temperature_f')), _num(s.get('feels_like_f'))
+    temp = None
+    if t is not None:
+        temp = '%d°F' % t
+        if feels is not None and feels != t:
+            for form in ('%d°F  feels %d°F', '%d°F feels %d°F', '%d°F feels %d°'):
+                temp = form % (t, feels)
+                if len(temp) <= WIDTH:      # -15°F feels -32°F is 17
+                    break
+    wind, gust = s.get('wind_mph'), s.get('wind_gust_mph')
+    wind_line = None
+    if wind is not None:
+        if wind < 1:                 # the website's rule: under 1 mph is calm
+            wind_line = 'Wind calm'
+        else:
+            tail = ' g%d' % _num(gust) if gust and _num(gust) > _num(wind) else ' mph'
+            wind_line = ' '.join(('Wind %s %d' % (s.get('wind_from') or '', _num(wind))).split()) + tail
+    screens.append((temp, wind_line))
+
+    hum, dew = _num(s.get('humidity_pct')), _num(s.get('dew_point_f'))
+    screens.append(('Humidity %d%%' % hum if hum is not None else None,
+                    'Dew point %d°F' % dew if dew is not None else None))
+
+    rain, rate = s.get('rain_today_in'), s.get('rain_rate_in_hr')
+    pr, trend = s.get('pressure_in_hg'), s.get('pressure_trend')
+    pressure = ('%.2f in %s' % (pr, trend or '')).strip() if pr is not None else None
+    rain_line = 'Rain today %.2f"' % rain if rain is not None else None
+    if rate:
+        screens.append((rain_line, 'Now %.2f in/hr' % rate))
+        screens.append(('Pressure', pressure))
+    else:
+        screens.append((rain_line, pressure))
+
+    if w.get('status') == 'stale':
+        age = s.get('age_seconds')
+        screens.append(('Readings are', '%d minutes old' % _num(age / 60) if age else 'old'))
+    screens = [(a, b) for a, b in screens if a or b]
+    return screens or [('No readings', '')]
+
+
+def time_date_frame(now, w, cfg, t, tier):
+    clock = center(time_text(now, cfg['time_format']))
+    alert = alert_text(w) if tier not in ('unknown', 'none') else None
+    if alert and TIER_RANK[tier] >= TIER_RANK['warning']:
+        return clock, marquee(alert, t, cfg['scroll_step'])   # the time stays up
+
+    screens = [None] + weather_screens(w)                       # None: the time screen
+    if tier == 'unknown' and w is not None:
+        screens.insert(1, ("Can't check", 'for alerts'))
+    if alert:
+        first = (w.get('alerts') or [{}])[0]
+        screens.insert(1, ('ALERT', first.get('event') or alert))
+    lengths = [cfg['time_seconds'] if s is None else cfg['weather_seconds'] for s in screens]
+    at = t % sum(lengths)
+    for sc, n in zip(screens, lengths):
+        if at < n:
+            break
+        at -= n
+    if sc is None:
+        return clock, center(date_text(now, cfg['date_format']))
+    top, bottom = sc
+    if top == 'ALERT':                                          # a long name scrolls
+        return center('Alert'), marquee(bottom, at, cfg['scroll_step']) if len(bottom) > WIDTH else center(bottom)
+    return center(top), center(bottom)
+
+
 def frame(now, w, settings=None, t=None):
     """(line1, line2, color) for this moment.
 
@@ -253,8 +387,11 @@ def frame(now, w, settings=None, t=None):
     if not loud and in_night(now, cfg['night_off'], cfg['night_on']):
         color = 'off'
 
+    if cfg['layout'] == 'time_date':
+        return time_date_frame(now, w, cfg, t, tier) + (color,)
+
     face = 'classic'
-    if TIER_RANK.get(tier, 0) < TIER_RANK['warning']:
+    if cfg['layout'] == 'big' and TIER_RANK.get(tier, 0) < TIER_RANK['warning']:
         face = face_for(t, cfg['faces'])
     if face == 'big_time':
         return big_time(now, cfg['clock_24h'], cfg['digit_style'], cfg['big_seconds']) + (color,)

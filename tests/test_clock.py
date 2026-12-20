@@ -38,6 +38,7 @@ class ClockLine(unittest.TestCase):
 class Frames(unittest.TestCase):
     def all_lines(self, w, seconds=120, **cfg):
         cfg.setdefault('faces', [['classic', 1]])
+        cfg.setdefault('layout', 'classic')
         out = set()
         for tenth in range(seconds * 10):
             l1, l2, c = screens.frame(NOON, w, cfg, t=tenth / 10)
@@ -90,7 +91,7 @@ class Frames(unittest.TestCase):
         self.assertIn('Old: 0 min', lines)
 
     def test_night_turns_the_light_off_except_for_a_watch_or_worse(self):
-        night = dict(night_off='22:00', night_on='06:00', faces=[['classic', 1]])
+        night = dict(night_off='22:00', night_on='06:00', faces=[['classic', 1]], layout='classic')
         late = datetime(2026, 12, 20, 23, 30)
         self.assertEqual(screens.frame(late, feed(), night, t=0)[2], 'off')
         self.assertEqual(screens.frame(late, feed('advisory'), night, t=0)[2], 'off')
@@ -227,7 +228,7 @@ class Faces(unittest.TestCase):
         w['station']['temperature_f'] = None
         self.assertIsNone(screens.time_temp(NOON, w))
         # its turn goes to the classic face, which says what is wrong
-        l1, l2, _ = screens.frame(NOON, feed(status='stale'), {'faces': self.ROTATE}, t=25)
+        l1, l2, _ = screens.frame(NOON, feed(status='stale'), {'faces': self.ROTATE, 'layout': 'big'}, t=25)
         self.assertEqual(l1, screens.clock_line(NOON))
 
     def test_faces_take_turns_by_their_seconds(self):
@@ -240,16 +241,86 @@ class Faces(unittest.TestCase):
     def test_a_warning_shows_only_the_scrolling_alert_face(self):
         w = feed('warning', banner='Tornado Warning · until 3:45 PM')
         for tenth in range(0, 420, 7):
-            l1, l2, c = screens.frame(NOON, w, {'faces': self.ROTATE}, t=tenth / 10)
+            l1, l2, c = screens.frame(NOON, w, {'faces': self.ROTATE, 'layout': 'big'}, t=tenth / 10)
             self.assertEqual(l1, screens.clock_line(NOON))
             self.assertEqual(c, 'red')
 
     def test_alert_colors_stay_on_the_big_faces(self):
-        l1, l2, c = screens.frame(NOON, feed('watch'), {'faces': self.ROTATE}, t=5)
+        l1, l2, c = screens.frame(NOON, feed('watch'), {'faces': self.ROTATE, 'layout': 'big'}, t=5)
         self.assertEqual(l1, screens.big_time(NOON)[0])
         self.assertEqual(c, 'yellow')
-        _, _, c = screens.frame(NOON, None, {'faces': self.ROTATE}, t=5)
+        _, _, c = screens.frame(NOON, None, {'faces': self.ROTATE, 'layout': 'big'}, t=5)
         self.assertEqual(c, 'magenta')
+
+
+class TimeDate(unittest.TestCase):
+    def test_time_formats(self):
+        t = datetime(2026, 12, 20, 12, 56, 7)
+        am = datetime(2026, 12, 20, 9, 5, 42)
+        self.assertEqual(screens.time_text(t), '12:56:07 PM')
+        self.assertEqual(screens.time_text(am), '9:05:42 AM')
+        self.assertEqual(screens.time_text(datetime(2026, 1, 1, 0, 3, 0)), '12:03:00 AM')
+        self.assertEqual(screens.time_text(t, '12h'), '12:56 PM')
+        self.assertEqual(screens.time_text(datetime(2026, 1, 1, 13, 4, 5), '24h_seconds'), '13:04:05')
+        self.assertEqual(screens.time_text(am, '24h'), '9:05')
+
+    def test_every_date_of_a_year_fits_in_every_format(self):
+        from datetime import timedelta
+        d = datetime(2026, 1, 1)
+        for i in range(366):
+            day = d + timedelta(days=i)
+            for fmt in screens.DATE_FORMATS:
+                self.assertLessEqual(len(screens.date_text(day, fmt)), 16, (day, fmt))
+
+    def test_dates_read_as_shown_on_the_settings_page(self):
+        d = datetime(2026, 12, 20)
+        self.assertEqual(screens.date_text(d, 'dow_mdy'), 'Sun 12/20/2026')
+        self.assertEqual(screens.date_text(datetime(2026, 1, 7), 'dow_mdy_zero'), 'Wed 01/07/2026')
+        self.assertEqual(screens.date_text(d, 'long'), 'Sunday, Dec 20')
+        self.assertEqual(screens.date_text(datetime(2026, 12, 30), 'long'), 'Wednesday Dec 30')
+        self.assertEqual(screens.date_text(datetime(2026, 12, 9), 'long'), 'Wednesday, Dec 9')
+
+    def frames(self, w, seconds=60, **cfg):
+        out = []
+        for tenth in range(seconds * 10):
+            l1, l2, c = screens.frame(datetime(2026, 12, 20, 12, 56, 7), w, cfg, t=tenth / 10)
+            self.assertEqual((len(l1), len(l2)), (16, 16), (l1, l2))
+            out.append((l1.strip(), l2.strip(), c))
+        return out
+
+    def test_time_and_date_first_then_two_line_weather(self):
+        f = self.frames(feed())
+        self.assertEqual(f[0][:2], ('12:56:07 PM', 'Sun 12/20/2026'))
+        self.assertEqual(f[79][:2], ('12:56:07 PM', 'Sun 12/20/2026'))   # 8 s of time
+        shown = {x[:2] for x in f}
+        self.assertIn(('29°F  feels 22°F', 'Wind NE 6 g12'), shown)
+        self.assertIn(('Humidity 91%', 'Dew point 27°F'), shown)
+        self.assertIn(('Rain today 0.00"', '30.11 in falling'), shown)
+
+    def test_a_warning_keeps_the_time_and_scrolls_below_it(self):
+        w = feed('warning', banner='Tornado Warning · until 3:45 PM')
+        for l1, l2, c in self.frames(w, 30):
+            self.assertEqual(l1, '12:56:07 PM')
+            self.assertEqual(c, 'red')
+
+    def test_a_watch_gets_its_own_screen(self):
+        f = self.frames(feed('watch'))
+        lines = [b for a, b, c in f if a == 'Alert']
+        self.assertTrue(lines)
+        self.assertTrue(any(l.startswith('Severe Thunder') for l in lines))
+        self.assertTrue(any('Warning' in l for l in lines))   # the long name scrolls
+        self.assertEqual({c for a, b, c in f}, {'yellow'})
+
+    def test_not_checking_alerts_says_so_and_is_magenta(self):
+        f = self.frames(feed(alerts_status='unavailable'))
+        self.assertIn(("Can't check", 'for alerts'), {x[:2] for x in f})
+        self.assertEqual({x[2] for x in f}, {'magenta'})
+        self.assertIn(('Weather', 'offline'), {x[:2] for x in self.frames(None)})
+
+    def test_a_very_cold_feels_like_still_fits(self):
+        w = feed()
+        w['station'].update(temperature_f=-15, feels_like_f=-32)
+        self.assertIn('-15°F feels -32°', {x[0] for x in self.frames(w)})   # 17 with the F
 
 
 class SelfRepair(unittest.TestCase):

@@ -4,6 +4,9 @@
   python3 -m weatherclock --preview       draw in this terminal (on a Mac)
   python3 -m weatherclock --config FILE   settings from FILE
   python3 -m weatherclock --test-colors   step through every backlight color
+
+The settings page is on port 80 (`web_port` in the settings; 0 turns it
+off). With --preview it is off unless --web-port names a port.
 """
 
 import argparse
@@ -13,7 +16,7 @@ import threading
 import time
 from datetime import datetime
 
-from . import bigdigits, lcd, screens, weather
+from . import bigdigits, lcd, screens, settings, weather, web
 
 CONFIG = '/etc/weather-clock.json'
 
@@ -26,13 +29,13 @@ def load_settings(path):
 
 
 class Display:
-    """One `draw(line1, line2, color)` whatever is on the other end."""
+    """One `draw(line1, line2, color, style)` whatever is on the other end."""
 
     def __init__(self, cfg):
         kind = cfg.get('screen', 'preview')
-        style = cfg.get('digit_style', 'rounded')
+        self.style = cfg.get('digit_style', 'rounded')
         if kind == 'preview':
-            self.preview = lcd.Preview(pieces=bigdigits.preview_map(style))
+            self.preview = lcd.Preview(pieces=bigdigits.preview_map(self.style))
             return
         self.preview = None
         if kind == 'gpio':
@@ -44,13 +47,20 @@ class Display:
             bus = lcd.I2cBus(i.get('bus', 0), int(str(i.get('address', '0x27')), 0))
         else:
             raise SystemExit('screen must be preview, gpio or i2c, not %r' % kind)
-        self.screen = lcd.Hd44780(bus, glyphs=bigdigits.glyphs(style))
+        self.screen = lcd.Hd44780(bus, glyphs=bigdigits.glyphs(self.style))
         b = cfg.get('backlight')
         self.light = (lcd.RgbBacklight(b['red'], b['green'], b['blue'],
                                        b.get('active_low', False))
                       if b else lcd.NoBacklight())
 
-    def draw(self, line1, line2, color):
+    def draw(self, line1, line2, color, style=None):
+        if style and style != self.style:          # chosen on the settings page
+            self.style = style
+            if self.preview:
+                self.preview.pieces = bigdigits.preview_map(style)
+            else:
+                self.screen.glyphs = bigdigits.glyphs(style)
+                self.screen.load_glyphs(self.screen.glyphs)
         if self.preview:
             self.preview.draw(line1, line2, color)
         else:
@@ -69,12 +79,14 @@ def main():
     ap.add_argument('--config', default=CONFIG)
     ap.add_argument('--preview', action='store_true')
     ap.add_argument('--test-colors', action='store_true')
+    ap.add_argument('--web-port', type=int)
     args = ap.parse_args()
 
     cfg = load_settings(args.config)
     if args.preview:
         cfg['screen'] = 'preview'
-    display = Display(cfg)
+    live = settings.Settings(cfg, None if args.preview else settings.state_path())
+    display = Display(live.current())
     if args.test_colors:
         return test_colors(display)
 
@@ -89,10 +101,20 @@ def main():
             time.sleep(1)
     threading.Thread(target=ask, daemon=True).start()
 
-    screen_cfg = {k: cfg[k] for k in screens.DEFAULTS if k in cfg}  # faces included
+    shown = web.Shown()
+    port = args.web_port if args.web_port is not None else (
+        0 if args.preview else cfg.get('web_port', 80))
+    if port:
+        try:
+            web.serve(live, shown, port)
+        except OSError as e:                       # the clock matters more than the page
+            print('settings page not started on port %d: %s' % (port, e), flush=True)
+
     while True:
-        display.draw(*screens.frame(datetime.now(), feed.current(), screen_cfg,
-                                    t=time.monotonic()))
+        now = live.current()
+        frame = screens.frame(datetime.now(), feed.current(), now, t=time.monotonic())
+        display.draw(*frame, style=now.get('digit_style'))
+        shown.set(*frame, style=now.get('digit_style'))
         time.sleep(0.1)
 
 

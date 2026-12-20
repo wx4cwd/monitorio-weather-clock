@@ -273,6 +273,26 @@ ANSI = {'off': '40;90', 'red': '41;97', 'green': '42;30', 'blue': '44;97',
         'yellow': '43;30', 'cyan': '46;30', 'magenta': '45;97', 'white': '47;30'}
 
 
+def as_text(line, pieces=None):
+    """A screen line as plain text, for previews: the screen's own codes back
+    to the characters they draw, custom ones by `pieces` (bigdigits)."""
+    from .bigdigits import PREVIEW
+    pieces = pieces or PREVIEW
+    out = []
+    for ch, b in zip(line, encode(line)):
+        if b < 8:
+            out.append(pieces.get(ch, '?'))
+        elif b == DEGREE:
+            out.append('°')
+        elif b == FULL_BLOCK:
+            out.append('█')
+        elif b == MIDDLE_DOT:
+            out.append('·')
+        else:
+            out.append(chr(b))
+    return ''.join(out)
+
+
 class Preview:
     """Draws the screen in a terminal. Characters the real screen cannot show
     come out as '?' here too, because it goes through the same `encode`."""
@@ -283,21 +303,7 @@ class Preview:
         self.pieces = pieces
 
     def _text(self, line):
-        from .bigdigits import PREVIEW
-        pieces = self.pieces or PREVIEW
-        out = []
-        for ch, b in zip(line, encode(line)):
-            if b < 8:
-                out.append(pieces.get(ch, '?'))
-            elif b == DEGREE:
-                out.append('°')
-            elif b == FULL_BLOCK:
-                out.append('█')
-            elif b == MIDDLE_DOT:
-                out.append('·')
-            else:
-                out.append(chr(b))
-        return ''.join(out)
+        return as_text(line, self.pieces)
 
     def draw(self, line1, line2, color):
         state = (line1, line2, color)
