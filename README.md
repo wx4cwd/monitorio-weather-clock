@@ -11,8 +11,11 @@ weather alerts.
 
 - The time and date, then the weather two lines at a time: temperature and
   feels like, wind, humidity and dew point, pressure
+- Today's and tomorrow's high, low and chance of rain, and sunrise and
+  sunset, with a small weather picture (sun, moon, cloud, rain, snow,
+  lightning, fog)
 - A watch or advisory gets its own screen; a warning keeps the time on top
-  and scrolls the alert underneath
+  and scrolls the alert underneath, with when it ends ("until 4:45 PM")
 - A settings page on the box itself, on your phone or computer: your town,
   12 or 24 hour time, date style, how long each screen shows, the calm
   color, lights off at night, and updates
@@ -77,6 +80,9 @@ heard from in a while reads "Weather offline", never the last all-clear.
 | In the US | [National Weather Service](https://www.weather.gov/): the nearest station that reported recently | Yes, for your exact location |
 | Anywhere else | [Open-Meteo](https://open-meteo.com/) (weather data by Open-Meteo.com, CC BY 4.0) | None, so the light stays the calm color |
 
+The forecast, the weather pictures and sunrise and sunset come from
+Open-Meteo for every town, US included.
+
 Both are free and need no account. Town search is Open-Meteo's, using
 [GeoNames](https://www.geonames.org/). The clock keeps your town's time zone,
 whatever the box itself is set to.
@@ -103,6 +109,33 @@ stay running for 30 seconds, the old one is put back and the page says so.
 
 The box has no clock battery. After a power cut it shows "Setting the time"
 in magenta until it has the time from the internet, rather than a wrong time.
+
+**Keep the time with no internet: add a clock module.** A DS3231 module
+(sold as ZS-042 or HW-084, a few dollars) with a CR2032 coin cell keeps the
+time through power cuts. Four female-to-female jumper wires from its 6-pin
+side to the Orange Pi's 40-pin header (pin 1 has the arrow):
+
+| Module | Header pin |
+|---|---|
+| VCC | 1 (3.3 V) |
+| SDA | 3 |
+| SCL | 5 |
+| GND | 25 (or 14, 20, 30, 34, 39: any ground the screen's cable leaves free) |
+
+Never pins 2 or 4: those are 5 V, and the module's charging circuit would
+then charge a CR2032, which must never be charged. On 3.3 V it cannot.
+
+Installing turns on the header's I2C for it; reboot once after the first
+install. The clock reads the module at boot and saves the internet's time to
+it every hour. A new module holds no time until the internet has answered
+once.
+
+## Network cable plugged in late
+
+The Orange Pi One's network port cannot start with no cable in, and Linux
+does not try again, so a box started before its cable was plugged in used to
+stay offline until it was power cycled. The clock now tries again every few
+seconds until the cable is in.
 
 ## If your screen stays blank
 
