@@ -161,10 +161,15 @@ def main(state=STATE):
         tag, url, page = latest()
     except Exception as e:
         status['error'] = 'Could not reach GitHub: %s' % (e or e.__class__.__name__)
+        log(status['error'])
         write_status(state, status)
         return 1
     status.update({'latest': tag.lstrip('v'), 'notes': page})
     want = newer(tag) and (mode == 'auto' or request == 'install')
+    if not newer(tag):
+        log('version %s is the newest' % __version__)
+    elif not want:
+        log('version %s is out; waiting for Update on the settings page' % tag.lstrip('v'))
     if want:
         status['installing'] = True
         write_status(state, status)
@@ -174,6 +179,7 @@ def main(state=STATE):
             ok = False
             status['error'] = 'The update failed: %s' % e
         status['installing'] = False
+        log('installed %s' % tag if ok else (status['error'] or 'install failed'))
         if ok:
             status.update({'installed': tag.lstrip('v'), 'last_update': int(time.time())})
         elif not status['error']:
