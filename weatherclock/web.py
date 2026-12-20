@@ -12,13 +12,11 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import bigdigits, lcd
+from .font_a00 import FONT
 from .settings import CHOICES, LABELS
 
 ORDER = ['layout', 'time_format', 'date_format', 'time_seconds', 'weather_seconds',
          'calm_color', 'night_off', 'night_on', 'digit_style']
-
-SWATCH = {'off': '#1b1f24', 'red': '#d93a3a', 'green': '#2fb35a', 'blue': '#3a6fd9',
-          'yellow': '#e6c229', 'cyan': '#2bbfc9', 'magenta': '#c63ac9', 'white': '#eef3f5'}
 
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -29,9 +27,7 @@ PAGE = """<!doctype html>
  main {{ max-width: 460px; margin: 0 auto; padding: 20px 16px 40px; }}
  h1 {{ font-size: 22px; margin: 4px 0 16px; }}
  .lcd {{ background: #1f2328; border-radius: 12px; padding: 14px; margin-bottom: 20px; }}
- .glass {{ border-radius: 6px; padding: 10px 12px; font: 22px/1.35 ui-monospace, Menlo, monospace;
-          white-space: pre; color: #142030; transition: background .3s; overflow: hidden; }}
- .glass.dark {{ color: #9aa4ad; }}
+ canvas {{ display: block; width: 100%; height: auto; border-radius: 6px; }}
  label {{ display: block; font-weight: 600; margin: 14px 0 6px; }}
  select {{ width: 100%; font-size: 16px; padding: 10px; border-radius: 8px; border: 1px solid #c9ced4; background: #fff; }}
  button {{ margin-top: 22px; width: 100%; font-size: 17px; font-weight: 600; padding: 12px; border: 0;
@@ -41,8 +37,7 @@ PAGE = """<!doctype html>
 </style></head><body><main>
 <h1>Weather Clock</h1>
 {saved}
-<div class="lcd"><div id="glass" class="glass{dark}" style="background:{bg}">{l1}
-{l2}</div></div>
+<div class="lcd"><canvas id="glass" width="{cw}" height="{ch}" role="img" aria-label="{alt}"></canvas></div>
 <form method="post" action="/">
 {fields}
 <button type="submit">Save</button>
@@ -51,24 +46,70 @@ PAGE = """<!doctype html>
 magenta when the clock cannot check for alerts.</p>
 </main>
 <script>
-const sw = {swatch};
+// Draws the screen dot for dot: the same character codes the box sends it,
+// the chip's own font for codes 32-255, the box's custom shapes for 0-7.
+const FONT = {font};
+const LOOK = {look};
+let state = {state};
+const DOT = 4, PITCH = 5, PAD = 10, CW = 5 * PITCH, CH = 8 * PITCH, GAP = PITCH;
+function draw() {{
+  const cv = document.getElementById('glass'), g = cv.getContext('2d');
+  const c = LOOK[state.color] || LOOK.white;
+  g.fillStyle = c.bg; g.fillRect(0, 0, cv.width, cv.height);
+  state.codes.forEach((row, r) => row.forEach((code, col) => {{
+    const rows = code < 8 ? state.glyphs[code] || [0,0,0,0,0,0,0,0] : FONT[code] || [0,0,0,0,0,0,0,0];
+    const x0 = PAD + col * (CW + GAP), y0 = PAD + r * (CH + GAP);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 5; x++) {{
+      g.fillStyle = (rows[y] >> (4 - x)) & 1 ? c.on : c.off;
+      g.fillRect(x0 + x * PITCH, y0 + y * PITCH, DOT, DOT);
+    }}
+  }}));
+  cv.setAttribute('aria-label', state.text);
+}}
 async function tick() {{
   try {{
     const r = await fetch('/now', {{cache: 'no-store'}});
-    const s = await r.json();
-    const g = document.getElementById('glass');
-    g.textContent = s.line1 + '\\n' + s.line2;
-    g.style.background = sw[s.color] || '#eef3f5';
-    g.classList.toggle('dark', s.color === 'off');
+    state = await r.json();
+    draw();
   }} catch (e) {{}}
 }}
-setInterval(tick, 1000);
+draw();
+setInterval(tick, 500);
 </script>
 </body></html>
 """
 
 
-def page(current, shown, saved=False):
+# How the glass looks for each backlight color, for the two kinds of
+# character screen: dark letters on the lit color (positive), or letters lit
+# in the color on black (negative). `lcd_look` in the settings file says which.
+LOOKS = {
+    'positive': {
+        'off': {'bg': '#2b3034', 'on': '#16191c', 'off': '#2e3337'},
+        'red': {'bg': '#e0453f', 'on': '#3a0d0b', 'off': '#d94039'},
+        'green': {'bg': '#46c46c', 'on': '#0b2e16', 'off': '#41bb66'},
+        'blue': {'bg': '#4f7fe6', 'on': '#0b1840', 'off': '#4a79de'},
+        'yellow': {'bg': '#ecd04a', 'on': '#3d3205', 'off': '#e4c744'},
+        'cyan': {'bg': '#45cbd3', 'on': '#08363a', 'off': '#40c2ca'},
+        'magenta': {'bg': '#d354d6', 'on': '#3b0a3c', 'off': '#ca4ecd'},
+        'white': {'bg': '#e4ecef', 'on': '#16202a', 'off': '#d9e2e6'},
+    },
+    'negative': {
+        'off': {'bg': '#0b0d0f', 'on': '#1d2124', 'off': '#101315'},
+        'red': {'bg': '#0b0d0f', 'on': '#ff5a52', 'off': '#1a1112'},
+        'green': {'bg': '#0b0d0f', 'on': '#5cf08a', 'off': '#101a13'},
+        'blue': {'bg': '#0b0d0f', 'on': '#6f9cff', 'off': '#10131c'},
+        'yellow': {'bg': '#0b0d0f', 'on': '#ffe066', 'off': '#1a1810'},
+        'cyan': {'bg': '#0b0d0f', 'on': '#5fe8f0', 'off': '#0f191a'},
+        'magenta': {'bg': '#0b0d0f', 'on': '#f070f3', 'off': '#1a101a'},
+        'white': {'bg': '#0b0d0f', 'on': '#f2f6f8', 'off': '#16191c'},
+    },
+}
+
+CANVAS = (10 * 2 + 16 * 25 + 15 * 5, 10 * 2 + 2 * 40 + 5)     # PAD, cells, gaps
+
+
+def page(current, state, saved=False):
     fields = []
     for key in ORDER:
         opts = []
@@ -78,32 +119,44 @@ def page(current, shown, saved=False):
             opts.append('<option value="%s"%s>%s</option>' % (html.escape(v), sel, html.escape(label)))
         fields.append('<label for="%s">%s</label><select id="%s" name="%s">%s</select>'
                       % (key, html.escape(LABELS[key]), key, key, ''.join(opts)))
-    l1, l2, color = shown
+
+    look = LOOKS.get(current.get('lcd_look'), LOOKS['positive'])
     return PAGE.format(
         saved='<div class="saved">Saved. The screen has changed.</div>' if saved else '',
-        dark=' dark' if color == 'off' else '',
-        bg=SWATCH.get(color, '#eef3f5'),
-        l1=html.escape(l1), l2=html.escape(l2),
+        cw=CANVAS[0], ch=CANVAS[1],
+        alt=html.escape(state['text']),
         fields='\n'.join(fields),
-        swatch=json.dumps(SWATCH),
+        font=_js(FONT), look=_js(look), state=_js(state),
     )
 
 
+def _js(value):
+    """JSON for inside a <script>: '<' escaped, so no text from the screen can
+    close the script tag."""
+    return json.dumps(value).replace('<', '\\u003c')
+
+
 class Shown:
-    """The last frame drawn, as plain text, for the page's live preview."""
+    """The last frame drawn, as the screen has it: the character codes sent
+    for each line, the 8 custom shapes loaded, and the backlight color."""
 
     def __init__(self):
         self._lock = threading.Lock()
-        self._frame = (' ' * 16, ' ' * 16, 'white')
+        blank = list(lcd.encode(' ' * 16))
+        self._state = {'codes': [blank, blank], 'glyphs': bigdigits.glyphs('rounded'),
+                       'color': 'white', 'text': ''}
 
     def set(self, line1, line2, color, style):
-        pieces = bigdigits.preview_map(style)
+        state = {'codes': [list(lcd.encode(line1)), list(lcd.encode(line2))],
+                 'glyphs': bigdigits.glyphs(style or 'rounded'),
+                 'color': color,
+                 'text': (lcd.as_text(line1).strip() + ' / ' + lcd.as_text(line2).strip())}
         with self._lock:
-            self._frame = (lcd.as_text(line1, pieces), lcd.as_text(line2, pieces), color)
+            self._state = state
 
     def get(self):
         with self._lock:
-            return self._frame
+            return dict(self._state)
 
 
 def handler(settings, shown):
@@ -125,9 +178,7 @@ def handler(settings, shown):
                 saved = 'saved=1' in (path.query or '')
                 return self._send(200, page(settings.current(), shown.get(), saved))
             if path.path == '/now':
-                l1, l2, c = shown.get()
-                return self._send(200, json.dumps({'line1': l1, 'line2': l2, 'color': c}),
-                                  'application/json')
+                return self._send(200, json.dumps(shown.get()), 'application/json')
             return self._send(404, 'Not found', 'text/plain; charset=utf-8')
 
         def do_POST(self):

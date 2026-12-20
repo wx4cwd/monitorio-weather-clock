@@ -5,7 +5,7 @@ import unittest
 import urllib.request
 from datetime import datetime
 
-from weatherclock import screens, settings, web
+from weatherclock import lcd, screens, settings, web
 
 
 class SettingsRules(unittest.TestCase):
@@ -59,11 +59,30 @@ class Page(unittest.TestCase):
 
     def test_page_shows_the_screen_and_each_setting(self):
         body = urllib.request.urlopen(self.base + '/').read().decode()
-        self.assertIn('12:56:07 PM', body)
+        self.assertIn('12:56:07 PM', body)                     # the picture's description
         for label in settings.LABELS.values():
             self.assertIn(label, body)
         now = json.loads(urllib.request.urlopen(self.base + '/now').read())
-        self.assertEqual(now['line2'].strip(), 'Sun 12/20/2026')
+        self.assertEqual(bytes(now['codes'][1]), lcd.encode(' Sun 12/20/2026 '))
+        self.assertEqual(now['color'], 'white')
+
+    def test_the_page_draws_from_the_codes_the_screen_gets(self):
+        # Exactly the bytes and custom shapes the screen is sent, never a
+        # re-typed copy in another font.
+        from weatherclock import bigdigits, screens
+        top, bottom = screens.big_time(datetime(2026, 12, 20, 12, 56), style='segment')
+        self.shown.set(top, bottom, 'yellow', 'segment')
+        now = json.loads(urllib.request.urlopen(self.base + '/now').read())
+        self.assertEqual(bytes(now['codes'][0]), lcd.encode(top))
+        self.assertEqual(now['glyphs'][:5], bigdigits.glyphs('segment'))
+
+    def test_the_font_is_the_screens_own(self):
+        from weatherclock.font_a00 import FONT
+        self.assertEqual(FONT[0xDF][:3], [0b11100, 0b10100, 0b11100])   # degree
+        self.assertEqual(FONT[0xFF], [31] * 8)                          # full block
+        self.assertEqual(FONT[ord('0')][2:5], [0b10011, 0b10101, 0b11001])  # slashed zero
+        for code in range(0x20, 0x7E):
+            self.assertIn(code, FONT)
 
     def test_saving_changes_the_live_settings(self):
         data = b'date_format=long&time_seconds=10&calm_color=red&screen=i2c'
@@ -75,9 +94,10 @@ class Page(unittest.TestCase):
         self.assertNotEqual(cur.get('screen'), 'i2c')
 
     def test_text_on_the_screen_is_escaped(self):
-        self.shown.set('<b>x</b>', '', 'white', 'rounded')
+        self.shown.set('</script><b>', '', 'white', 'rounded')
         body = urllib.request.urlopen(self.base + '/').read().decode()
-        self.assertNotIn('<b>x</b>', body)
+        self.assertNotIn('</script><b>', body)
+        self.assertNotIn('<b>', body.split('<script>')[1])
 
 
 if __name__ == '__main__':
