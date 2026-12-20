@@ -142,6 +142,41 @@ class Encoding(unittest.TestCase):
         self.assertEqual(out, [0xA0 | 0x08 | 0x04 | 1, 0xA0 | 0x08 | 1])
 
 
+class SelfRepair(unittest.TestCase):
+    def screen(self):
+        sent, now = [], [0.0]
+
+        class Bus:
+            eight_bit = True
+
+            def byte(self, b, rs):
+                sent.append((b, rs))
+
+        s = lcd.Hd44780(Bus(), rewrite_every=5, remode_every=60, clock=lambda: now[0])
+        return s, sent, now
+
+    def test_unchanged_lines_are_rewritten_every_few_seconds(self):
+        s, sent, now = self.screen()
+        s.show('a' * 16, 'b' * 16)
+        sent.clear()
+        now[0] = 1
+        s.show('a' * 16, 'b' * 16)
+        self.assertEqual(sent, [])              # nothing new, nothing sent
+        now[0] = 5
+        s.show('a' * 16, 'b' * 16)
+        self.assertEqual(len(sent), 2 * 17)     # both lines again, a scramble cleared
+
+    def test_mode_is_resent_without_clearing(self):
+        s, sent, now = self.screen()
+        s.show('a' * 16, 'b' * 16)
+        sent.clear()
+        now[0] = 60
+        s.show('a' * 16, 'b' * 16)
+        commands = [b for b, rs in sent if rs == 0]
+        self.assertEqual(commands[:3], [0x38, 0x0C, 0x06])
+        self.assertNotIn(0x01, commands)        # a clear would blink the screen
+
+
 class EightBit(unittest.TestCase):
     def test_monitor_io_wiring_sends_whole_bytes(self):
         sets = []

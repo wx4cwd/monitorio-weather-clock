@@ -152,8 +152,16 @@ class I2cBus:
 # --- the screen ------------------------------------------------------------
 
 class Hd44780:
-    def __init__(self, bus):
+    """`rewrite_every` and `remode_every` are the self-repair: nothing reads
+    the screen back, so a character scrambled by a bump or a loose ribbon
+    would otherwise stay until its line's text changes (a minute, for the
+    clock). Rewriting both lines every few seconds clears that unseen, and
+    re-sending the mode settings now and then (never "clear", which blinks)
+    recovers a controller that noise has knocked out of its mode."""
+
+    def __init__(self, bus, rewrite_every=5, remode_every=60, clock=time.monotonic):
         self.bus = bus
+        self.rewrite_every, self.remode_every, self._clock = rewrite_every, remode_every, clock
         self.shown = [None, None]
         self.reset()
 
@@ -180,19 +188,31 @@ class Hd44780:
             else:
                 self.bus.nibble(0x3, 0)
             time.sleep(wait)
-        if eight:
-            self.command(0x38)       # 8-bit, 2 lines, 5x8 dots
-        else:
+        if not eight:
             self.bus.nibble(0x2, 0)
-            self.command(0x28)       # 4-bit, 2 lines, 5x8 dots
-        self.command(0x0C)           # display on, no cursor
-        self.command(0x06)           # move right after each character
+        self.set_mode()
         self.command(0x01)           # clear
         self.shown = [None, None]
+        self.written_at = self.moded_at = self._clock()
+
+    def set_mode(self):
+        eight = getattr(self.bus, 'eight_bit', False)
+        self.command(0x38 if eight else 0x28)   # 8- or 4-bit, 2 lines, 5x8 dots
+        self.command(0x0C)           # display on, no cursor
+        self.command(0x06)           # move right after each character
 
     def show(self, line1, line2):
-        """Writes only a line that changed, so the clock ticking does not make
-        the other line flicker."""
+        """Writes a line that changed, and both lines every `rewrite_every`
+        seconds (same text again, so nothing visible happens)."""
+        now = self._clock()
+        if now - self.moded_at >= self.remode_every:
+            self.set_mode()
+            self.moded_at = now
+            self.shown = [None, None]
+        if now - self.written_at >= self.rewrite_every:
+            self.shown = [None, None]
+        if self.shown[0] is None or self.shown[1] is None:
+            self.written_at = now
         for row, text in enumerate((line1, line2)):
             data = encode(text)
             if data == self.shown[row]:
