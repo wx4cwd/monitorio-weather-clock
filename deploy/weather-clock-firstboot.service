@@ -1,0 +1,17 @@
+[Unit]
+Description=Weather clock: install on the first boot of a ready-made card
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=!/var/lib/weather-clock/installed-from-image
+
+[Service]
+Type=oneshot
+# apt needs the internet; without it this fails and systemd tries again.
+ExecStart=/bin/sh /opt/weather-clock/release/deploy/install.sh
+ExecStartPost=/bin/sh -c 'mkdir -p /var/lib/weather-clock && touch /var/lib/weather-clock/installed-from-image'
+Restart=on-failure
+RestartSec=60
+TimeoutStartSec=30min
+
+[Install]
+WantedBy=multi-user.target

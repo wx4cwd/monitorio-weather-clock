@@ -33,6 +33,26 @@ original card first (step 1) if you might want it back.
 
 ## Install
 
+### The easy way: a ready-made card
+
+1. **Back up the original card** (step 1 below).
+2. **Download** `weather-clock-…-orangepione.img.xz` from the newest
+   [release](https://github.com/wx4cwd/monitorio-weather-clock/releases/latest).
+3. **Write it to the card** with [balenaEtcher](https://etcher.balena.io/) or
+   Raspberry Pi Imager (both take the `.xz` file as it is).
+4. **Put the card in the box, plug in the network cable, then the power.**
+   The first start takes about five minutes: the box sets itself up and
+   installs the clock from the internet. Then the screen says
+   "Weather clock needs your town" and shows the box's address.
+5. **Pick your town:** step 5 below.
+
+The ready-made card is Armbian's own image for the Orange Pi One with the
+clock added (`deploy/build-image.sh` makes it). Its first password is
+Armbian's, `1234`: log in once with `ssh root@<address>` to change it, even
+if you never need to again.
+
+### Step by step
+
 1. **Back up the original card.** Take the card out of the box and copy it
    to a file: on Windows with Win32 Disk Imager's "Read", on a Mac or Linux
    computer with `sudo dd if=/dev/diskN of=monitor-io.img bs=4m` (find
