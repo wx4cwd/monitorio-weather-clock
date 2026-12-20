@@ -176,6 +176,30 @@ class Faces(unittest.TestCase):
                 self.assertEqual((top[7], bottom[7]), bigdigits.COLON)
                 self.assertEqual(bottom[15], 'a' if h < 12 else 'p')
 
+    def test_every_style_draws_every_digit_from_its_own_eight_pieces(self):
+        from weatherclock import bigdigits
+        for name, (glyphs, digits, _) in bigdigits.STYLES.items():
+            self.assertLessEqual(len(glyphs), 8, name)
+            for g in glyphs:
+                self.assertEqual(len(g), 8, name)
+                self.assertTrue(all(0 <= r < 32 for r in g), name)
+            for d in '0123456789-':
+                top, bottom = digits[d]
+                self.assertEqual(len(top), len(bottom), (name, d))
+                for ch in top + bottom:
+                    self.assertTrue(ch in ' █' or ord(ch) < len(glyphs), (name, d, ch))
+            self.assertEqual(len({digits[d] for d in '0123456789'}), 10, name)
+            for h in range(24):
+                for secs in (False, True):
+                    top, bottom = screens.big_time(datetime(2026, 12, 20, h, 7, 9), False, name, secs)
+                    self.assertEqual((len(top), len(bottom)), (16, 16), (name, h, secs))
+
+    def test_seconds_layout(self):
+        top, bottom = screens.big_time(datetime(2026, 12, 20, 14, 5, 9), seconds=True)
+        self.assertEqual(top[6], '·')
+        self.assertEqual(top[13:], ' 09')
+        self.assertEqual(bottom[13:], ' pm')
+
     def test_big_digits_are_whole_digits(self):
         from weatherclock import bigdigits
         top, bottom = screens.big_time(NOON)            # 12:56p

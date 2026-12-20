@@ -38,6 +38,8 @@ DEFAULTS = {
     # The faces take turns, each for its seconds. A warning or emergency shows
     # the classic face only, so its alert scrolls.
     'faces': [['big_time', 20], ['time_temp', 10], ['classic', 12]],
+    'digit_style': 'rounded',  # rounded, square or segment (see bigdigits)
+    'big_seconds': False,      # big time packed tight, with small seconds at the right
 }
 
 FACES = ('big_time', 'time_temp', 'classic')
@@ -163,22 +165,27 @@ def color_for(tier, calm, flash_on=True):
     return calm
 
 
-def big_time(now, h24=False):
+def big_time(now, h24=False, style='rounded', seconds=False):
     """12:56 two lines tall. Fixed columns, so the colon never moves:
-    hour 0-2 and 4-6, colon 7, minutes 8-10 and 12-14, a/p in 15."""
+    hour 0-2 and 4-6, colon 7, minutes 8-10 and 12-14, a/p in 15.
+
+    With `seconds` the digits pack with no gap (13 columns, colon at 6) and
+    the last three hold the seconds on top and am/pm below."""
     if h24:
-        hour, mark = now.hour, ' '
+        hour, mark = now.hour, ''
     else:
-        hour, mark = (now.hour % 12 or 12), ('a' if now.hour < 12 else 'p')
-    h = '%2d' % hour
-    m = '%02d' % now.minute
-    ht, hb = bigdigits.big(h)
-    mt, mb = bigdigits.big(m)
-    return (ht + bigdigits.COLON[0] + mt + ' ',
-            hb + bigdigits.COLON[1] + mb + mark)
+        hour, mark = (now.hour % 12 or 12), ('am' if now.hour < 12 else 'pm')
+    gap = 0 if seconds else 1
+    ht, hb = bigdigits.big('%2d' % hour, gap, style)
+    mt, mb = bigdigits.big('%02d' % now.minute, gap, style)
+    top = ht + bigdigits.COLON[0] + mt
+    bottom = hb + bigdigits.COLON[1] + mb
+    if seconds:
+        return (top + ' %02d' % now.second, bottom + (' ' + mark).ljust(3))
+    return top + ' ', bottom + (mark[:1] or ' ')
 
 
-def time_temp(now, w, h24=False):
+def time_temp(now, w, h24=False, style='rounded'):
     """Small time and day on the left, the temperature big on the right, or
     None when there is no current temperature to show: a big number that is
     old or missing would read as now."""
@@ -187,9 +194,9 @@ def time_temp(now, w, h24=False):
     t = _num(w['station'].get('temperature_f'))
     if t is None:
         return None
-    top, bottom = bigdigits.big(str(t))
+    top, bottom = bigdigits.big(str(t), 1, style)
     if len(top) + 1 > 10:                       # 102 or -12: close the gaps
-        top, bottom = bigdigits.big(str(t), gap=0)
+        top, bottom = bigdigits.big(str(t), 0, style)
     top, bottom = top + '°', bottom + ' '
     left = WIDTH - len(top)
     clock = clock_line(now, h24).split()[-1]    # "12:56p"
@@ -228,9 +235,9 @@ def frame(now, w, settings=None, t=None):
     if TIER_RANK.get(tier, 0) < TIER_RANK['warning']:
         face = face_for(t, cfg['faces'])
     if face == 'big_time':
-        return big_time(now, cfg['clock_24h']) + (color,)
+        return big_time(now, cfg['clock_24h'], cfg['digit_style'], cfg['big_seconds']) + (color,)
     if face == 'time_temp':
-        lines = time_temp(now, w, cfg['clock_24h'])
+        lines = time_temp(now, w, cfg['clock_24h'], cfg['digit_style'])
         if lines:
             return lines + (color,)
         # nothing current to show big: the classic face says why

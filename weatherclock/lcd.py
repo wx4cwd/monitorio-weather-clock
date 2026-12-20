@@ -277,16 +277,18 @@ class Preview:
     """Draws the screen in a terminal. Characters the real screen cannot show
     come out as '?' here too, because it goes through the same `encode`."""
 
-    def __init__(self, stream=sys.stdout):
+    def __init__(self, stream=sys.stdout, pieces=None):
         self.s = stream
         self.last = None
+        self.pieces = pieces
 
     def _text(self, line):
         from .bigdigits import PREVIEW
+        pieces = self.pieces or PREVIEW
         out = []
         for ch, b in zip(line, encode(line)):
             if b < 8:
-                out.append(PREVIEW.get(ch, '?'))
+                out.append(pieces.get(ch, '?'))
             elif b == DEGREE:
                 out.append('°')
             elif b == FULL_BLOCK:
