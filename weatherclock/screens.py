@@ -42,7 +42,7 @@ DEFAULTS = {
     'big_seconds': False,      # big time packed tight, with small seconds at the right
 }
 
-FACES = ('big_time', 'time_temp', 'classic')
+FACES = ('big_time', 'time_temp', 'classic', 'big_minutes_seconds', 'time_seconds')
 
 
 def fit(text):
@@ -185,6 +185,28 @@ def big_time(now, h24=False, style='rounded', seconds=False):
     return top + ' ', bottom + (mark[:1] or ' ')
 
 
+def big_minutes_seconds(now, h24=False, style='segment'):
+    """MM:SS big, packed tight, with the hour small at the left and am/pm
+    under it: "12" over "pm", then 56:07 across both lines."""
+    if h24:
+        hour, mark = '%2d' % now.hour, ''
+    else:
+        hour, mark = '%2d' % (now.hour % 12 or 12), ('am' if now.hour < 12 else 'pm')
+    mt, mb = bigdigits.big('%02d' % now.minute, 0, style)
+    st, sb = bigdigits.big('%02d' % now.second, 0, style)
+    return (hour + ' ' + mt + bigdigits.COLON[0] + st,
+            mark.ljust(2) + ' ' + mb + bigdigits.COLON[1] + sb)
+
+
+def time_seconds(now, h24=False, style='rounded'):
+    """The time_temp layout with the seconds big on the right."""
+    top, bottom = bigdigits.big('%02d' % now.second, 1, style)
+    left = WIDTH - len(top)
+    clock = clock_line(now, h24).split()[-1]
+    day = '%s %d' % (now.strftime('%a'), now.day)
+    return clock[:left].ljust(left) + top, day[:left].ljust(left) + bottom
+
+
 def time_temp(now, w, h24=False, style='rounded'):
     """Small time and day on the left, the temperature big on the right, or
     None when there is no current temperature to show: a big number that is
@@ -236,6 +258,10 @@ def frame(now, w, settings=None, t=None):
         face = face_for(t, cfg['faces'])
     if face == 'big_time':
         return big_time(now, cfg['clock_24h'], cfg['digit_style'], cfg['big_seconds']) + (color,)
+    if face == 'big_minutes_seconds':
+        return big_minutes_seconds(now, cfg['clock_24h'], cfg['digit_style']) + (color,)
+    if face == 'time_seconds':
+        return time_seconds(now, cfg['clock_24h'], cfg['digit_style']) + (color,)
     if face == 'time_temp':
         lines = time_temp(now, w, cfg['clock_24h'], cfg['digit_style'])
         if lines:
