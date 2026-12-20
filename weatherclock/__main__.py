@@ -115,6 +115,8 @@ def main():
         return test_colors(display)
 
     feed = weather.Feed()
+    outlook = weather.Feed()      # forecast, sky and sun times (sources.Outlook)
+    lights = weather.Feed()       # Home Lights, only where the install file names one
 
     # The feed is asked on its own thread: a slow answer (up to 10 s) must not
     # stop the clock. Which source it asks is read again every second, so a
@@ -122,8 +124,12 @@ def main():
     def ask():
         while True:
             try:
-                feed.use(sources.choose(live.current()))
-                feed.poll()
+                current = live.current()
+                feed.use(sources.choose(current))
+                outlook.use(sources.choose_outlook(current))
+                lights.use(sources.choose_lights(current))
+                for f in (feed, outlook, lights):
+                    f.poll()
             except Exception as e:                 # never let the thread die
                 feed.error = str(e)
             time.sleep(1)
@@ -150,9 +156,13 @@ def main():
             frame = screens.setup_frame(here, t, now.get('calm_color'))
         else:
             frame = screens.frame(datetime.now(zone(now)), feed.current(), now, t=t,
-                                  time_known=clock.known())
-        display.draw(*frame, style=now.get('digit_style'))
-        shown.set(*frame, style=now.get('digit_style'))
+                                  time_known=clock.known(), outlook=outlook.current(),
+                                  lights=lights.current())
+        # The 8 custom characters hold the big digits' pieces or the weather
+        # pictures, never both: which one goes by the layout.
+        style = now.get('digit_style') if now.get('layout') == 'big' else 'icons'
+        display.draw(*frame, style=style)
+        shown.set(*frame, style=style)
         time.sleep(0.1)
 
 

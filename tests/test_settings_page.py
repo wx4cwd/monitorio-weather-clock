@@ -65,7 +65,10 @@ class Page(unittest.TestCase):
     def test_page_shows_the_screen_and_each_setting(self):
         body = urllib.request.urlopen(self.base + '/').read().decode()
         self.assertIn('12:56:07 PM', body)                     # the picture's description
-        for label in settings.LABELS.values():
+        for key, label in settings.LABELS.items():
+            if key == 'show_lights':
+                self.assertNotIn(label, body)                  # only where a Home Lights is named
+                continue
             self.assertIn(label, body)
         now = json.loads(urllib.request.urlopen(self.base + '/now').read())
         self.assertEqual(bytes(now['codes'][1]), lcd.encode(' Sun 12/20/2026 '))

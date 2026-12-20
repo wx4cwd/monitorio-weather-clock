@@ -41,8 +41,13 @@ CHOICES = {
     # Calm colors only: red, yellow, cyan and magenta mean alerts.
     'calm_color': [('white', 'White'), ('green', 'Green'), ('blue', 'Blue'),
                    ('off', 'Off (lights only for alerts)')],
-    'night_off': [(None, 'Never')] + [('%d:00' % h, '%d:00 PM' % (h - 12)) for h in (20, 21, 22, 23)],
-    'night_on': [(None, 'Never')] + [('%d:00' % h, '%d:00 AM' % h) for h in (5, 6, 7, 8)],
+    'night_off': [(None, 'Never')] + [('%d:00' % h, '%d:00 PM' % (h - 12)) for h in (19, 20, 21, 22, 23)]
+                 + [('0:00', 'Midnight')],
+    'night_on': [(None, 'Never')] + [('%d:00' % h, '%d:00 AM' % h) for h in (4, 5, 6, 7, 8, 9)],
+    'show_forecast': [(True, 'Show'), (False, 'Hide')],
+    'show_sun': [(True, 'Show'), (False, 'Hide')],
+    'show_icons': [(True, 'Show'), (False, 'Hide')],
+    'show_lights': [(True, 'Show'), (False, 'Hide')],
     'digit_style': [(k, k.capitalize()) for k in bigdigits.STYLES],
     'weather_source': [
         ('auto', 'Automatic, by your town'),
@@ -66,6 +71,10 @@ LABELS = {
     'calm_color': 'Color when all is clear',
     'night_off': 'Light off at night from',
     'night_on': 'Light back on at',
+    'show_forecast': 'Forecast (high, low, rain chance)',
+    'show_sun': 'Sunrise and sunset',
+    'show_icons': 'Weather pictures',
+    'show_lights': 'Home Lights',
     'digit_style': 'Big digit style',
     'weather_source': 'Weather from',
     'updates': 'Updates',

@@ -23,9 +23,9 @@ off. The colors mean, in order of what wins:
 """
 
 import math
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from . import bigdigits
+from . import bigdigits, icons
 
 WIDTH = 16
 
@@ -50,6 +50,10 @@ DEFAULTS = {
     'faces': [['big_time', 20], ['time_temp', 10], ['classic', 12]],
     'digit_style': 'rounded',  # rounded, square or segment (see bigdigits)
     'big_seconds': False,      # big time packed tight, with small seconds at the right
+    'show_forecast': True,     # today's and tomorrow's high, low and rain chance
+    'show_sun': True,          # sunrise and sunset
+    'show_icons': True,        # a weather picture beside the temperature and forecast
+    'show_lights': True,       # Home Lights, where /etc/weather-clock.json names one
 }
 
 FACES = ('big_time', 'time_temp', 'classic', 'big_minutes_seconds', 'time_seconds')
@@ -169,15 +173,58 @@ def reading_pages(w):
     return pages or ['No readings']
 
 
-def alert_text(w):
-    """What scrolls across line 2 for the loudest alert, or None."""
+def clock_time(dt, fmt='12h_seconds'):
+    """'4:45 PM', or '16:45' when the clock is set to 24-hour."""
+    if fmt.startswith('24h'):
+        return '%d:%02d' % (dt.hour, dt.minute)
+    return '%d:%02d %s' % (dt.hour % 12 or 12, dt.minute, 'AM' if dt.hour < 12 else 'PM')
+
+
+def when(value, now):
+    """An ISO time from a source as a datetime in the clock's own zone, or
+    None. A time with no zone (Open-Meteo answers in the town's own) is taken
+    as already local."""
+    if not value:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(value).replace('Z', '+00:00'))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=now.tzinfo)
+    return dt.astimezone(now.tzinfo) if now.tzinfo else dt.astimezone().replace(tzinfo=None)
+
+
+def until_text(ends, now, fmt='12h_seconds'):
+    """' until 4:45 PM', ' until Mon 6:00 AM' on another day, or '' when the
+    end is unknown or already past (an old end is worse than none)."""
+    end = when(ends, now)
+    if end is None:
+        return ''
+    ref = now if now.tzinfo or end.tzinfo is None else now.replace(tzinfo=end.tzinfo)
+    if end <= ref:
+        return ''
+    day = '' if end.date() == ref.date() else end.strftime('%a') + ' '
+    return ' until %s%s' % (day, clock_time(end, fmt))
+
+
+def alert_text(w, now=None, fmt='12h_seconds'):
+    """What scrolls across line 2 for the loudest alert, or None: the feed's
+    own banner, or the alert's name and when it ends ("Tornado Warning until
+    4:45 PM")."""
     if not w:
         return None
     banner = (w.get('display') or {}).get('banner')
     if banner:
         return banner
     alerts = w.get('alerts') or []
-    return alerts[0].get('event') if alerts else None
+    if not alerts:
+        return None
+    a = alerts[0]
+    text = a.get('event') or ''
+    if now is not None:
+        text += until_text(a.get('ends') or a.get('expires'), now, fmt)
+    return text or None
 
 
 def marquee(text, t, step):
@@ -354,19 +401,122 @@ def weather_screens(w):
     return screens or [('No readings', '')]
 
 
-def time_date_frame(now, w, cfg, t, tier):
+def _deg(n):
+    return '%d°' % n
+
+
+def _day(outlook, d):
+    for day in (outlook or {}).get('days') or []:
+        if day.get('date') == d.isoformat():
+            return day
+    return None
+
+
+def forecast_screens(outlook, now, pictures=True):
+    """Today (until 3 PM, when its high is mostly past) and tomorrow, each
+    "☀ Today 61°/43°" over "Rain chance 40%". A day missing either number is
+    left out rather than shown half empty."""
+    out = []
+    today = now.date()
+    tomorrow = today + timedelta(days=1)
+    for d, name in ((today, 'Today'), (tomorrow, tomorrow.strftime('%a'))):
+        if d == today and now.hour >= 15:
+            continue
+        day = _day(outlook, d)
+        if not day or day.get('high_f') is None or day.get('low_f') is None:
+            continue
+        hi, lo = _num(day['high_f']), _num(day['low_f'])
+        pic = icons.char(day.get('sky')) if pictures else ''
+        top = None
+        for form in (pic + ' %s %s/%s' if pic else None, '%s %s/%s', '%s %d/%d'):
+            if form is None:
+                continue
+            text = form % ((name, _deg(hi), _deg(lo)) if '%s/%s' in form else (name, hi, lo))
+            if len(text) <= WIDTH:
+                top = text
+                break
+        rain = day.get('rain_pct')
+        bottom = 'Rain chance %d%%' % _num(rain) if rain is not None else None
+        out.append((top, bottom))
+    return out
+
+
+def sun_screen(outlook, now, fmt='12h_seconds'):
+    """Sunrise and sunset for today, or for tomorrow once today's sun is down."""
+    for d in (now.date(), now.date() + timedelta(days=1)):
+        day = _day(outlook, d)
+        if not day:
+            continue
+        rise, sets = when(day.get('sunrise'), now), when(day.get('sunset'), now)
+        if rise is None or sets is None:
+            continue
+        ref = now if sets.tzinfo is None or now.tzinfo else now.replace(tzinfo=sets.tzinfo)
+        if d == now.date() and sets <= ref:
+            continue
+        return ('Sunrise ' + clock_time(rise, fmt), 'Sunset ' + clock_time(sets, fmt))
+    return None
+
+
+def lights_screen(lights, now, fmt='12h_seconds'):
+    """"Lights: 3 on" over what the schedule does next."""
+    if not lights:
+        return None
+    n = lights.get('on') or 0
+    top = 'Away mode' if lights.get('away') else ('Lights all off' if n == 0 else 'Lights: %d on' % n)
+    nxt = lights.get('next') or {}
+    at = when(nxt.get('at'), now)
+    bottom = ('%s %s' % (clock_time(at, fmt), nxt.get('what') or '')).strip() if at else None
+    return (top, bottom)
+
+
+def extra_screens(now, cfg, outlook, lights):
+    pictures = cfg['show_icons'] and cfg['layout'] != 'big'
+    out = []
+    if cfg['show_forecast']:
+        out += forecast_screens(outlook, now, pictures)
+    if cfg['show_sun']:
+        sc = sun_screen(outlook, now, cfg['time_format'])
+        if sc:
+            out.append(sc)
+    if cfg['show_lights']:
+        sc = lights_screen(lights, now, cfg['time_format'])
+        if sc:
+            out.append(sc)
+    return out
+
+
+def _line(text, at, step):
+    """A line of a two-line screen: centered, or scrolling when too long."""
+    text = text or ''
+    return marquee(text, at, step) if len(text) > WIDTH else center(text)
+
+
+def _long_enough(screen, seconds, step):
+    """A screen with a scrolling line stays up until it has scrolled through once."""
+    longest = max(len(x or '') for x in screen)
+    return max(seconds, (longest + 4) * step) if longest > WIDTH else seconds
+
+
+def time_date_frame(now, w, cfg, t, tier, outlook=None, lights=None):
     clock = center(time_text(now, cfg['time_format']))
-    alert = alert_text(w) if tier not in ('unknown', 'none') else None
+    alert = alert_text(w, now, cfg['time_format']) if tier not in ('unknown', 'none') else None
     if alert and TIER_RANK[tier] >= TIER_RANK['warning']:
         return clock, marquee(alert, t, cfg['scroll_step'])   # the time stays up
 
-    screens = [None] + weather_screens(w)                       # None: the time screen
+    weather = weather_screens(w)
+    pic = icons.char((outlook or {}).get('sky')) if cfg['show_icons'] else ''
+    if pic and weather and weather[0][0] and w and w.get('status') == 'live':
+        top = pic + ' ' + weather[0][0]
+        if len(top) <= WIDTH:                                  # never at the cost of the reading
+            weather[0] = (top, weather[0][1])
+    screens = [None] + weather + extra_screens(now, cfg, outlook, lights)
     if tier == 'unknown' and w is not None:
         screens.insert(1, ("Can't check", 'for alerts'))
     if alert:
-        first = (w.get('alerts') or [{}])[0]
-        screens.insert(1, ('ALERT', first.get('event') or alert))
-    lengths = [cfg['time_seconds'] if s is None else cfg['weather_seconds'] for s in screens]
+        screens.insert(1, ('Alert', alert))
+    step = cfg['scroll_step']
+    lengths = [cfg['time_seconds'] if s is None else _long_enough(s, cfg['weather_seconds'], step)
+               for s in screens]
     at = t % sum(lengths)
     for sc, n in zip(screens, lengths):
         if at < n:
@@ -375,9 +525,7 @@ def time_date_frame(now, w, cfg, t, tier):
     if sc is None:
         return clock, center(date_text(now, cfg['date_format']))
     top, bottom = sc
-    if top == 'ALERT':                                          # a long name scrolls
-        return center('Alert'), marquee(bottom, at, cfg['scroll_step']) if len(bottom) > WIDTH else center(bottom)
-    return center(top), center(bottom)
+    return _line(top, at, step), _line(bottom, at, step)
 
 
 SETUP = (('Weather clock', 'needs your town'), ('Open in browser:', None))
@@ -414,7 +562,7 @@ def unset_frame(w, cfg, t, tier):
     return center(top), marquee(bottom, at, cfg['scroll_step']) if len(bottom) > WIDTH else center(bottom)
 
 
-def frame(now, w, settings=None, t=None, time_known=True):
+def frame(now, w, settings=None, t=None, time_known=True, outlook=None, lights=None):
     """(line1, line2, color) for this moment.
 
     With `time_known` False the box booted after a power cut and has not had
@@ -437,7 +585,7 @@ def frame(now, w, settings=None, t=None, time_known=True):
         color = 'off'
 
     if cfg['layout'] == 'time_date':
-        return time_date_frame(now, w, cfg, t, tier) + (color,)
+        return time_date_frame(now, w, cfg, t, tier, outlook, lights) + (color,)
 
     face = 'classic'
     if cfg['layout'] == 'big' and TIER_RANK.get(tier, 0) < TIER_RANK['warning']:
@@ -458,7 +606,9 @@ def frame(now, w, settings=None, t=None, time_known=True):
     pages = reading_pages(w)
     if tier == 'unknown' and w is not None and w.get('station') is not None:
         pages = pages + ['No alert check']
-    alert = alert_text(w) if tier not in ('unknown', 'none') else None
+    alert = alert_text(w, now, cfg['time_format']) if tier not in ('unknown', 'none') else None
+    for top, bottom in extra_screens(now, dict(cfg, show_icons=False), outlook, lights):
+        pages += [p for p in (top, bottom) if p and len(p) <= WIDTH]
 
     slot = int(t // cfg['page_seconds'])
     if alert and TIER_RANK[tier] >= TIER_RANK['warning']:

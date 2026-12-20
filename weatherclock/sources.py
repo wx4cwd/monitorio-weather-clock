@@ -109,8 +109,14 @@ def _status(age, source):
 
 
 def _alerts(events):
-    alerts = sorted(({'event': e, 'tier': tier_of(e)} for e in events if e),
-                    key=lambda a: -TIER_RANK[a['tier']])
+    """events: names, or (name, ends) pairs. `ends` is the alert's own ISO
+    time, kept so the screen can say "until 4:45 PM"."""
+    rows = []
+    for e in events:
+        name, ends = (e, None) if isinstance(e, str) or e is None else e
+        if name:
+            rows.append({'event': name, 'tier': tier_of(name), 'ends': ends})
+    alerts = sorted(rows, key=lambda a: -TIER_RANK[a['tier']])
     return alerts, (alerts[0]['tier'] if alerts else 'none')
 
 
@@ -230,7 +236,11 @@ class Nws:
             }
         try:
             d = self._geo('/alerts/active?point=%s,%s' % (self.lat, self.lon))
-            events = [f['properties'].get('event') for f in d.get('features', [])]
+            # `ends` is when the hazard ends; `expires` only when this message
+            # does (often an hour later, with a renewal). Ends first.
+            events = [(f['properties'].get('event'),
+                       f['properties'].get('ends') or f['properties'].get('expires'))
+                      for f in d.get('features', [])]
             alerts_status = 'ok'
         except Exception:
             events, alerts_status = [], 'unavailable'   # never reported as all clear
@@ -300,6 +310,99 @@ class OpenMeteo:
             'highest_tier': 'none',
             'display': {'banner': None},
         }
+
+
+# --- The forecast, for every source ----------------------------------------
+#
+# Today's and tomorrow's high, low and chance of rain, the sky right now for
+# the icon, and sunrise and sunset. Always from Open-Meteo, whatever answers
+# for the current readings: it covers anywhere, needs no key, and one call
+# gives all of it. Needs the town, so a box with only a feed and no town gets
+# none (the screens leave those pages out).
+
+# WMO weather codes, as Open-Meteo sends them, to the icon names in icons.py.
+SKY = {0: 'clear', 1: 'clear', 2: 'partly', 3: 'cloud', 45: 'fog', 48: 'fog'}
+for _c in (51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82):
+    SKY[_c] = 'rain'
+for _c in (71, 73, 75, 77, 85, 86):
+    SKY[_c] = 'snow'
+for _c in (95, 96, 99):
+    SKY[_c] = 'storm'
+
+
+def sky(code, is_day=True):
+    name = SKY.get(code)
+    if name == 'clear' and not is_day:
+        return 'night'
+    return name
+
+
+class Outlook:
+    URL = 'https://api.open-meteo.com/v1/forecast'
+
+    def __init__(self, lat, lon, tz, get=get_json):
+        self.lat, self.lon, self.tz = round(lat, 4), round(lon, 4), tz
+        self._get = get
+
+    def __call__(self):
+        q = urllib.parse.urlencode({
+            'latitude': self.lat, 'longitude': self.lon,
+            'current': 'weather_code,is_day',
+            'daily': 'weather_code,temperature_2m_max,temperature_2m_min,'
+                     'precipitation_probability_max,sunrise,sunset',
+            'forecast_days': 3, 'temperature_unit': 'fahrenheit', 'timezone': self.tz,
+        })
+        d = self._get(self.URL + '?' + q)
+        c, dl = d.get('current') or {}, d['daily']
+        days = []
+        for i, date in enumerate(dl['time']):
+            def at(key):
+                v = dl.get(key) or []
+                return v[i] if i < len(v) else None
+            days.append({'date': date, 'sky': sky(at('weather_code')),
+                         'high_f': _round(at('temperature_2m_max')),
+                         'low_f': _round(at('temperature_2m_min')),
+                         'rain_pct': at('precipitation_probability_max'),
+                         'sunrise': at('sunrise'), 'sunset': at('sunset')})
+        return {'sky': sky(c.get('weather_code'), bool(c.get('is_day', 1))), 'days': days}
+
+
+def choose_outlook(cfg, get=get_json):
+    loc = cfg.get('location')
+    if not loc:
+        return None
+    return (('outlook', loc['latitude'], loc['longitude']),
+            Outlook(loc['latitude'], loc['longitude'], loc['timezone'], get), 1800)
+
+
+# --- Home Lights ---------------------------------------------------------------
+#
+# A home lighting controller (the owner's "Home Lights"). Named only in
+# /etc/weather-clock.json as lights_url, so nobody else's box ever asks.
+# Read only: what is on, and what the schedule does next.
+
+def lights(url, get=get_json):
+    url = url.rstrip('/')
+    eps = get(url + '/api/endpoints')
+    on = [e for e in eps if isinstance(e, dict) and not e.get('hidden')
+          and e.get('kind') != 'fan' and (e.get('state') or {}).get('on') is True]
+    nxt = None
+    try:
+        sch = get(url + '/api/schedules')
+        coming = [r for r in sch.get('coming') or [] if not r.get('skipped')]
+        if coming:
+            nxt = {'what': coming[0].get('what'), 'at': coming[0].get('at')}
+        away = bool(sch.get('away'))
+    except Exception:
+        away = False
+    return {'on': len(on), 'names': [e.get('name') for e in on][:6], 'next': nxt, 'away': away}
+
+
+def choose_lights(cfg, get=get_json):
+    url = cfg.get('lights_url')
+    if not url:
+        return None
+    return (('lights', url), lambda: lights(url, get), 60)
 
 
 # --- Finding a town ------------------------------------------------------------

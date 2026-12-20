@@ -46,7 +46,10 @@ class FakeNws:
         if '/alerts/active' in url:
             if self.alerts_fail:
                 raise OSError('weather.gov down')
-            return {'features': [{'properties': {'event': e}} for e in self.alerts]}
+            return {'features': [{'properties': {'event': e, 'expires': '2026-12-20T18:00:00-06:00',
+                                                 'ends': '2026-12-20T16:45:00-06:00'
+                                                 if 'Tornado' in e else None}}
+                                 for e in self.alerts]}
         raise AssertionError(url)
 
 
@@ -71,6 +74,9 @@ class Nws(unittest.TestCase):
         self.assertEqual(w['highest_tier'], 'warning')
         self.assertEqual(w['alerts'][0]['event'], 'Tornado Warning')
         self.assertEqual(screens.color_for(screens.tier_of(w), 'white'), 'red')
+        # When the hazard ends, not when the message does; expires only without an end.
+        self.assertEqual(w['alerts'][0]['ends'], '2026-12-20T16:45:00-06:00')
+        self.assertEqual(w['alerts'][1]['ends'], '2026-12-20T18:00:00-06:00')
 
     def test_alerts_that_could_not_be_asked_are_never_all_clear(self):
         w = sources.Nws(1, 2, FakeNws(alerts_fail=True), now=lambda: NOW)()

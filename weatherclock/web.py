@@ -21,7 +21,8 @@ from .font_a00 import FONT
 from .settings import CHOICES, LABELS
 
 ORDER = ['layout', 'time_format', 'date_format', 'time_seconds', 'weather_seconds',
-         'calm_color', 'night_off', 'night_on', 'digit_style', 'weather_source', 'updates']
+         'calm_color', 'night_off', 'night_on', 'show_forecast', 'show_sun', 'show_icons',
+         'show_lights', 'digit_style', 'weather_source', 'updates']
 
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -209,6 +210,8 @@ def version_html(status):
 def page(current, state, saved=False, find='', results=None, error=None, status=None):
     fields = []
     for key in ORDER:
+        if key == 'show_lights' and not current.get('lights_url'):
+            continue                          # only where install named a Home Lights
         opts = []
         for value, label in CHOICES[key]:
             if value == 'feed' and not current.get('feed_url'):

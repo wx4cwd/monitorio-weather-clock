@@ -110,10 +110,16 @@ def style(name):
 
 
 def glyphs(name='rounded'):
+    if name == 'icons':                 # the weather pictures, for the other layouts
+        from . import icons
+        return icons.GLYPHS
     return style(name)[0]
 
 
 def preview_map(name='rounded'):
+    if name == 'icons':
+        from . import icons
+        return icons.PREVIEW
     return style(name)[2]
 
 
