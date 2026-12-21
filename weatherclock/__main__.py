@@ -18,7 +18,7 @@ import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import bigdigits, lcd, screens, settings, sources, timesync, weather, web
+from . import bigdigits, lcd, screens, settings, sources, timesync, weather, web, wifi
 
 CONFIG = '/etc/weather-clock.json'
 
@@ -141,7 +141,8 @@ def main():
     if port:
         try:
             state = None if args.preview else os.path.dirname(settings.state_path())
-            web.serve(live, shown, port, state_dir=state if state and os.path.isdir(state) else None)
+            web.serve(live, shown, port, state_dir=state if state and os.path.isdir(state) else None,
+                      wifi=None if args.preview else wifi.Client())
         except OSError as e:                       # the clock matters more than the page
             print('settings page not started on port %d: %s' % (port, e), flush=True)
 

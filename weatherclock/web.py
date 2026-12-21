@@ -5,6 +5,11 @@ It is on the home network only, with no password, so it offers only picks
 from settings.CHOICES, a town found by the search (checked by
 settings.clean_place), and two buttons that ask the updater to check or to
 install the newest release. It reads nothing else from a request.
+
+Wi-Fi is the one place a typed value goes further: a network name and its
+password, checked by wifi.clean_request here and again by the root side,
+handed over in RAM (wifi.Client), and never shown back. The page shows only
+the network name and the state.
 """
 
 import html
@@ -15,7 +20,7 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import __version__, bigdigits, lcd, sources
+from . import __version__, bigdigits, lcd, sources, wifi as wifimod
 from .update import newer
 from .font_a00 import FONT
 from .settings import CHOICES, LABELS
@@ -52,6 +57,8 @@ PAGE = """<!doctype html>
  .row button {{ margin: 0; }}
  .secondary {{ background: #e6e9ed; color: #1f2328; }}
  .warn {{ background: #fff8c5; color: #4d3800; padding: 10px 12px; border-radius: 8px; margin-top: 8px; }}
+ input[type=password], .other input {{ width: 100%; box-sizing: border-box; font-size: 16px; padding: 10px;
+          border-radius: 8px; border: 1px solid #c9ced4; }}
 </style></head><body><main>
 <h1>Weather Clock</h1>
 {saved}
@@ -68,6 +75,7 @@ PAGE = """<!doctype html>
 {fields}
 <button type="submit">Save</button>
 </form>
+{wifi}
 {version}
 <p class="note">Alerts always win: red for a warning, yellow for a watch, cyan for an advisory,
 magenta when the clock cannot check for alerts.</p>
@@ -105,6 +113,15 @@ async function tick() {{
 }}
 draw();
 setInterval(tick, 500);
+const pick = document.getElementById('wifi-ssid'), other = document.getElementById('wifi-other');
+if (pick && other) {{
+  const show = () => {{ other.hidden = pick.value !== ''; }};
+  pick.addEventListener('change', show); show();
+}}
+const wnow = document.getElementById('wifi-now');
+if (wnow) setInterval(async () => {{
+  try {{ wnow.textContent = (await (await fetch('/wifi', {{cache: 'no-store'}})).json()).text; }} catch (e) {{}}
+}}, 3000);
 </script>
 </body></html>
 """
@@ -207,7 +224,61 @@ def version_html(status):
     return ''.join(lines)
 
 
-def page(current, state, saved=False, find='', results=None, error=None, status=None):
+def wifi_words(st):
+    """One sentence for where Wi-Fi stands. Never carries a password: the
+    status file has none to carry."""
+    if st is None:
+        return 'Wi-Fi setup is not running yet.'
+    if not st.get('adapter'):
+        return 'No Wi-Fi adapter is plugged in.'
+    name = st.get('saved') or ''
+    state = st.get('state')
+    if state == 'connected':
+        how = wifimod.strength(st.get('signal'))
+        return 'Connected to %s%s. Address %s.' % (name, ' (%s signal)' % how if how else '',
+                                                  st.get('address') or 'not yet')
+    if state == 'connecting':
+        return 'Connecting to %s…' % name
+    if state == 'wrong_password':
+        return '%s turned down the password. Check it and try again.' % name
+    if state == 'not_found':
+        return 'Can\'t find %s. Check the name, and that the clock is in range.' % name
+    return 'Not set up. Pick a network below.'
+
+
+def wifi_html(st, note=''):
+    parts = ['<h2>Wi-Fi</h2>', '<p class="now" id="wifi-now">%s</p>' % html.escape(wifi_words(st))]
+    if note:
+        parts.append(note)
+    if not st or not st.get('adapter'):
+        return ''.join(parts)
+    opts = []
+    for n in st.get('networks') or []:
+        label = '%s (%s%s)' % (n['ssid'], wifimod.strength(n.get('signal')), '' if n.get('secure') else ', open')
+        sel = ' selected' if n['ssid'] == st.get('saved') else ''
+        opts.append('<option value="%s"%s>%s</option>' % (html.escape(n['ssid']), sel, html.escape(label)))
+    opts.append('<option value="">Other network (type its name)</option>')
+    parts.append('<form method="post" action="/wifi">'
+                 '<label for="wifi-ssid">Network</label><select id="wifi-ssid" name="ssid">%s</select>'
+                 '<div class="other" id="wifi-other"><label for="wifi-name">Network name</label>'
+                 '<input id="wifi-name" name="other" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false"></div>'
+                 '<label for="wifi-pass">Password</label>'
+                 '<input type="password" id="wifi-pass" name="password" maxlength="64" autocomplete="off" placeholder="Leave empty for an open network">'
+                 '<button name="action" value="connect">Connect</button></form>' % ''.join(opts))
+    row = ['<form method="post" action="/wifi" class="row">',
+           '<button class="secondary" name="action" value="scan">Look again</button>']
+    if st.get('saved'):
+        row.append('<button class="secondary" name="action" value="forget">Forget %s</button>'
+                   % html.escape(st['saved']))
+    row.append('</form>')
+    parts.append(''.join(row))
+    parts.append('<p class="note">With both plugged in, the clock uses the cable. Wi-Fi takes over '
+                 'when the cable is out. The address can change when it does.</p>')
+    return ''.join(parts)
+
+
+def page(current, state, saved=False, find='', results=None, error=None, status=None,
+         wifi=None, wifi_note=''):
     fields = []
     for key in ORDER:
         if key == 'show_lights' and not current.get('lights_url'):
@@ -227,6 +298,7 @@ def page(current, state, saved=False, find='', results=None, error=None, status=
         saved='<div class="saved">Saved. The screen has changed.</div>' if saved else '',
         town=town_html(current), find=html.escape(find),
         matches=matches_html(find, results, error), version=version_html(status),
+        wifi=wifi_html(wifi.status(), wifi_note) if wifi else '',
         cw=CANVAS[0], ch=CANVAS[1],
         alt=html.escape(state['text']),
         fields='\n'.join(fields),
@@ -264,7 +336,7 @@ class Shown:
             return dict(self._state)
 
 
-def handler(settings, shown, geocode=sources.geocode, state_dir=None):
+def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None):
     def status():
         if not state_dir:
             return None
@@ -291,6 +363,8 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None):
             if path.path == '/':
                 q = urllib.parse.parse_qs(path.query or '')
                 saved = q.get('saved') == ['1']
+                note = ('<div class="saved">Sent. The line above changes as it connects.</div>'
+                        if q.get('wifi') == ['1'] else '')
                 find = (q.get('find') or [''])[-1].strip()[:80]
                 results, error = None, None
                 if find:
@@ -299,14 +373,16 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None):
                     except Exception as e:
                         error = str(e) or e.__class__.__name__
                 return self._send(200, page(settings.current(), shown.get(), saved,
-                                            find, results, error, status()))
+                                            find, results, error, status(), wifi, note))
             if path.path == '/now':
                 return self._send(200, json.dumps(shown.get()), 'application/json')
+            if path.path == '/wifi' and wifi:
+                return self._send(200, json.dumps({'text': wifi_words(wifi.status())}), 'application/json')
             return self._send(404, 'Not found', 'text/plain; charset=utf-8')
 
         def do_POST(self):
             where = urllib.parse.urlparse(self.path).path
-            if where not in ('/', '/place', '/update'):
+            if where not in ('/', '/place', '/update') and not (where == '/wifi' and wifi):
                 return self._send(404, 'Not found', 'text/plain; charset=utf-8')
             n = int(self.headers.get('content-length') or 0)
             if n > 4096:
@@ -314,6 +390,16 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None):
             form = urllib.parse.parse_qs(self.rfile.read(n).decode('utf-8', 'replace'),
                                          keep_blank_values=True)
             form = {k: v[-1] for k, v in form.items()}
+            if where == '/wifi':
+                action = form.get('action')
+                ssid = form.get('ssid') or ''
+                hidden = not ssid
+                problem = wifi.ask(action, ssid or form.get('other') or '', form.get('password') or '', hidden)
+                if problem:
+                    note = '<div class="warn">%s</div>' % html.escape(problem)
+                    return self._send(400, page(settings.current(), shown.get(), status=status(),
+                                                wifi=wifi, wifi_note=note))
+                return self._send(303, '', extra=[('location', '/?wifi=1' if action == 'connect' else '/')])
             if where == '/place':
                 if not settings.update({'location': form}):
                     return self._send(400, 'That place could not be used.', 'text/plain; charset=utf-8')
@@ -336,8 +422,8 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None):
     return H
 
 
-def serve(settings, shown, port=80, host='0.0.0.0', state_dir=None, geocode=sources.geocode):
-    srv = ThreadingHTTPServer((host, port), handler(settings, shown, geocode, state_dir))
+def serve(settings, shown, port=80, host='0.0.0.0', state_dir=None, geocode=sources.geocode, wifi=None):
+    srv = ThreadingHTTPServer((host, port), handler(settings, shown, geocode, state_dir, wifi))
     srv.daemon_threads = True
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv

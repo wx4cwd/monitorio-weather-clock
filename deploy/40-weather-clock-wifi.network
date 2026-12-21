@@ -1,0 +1,19 @@
+# Weather clock: an address for whatever Wi-Fi adapter is plugged in, once
+# weather-clock-wifi.service has joined a network. The route metric is higher
+# than the cable's (100), so the cable wins when both work.
+[Match]
+Type=wlan
+Name=wl*
+
+[Network]
+DHCP=yes
+
+[DHCPv4]
+RouteMetric=600
+
+[IPv6AcceptRA]
+RouteMetric=600
+
+[Link]
+# A box on the cable should not wait at boot for a Wi-Fi network it may never join
+RequiredForOnline=no

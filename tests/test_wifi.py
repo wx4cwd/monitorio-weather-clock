@@ -1,0 +1,151 @@
+import json
+import os
+import tempfile
+import unittest
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from weatherclock import settings, web, wifi
+
+
+class Rules(unittest.TestCase):
+    def test_wpa_key_matches_the_standard_test_vector(self):
+        # IEEE 802.11i, Annex H.4: passphrase "password", network "IEEE"
+        self.assertEqual(wifi.psk('password', 'IEEE'),
+                         'f42c6fc52df0ebef9ebb4b90b38a5f902e83fe1b135a70e23aed762e9710a12e')
+
+    def test_password_rules(self):
+        self.assertEqual(wifi.clean_request('Home', '')['password'], '')          # open network
+        self.assertEqual(wifi.clean_request('Home', 'a' * 63)['password'], 'a' * 63)
+        self.assertEqual(wifi.clean_request('Home', 'ab' * 32)['password'], 'ab' * 32)  # raw key
+        for bad in ('short', 'g' * 64, 'tab\there!', 'naïve-pass'):
+            with self.assertRaises(ValueError):
+                wifi.clean_request('Home', bad)
+        for bad in ('', 'x' * 33, 'é' * 17):
+            with self.assertRaises(ValueError):
+                wifi.clean_request(bad, 'password1')
+
+    def test_the_card_keeps_the_key_never_the_password(self):
+        entry = wifi.saved_entry(wifi.clean_request('My "Net"', 'correct horse'))
+        text = wifi.conf_text(entry) + json.dumps(entry)
+        self.assertNotIn('correct horse', text)
+        self.assertIn('ssid=%s' % 'My "Net"'.encode().hex(), text)   # a quote cannot break out
+        self.assertIn('psk=%s' % wifi.psk('correct horse', 'My "Net"'), text)
+
+    def test_open_and_hidden_networks(self):
+        text = wifi.conf_text(wifi.saved_entry(wifi.clean_request('Cafe', '', hidden=True)))
+        self.assertIn('key_mgmt=NONE', text)
+        self.assertIn('scan_ssid=1', text)
+        self.assertNotIn('psk=', text)
+        self.assertNotIn('network={', wifi.conf_text(None))
+
+    def test_scan_results_one_row_per_name_strongest_first(self):
+        text = ('bssid / frequency / signal level / flags / ssid\n'
+                'aa:aa:aa:aa:aa:01\t2412\t-67\t[WPA2-PSK-CCMP][ESS]\tHome\n'
+                'aa:aa:aa:aa:aa:02\t2437\t-43\t[WPA2-PSK-CCMP][ESS]\tHome\n'
+                'aa:aa:aa:aa:aa:03\t2462\t-80\t[ESS]\tCaf\\xc3\\xa9 \\"Free\\"\n'
+                'aa:aa:aa:aa:aa:04\t2462\t-50\t[WPA2-PSK-CCMP][ESS]\t\n'
+                'aa:aa:aa:aa:aa:05\t2462\t-50\t[WPA2-PSK-CCMP][ESS]\t\\x00\\x00\n')
+        self.assertEqual(wifi.parse_scan(text), [
+            {'ssid': 'Home', 'signal': -43, 'secure': True},
+            {'ssid': 'Café "Free"', 'signal': -80, 'secure': False}])
+
+    def test_where_wifi_stands(self):
+        d = wifi.decide
+        self.assertEqual(d(None, 'COMPLETED', '10.0.0.2', False, True, 0, 100), 'idle')
+        self.assertEqual(d('Home', 'COMPLETED', '10.0.0.2', False, True, 0, 100), 'connected')
+        self.assertEqual(d('Home', 'COMPLETED', None, False, True, 0, 100), 'connecting')
+        self.assertEqual(d('Home', 'DISCONNECTED', None, True, True, 0, 100), 'wrong_password')
+        self.assertEqual(d('Home', 'SCANNING', None, False, False, 0, 100), 'not_found')
+        self.assertEqual(d('Home', 'SCANNING', None, False, False, 90, 100), 'connecting')  # still looking
+        self.assertEqual(d('Home', 'SCANNING', None, False, True, 0, 100), 'connecting')
+
+
+class Page(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        d = self.dir.name
+        self.client = wifi.Client(request=os.path.join(d, 'req.json'), status=os.path.join(d, 'status.json'))
+        self.live = settings.Settings({}, os.path.join(d, 'settings.json'))
+        self.shown = web.Shown()
+        self.srv = web.serve(self.live, self.shown, port=0, host='127.0.0.1', wifi=self.client)
+        self.base = 'http://127.0.0.1:%d' % self.srv.server_address[1]
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.dir.cleanup()
+
+    def status(self, **st):
+        with open(self.client.status_path, 'w') as f:
+            json.dump(dict({'adapter': True, 'saved': None, 'state': 'idle', 'networks': []}, **st), f)
+
+    def get(self, path='/'):
+        with urllib.request.urlopen(self.base + path) as r:
+            return r.read().decode()
+
+    def post(self, form):
+        req = urllib.request.Request(self.base + '/wifi', urllib.parse.urlencode(form).encode())
+        opener = urllib.request.build_opener(NoRedirect)
+        try:
+            with opener.open(req) as r:
+                return r.status, r.headers.get('location'), r.read().decode()
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers.get('location'), e.read().decode()
+
+    def test_lists_networks_escaped(self):
+        self.status(networks=[{'ssid': '<b>Evil</b>', 'signal': -43, 'secure': True},
+                              {'ssid': 'Cafe', 'signal': -80, 'secure': False}])
+        body = self.get()
+        self.assertIn('&lt;b&gt;Evil&lt;/b&gt; (strong)', body)
+        self.assertIn('Cafe (weak, open)', body)
+        self.assertNotIn('<b>Evil', body)
+
+    def test_connect_hands_over_the_network_in_a_private_file(self):
+        self.status(networks=[{'ssid': 'Home', 'signal': -43, 'secure': True}])
+        code, where, _ = self.post({'action': 'connect', 'ssid': 'Home', 'other': '', 'password': 'hunter2-hunter2'})
+        self.assertEqual((code, where), (303, '/?wifi=1'))
+        with open(self.client.request_path) as f:
+            self.assertEqual(json.load(f), {'action': 'connect', 'ssid': 'Home',
+                                            'password': 'hunter2-hunter2', 'hidden': False})
+        self.assertEqual(os.stat(self.client.request_path).st_mode & 0o777, 0o600)
+
+    def test_other_network_is_typed_and_treated_as_hidden(self):
+        self.status()
+        self.post({'action': 'connect', 'ssid': '', 'other': 'Attic', 'password': 'password123'})
+        with open(self.client.request_path) as f:
+            req = json.load(f)
+        self.assertEqual((req['ssid'], req['hidden']), ('Attic', True))
+
+    def test_a_bad_password_is_refused_and_never_echoed(self):
+        self.status()
+        code, _, body = self.post({'action': 'connect', 'ssid': 'Home', 'password': 'tiny7'})
+        self.assertEqual(code, 400)
+        self.assertIn('8 to 63 characters', body)
+        self.assertNotIn('tiny7', body)
+        self.assertFalse(os.path.exists(self.client.request_path))
+
+    def test_the_status_line_carries_no_password(self):
+        self.status(saved='Home', state='connected', address='192.168.88.70', signal=-50)
+        self.assertEqual(json.loads(self.get('/wifi'))['text'],
+                         'Connected to Home (strong signal). Address 192.168.88.70.')
+        self.assertIn('Forget Home', self.get())
+
+    def test_no_adapter_no_form(self):
+        self.status(adapter=False)
+        body = self.get()
+        self.assertIn('No Wi-Fi adapter is plugged in.', body)
+        self.assertNotIn('action="/wifi"', body)
+
+    def test_an_unknown_action_is_refused(self):
+        self.status()
+        self.assertEqual(self.post({'action': 'reboot'})[0], 400)
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+if __name__ == '__main__':
+    unittest.main()

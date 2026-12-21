@@ -10,6 +10,9 @@ SupplementaryGroups=gpio i2c
 WorkingDirectory=/opt/weather-clock
 ExecStart=/usr/bin/python3 -m weatherclock --config /etc/weather-clock.json
 StateDirectory=weather-clock
+# Where the settings page hands a Wi-Fi request to the root side: RAM, so a
+# typed password never reaches the memory card
+RuntimeDirectory=weather-clock
 # The settings page on the ordinary web port, without running as root
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE

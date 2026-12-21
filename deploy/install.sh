@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 
 # Only what is missing, so an update with no new packages needs no apt.
 need=""
-for p in python3 python3-libgpiod i2c-tools tzdata; do
+for p in python3 python3-libgpiod i2c-tools tzdata wpasupplicant; do
   dpkg -s "$p" >/dev/null 2>&1 || need="$need $p"
 done
 if [ -n "$need" ]; then
@@ -47,13 +47,19 @@ fi
 for unit in weather-clock.service weather-clock-update.service \
             weather-clock-update.timer weather-clock-update.path \
             weather-clock-rtc.service weather-clock-rtc-save.service \
-            weather-clock-rtc-save.timer weather-clock-link.service; do
+            weather-clock-rtc-save.timer weather-clock-link.service \
+            weather-clock-wifi.service; do
   install -m 0644 "deploy/$unit" /etc/systemd/system/
 done
+# An address for a Wi-Fi adapter once the settings page has joined a network
+mkdir -p /etc/systemd/network
+install -m 0644 deploy/40-weather-clock-wifi.network /etc/systemd/network/
+networkctl reload 2>/dev/null || true
 systemctl daemon-reload
 systemctl enable weather-clock weather-clock-update.timer weather-clock-update.path \
-  weather-clock-rtc.service weather-clock-rtc-save.timer weather-clock-link.service
+  weather-clock-rtc.service weather-clock-rtc-save.timer weather-clock-link.service \
+  weather-clock-wifi.service
 systemctl start weather-clock-update.timer weather-clock-update.path weather-clock-rtc-save.timer
-systemctl restart weather-clock-link.service
+systemctl restart weather-clock-link.service weather-clock-wifi.service
 systemctl restart weather-clock   # an update must replace the running copy
 systemctl --no-pager status weather-clock | head -5

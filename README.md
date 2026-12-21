@@ -157,6 +157,26 @@ does not try again, so a box started before its cable was plugged in used to
 stay offline until it was power cycled. The clock now tries again every few
 seconds until the cable is in.
 
+## Wi-Fi
+
+The Orange Pi One has no Wi-Fi of its own, but a small USB Wi-Fi adapter works.
+Tested: an RTL8188EUS "nano" adapter (USB ID `0bda:8179`) in the full-size USB
+port. Most adapters with a driver built into Linux will work the same way.
+
+1. Plug in the adapter and the network cable, and open the settings page.
+2. Under **Wi-Fi**, pick your network, type its password, and press **Connect**.
+   For a network that doesn't broadcast its name, pick **Other network** and
+   type the name.
+3. The line under **Wi-Fi** says when it is connected and gives its address.
+   Unplug the cable after that. The settings page is then at the Wi-Fi address.
+
+With both plugged in, the clock uses the cable. The password is saved only as
+its WPA key, in `/etc/weather-clock-wifi.json`, which only root can read.
+
+The clock can't make its own setup network yet, so the first setup needs the
+cable. That needs an adapter whose driver supports access-point mode, and the
+RTL8188EUS adapter's driver does not.
+
 ## If your screen stays blank
 
 The wiring here was read out of monitor-io's own screen program, on one box:
