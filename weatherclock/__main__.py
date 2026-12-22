@@ -150,6 +150,9 @@ def main():
         w, ago = feed.current(), feed.heard_ago()
         if w is not None and ago is not None:
             stale = w.get('status') != 'live'
+            lw = wind_now.latest() if live_host() else None
+            if lw and time.monotonic() - lw['at'] <= livewind.FRESH:
+                ago, name = time.monotonic() - lw['at'], name + ' · live wind'
             return {'state': 'stale' if stale else 'live',
                     'text': '%s · %s · updated %d s ago' % ('Old readings' if stale else 'Connected', name, ago),
                     'pill': 'Old readings' if stale else 'Weather live'}
