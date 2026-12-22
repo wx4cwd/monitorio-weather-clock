@@ -80,3 +80,7 @@ class Feed:
         if self.got_at is None and self.since is not None and self._clock() - self.since <= self.give_up:
             return LOADING
         return None
+
+    def heard_ago(self):
+        """Seconds since the last answer, or None."""
+        return None if self.got_at is None else self._clock() - self.got_at

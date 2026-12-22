@@ -4,7 +4,15 @@ Every setting is a pick from a fixed list (CHOICES), so the page can never
 store something the screen does not know how to draw, and a form posted by
 anything on the network can at worst choose another listed option.
 
-The one exception is the town (`location`), which comes from a search. It is
+Four kinds of setting are not picks from a list, and each is checked by
+its own rule: the town (`location`), the order of the weather readings
+(`readings`, only known reading names, each once), a Davis WeatherLink Live's
+address (`davis_host`, a plain name or IPv4 address, so nothing else can be
+put into the URL the clock asks), and the WeatherLink.com key, secret and
+station (letters, digits and dashes). The secret is never sent back to a
+browser (web.py), and settings.json is kept readable by the clock alone.
+
+The town (`location`) comes from a search. It is
 checked field by field (clean_place): numbers in range, a time zone the box
 knows, short text. Its name is only ever shown escaped and its numbers only
 ever sent to the weather services, so a posted place can at worst be
@@ -18,10 +26,11 @@ Where each value comes from, last wins:
 
 import json
 import os
+import re
 import threading
 from zoneinfo import ZoneInfo
 
-from . import bigdigits, screens
+from . import bigdigits, readings, screens
 
 
 def _seconds(*ns):
@@ -53,8 +62,31 @@ CHOICES = {
         ('auto', 'Automatic, by your town'),
         ('nws', 'National Weather Service (US, with alerts)'),
         ('open_meteo', 'Open-Meteo (anywhere, no alerts)'),
+        ('davis_wll', 'Davis WeatherLink Live'),
+        ('davis_cloud', 'Davis WeatherLink.com'),
         ('feed', 'The feed named in /etc/weather-clock.json'),
     ],
+    'weather_style': [('pairs', 'Two Per Screen'), ('single', 'One Per Screen'),
+                      ('with_time', 'Time and Reading')],
+    'temp_unit': [('f', '°F'), ('c', '°C')],
+    'temp_decimals': [(0, '46°'), (1, '46.1°')],
+    'wind_unit': [('mph', 'mph'), ('kmh', 'km/h'), ('knots', 'knots'), ('ms', 'm/s')],
+    'rain_unit': [('in', 'in'), ('mm', 'mm')],
+    'pressure_unit': [('inhg', 'inHg'), ('hpa', 'hPa')],
+    'forecast_days': [(0, 'Off'), (2, '2 Days'), (5, '5 Days')],
+    'rain_chance_min': [(0, 'Always'), (10, '10%'), (20, '20%'), (30, '30%'), (50, '50%')],
+    'show_moon': [(True, 'Show'), (False, 'Hide')],
+    'show_alerts': [(True, 'Show'), (False, 'Hide')],
+    'flash_emergency': [(True, 'Flash'), (False, 'Steady')],
+    'station_warnings': [(True, 'Show'), (False, 'Hide')],
+    'lights_hide_off': [(True, 'Hide'), (False, 'Show')],
+    'lights_names': [(0, 'None'), (3, 'Up to 3'), (6, 'Up to 6')],
+    'lights_next': [('off', 'Off'), ('always', 'Always'), ('evening', 'Evenings')],
+    'lights_away': [(True, 'Show'), (False, 'Hide')],
+    'lights_late': [(None, 'Off'), ('22:00', '10:00 PM'), ('23:00', '11:00 PM'), ('0:00', '12:00 AM'),
+                    ('1:00', '1:00 AM'), ('2:00', '2:00 AM')],
+    # Calm colors only: red, yellow, cyan and magenta mean alerts.
+    'lights_late_color': [('blue', 'Blue'), ('green', 'Green'), ('white', 'White')],
     'updates': [
         ('ask', 'Show new versions here; I press Update'),
         ('auto', 'Install new versions by themselves'),
@@ -64,21 +96,47 @@ CHOICES = {
 
 LABELS = {
     'layout': 'Layout',
-    'time_format': 'Time',
-    'date_format': 'Date',
-    'time_seconds': 'Time screen stays up',
-    'weather_seconds': 'Each weather screen',
-    'calm_color': 'Color when all is clear',
-    'night_off': 'Light off at night from',
-    'night_on': 'Light back on at',
-    'show_forecast': 'Forecast (high, low, rain chance)',
-    'show_sun': 'Sunrise and sunset',
-    'show_icons': 'Weather pictures',
-    'show_lights': 'Home Lights',
-    'digit_style': 'Big digit style',
-    'weather_source': 'Weather from',
+    'time_format': 'Time Format',
+    'date_format': 'Date Format',
+    'time_seconds': 'Time Screen',
+    'weather_seconds': 'Each Weather Screen',
+    'calm_color': 'Color When All Is Clear',
+    'night_off': 'Light Off at Night From',
+    'night_on': 'Light Back On At',
+    'show_forecast': 'Forecast',
+    'show_sun': 'Sunrise and Sunset',
+    'show_icons': 'Weather Pictures',
+    'show_lights': 'Show Lights',
+    'digit_style': 'Big Digit Style',
+    'weather_source': 'Source',
     'updates': 'Updates',
+    'weather_style': 'How Readings Show',
+    'temp_unit': 'Temperature Unit',
+    'temp_decimals': 'Decimals',
+    'wind_unit': 'Wind Unit',
+    'rain_unit': 'Rain Unit',
+    'pressure_unit': 'Pressure Unit',
+    'forecast_days': 'Forecast',
+    'rain_chance_min': 'Rain Chance',
+    'show_moon': 'Moon Phase',
+    'show_alerts': 'Weather Alerts',
+    'flash_emergency': 'Flash for Emergencies',
+    'station_warnings': 'Station Warnings',
+    'lights_hide_off': 'Hide When All Off',
+    'lights_names': 'Names to Show',
+    'lights_next': 'Next Event',
+    'lights_away': 'Away Mode',
+    'lights_late': 'Warn After',
+    'lights_late_color': 'Backlight',
 }
+
+TEXT = {
+    'davis_host': re.compile(r'[A-Za-z0-9][A-Za-z0-9.-]{0,62}'),
+    'davis_key': re.compile(r'[A-Za-z0-9_-]{8,128}'),
+    'davis_secret': re.compile(r'[A-Za-z0-9_-]{8,128}'),
+    'davis_station': re.compile(r'[A-Za-z0-9-]{1,64}'),
+}
+SECRET = ('davis_secret',)
 
 DEFAULTS = {'weather_source': 'auto', 'updates': 'ask', 'location': None}
 
@@ -121,6 +179,22 @@ def clean(changes):
     posted "8" finds 8 and "" finds None. Anything else is dropped."""
     out = {}
     for key, value in changes.items():
+        if key == 'readings':
+            names = value if isinstance(value, list) else str(value or '').split(',')
+            kept = []
+            for n in names:
+                n = str(n).strip()
+                if n in readings.READINGS and n not in kept:
+                    kept.append(n)
+            out['readings'] = kept
+            continue
+        if key in TEXT:
+            v = str(value or '').strip()
+            if v == '':
+                out[key] = None                 # cleared
+            elif TEXT[key].fullmatch(v):
+                out[key] = v
+            continue
         if key == 'location':
             place = clean_place(value)
             if place:
@@ -161,7 +235,9 @@ class Settings:
             self._saved.update(kept)
             if self._path:
                 tmp = self._path + '.tmp'
-                with open(tmp, 'w') as f:
+                # Readable by the clock alone: it may hold a WeatherLink secret.
+                fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                with os.fdopen(fd, 'w') as f:
                     json.dump(self._saved, f, indent=2)
                 os.replace(tmp, self._path)
         return kept

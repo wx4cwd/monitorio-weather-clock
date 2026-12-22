@@ -1,20 +1,24 @@
-"""The box's own settings page: what the screen shows right now, and the
-settings in five tabs (Screen, Look, Weather, Network, System). A pick takes
-effect the moment it is chosen; without JavaScript each tab has a Save button.
+"""The box's own settings page: the screen as it is right now, drawn dot for
+dot, and the settings in tabs (Screen, Look, Weather, Lights, Network,
+System). A pick takes effect the moment it is made; without JavaScript each
+tab has a Save button.
 
 It is on the home network only, with no password, so it offers only picks
-from settings.CHOICES, a town found by the search (checked by
-settings.clean_place), the updater's two words, and a restart of the clock
-program itself. It reads nothing else from a request.
+from settings.CHOICES, a town found by the search (settings.clean_place), the
+checked text settings (settings.TEXT: a Davis address, a WeatherLink.com key
+and station), the updater's two words, and a restart of the clock program.
+It reads nothing else from a request.
 
-Wi-Fi is the one place a typed value goes further: a network name and its
-password, checked by wifi.clean_request here and again by the root side,
-handed over in RAM (wifi.Client), and never shown back. The page shows only
-the network name and the state.
+Two typed secrets pass through it and are never shown back: a Wi-Fi password
+(wifi.Client hands it to the root side in RAM) and the WeatherLink.com API
+secret (kept in settings.json, readable by the clock alone). The page says
+only that one is saved.
 
 The page is one document: every tab is drawn, and the script shows one at a
 time by the address's #tab, so Back works and a link can open a tab. With no
-script, all five are shown one under another.
+script, the tabs are shown one under another.
+
+Explanations sit behind a (?) beside the control, never as lines on the page.
 """
 
 import html
@@ -26,154 +30,400 @@ import subprocess
 import threading
 import time
 import urllib.parse
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import __version__, bigdigits, lcd, rtc, sources, wifi as wifimod
+from . import __version__, bigdigits, discover, lcd, readings, rtc, screens, sources, wifi as wifimod
 from .update import newer
 from .font_a00 import FONT
-from .settings import CHOICES, LABELS
+from .settings import CHOICES, LABELS, TEXT
 
 TABS = [
-    ('screen', 'Screen', 'What the screen shows, and for how long.'),
-    ('look', 'Look', 'The backlight and the characters.'),
-    ('weather', 'Weather', 'Your town, and the weather screens.'),
-    ('network', 'Network', 'How the clock reaches your network.'),
-    ('system', 'System', 'This clock, its version and updates.'),
+    ('screen', 'Screen', 'What the screen shows, and for how long.', 'Layout, time and date'),
+    ('look', 'Look', 'The backlight and the characters.', 'Backlight and characters'),
+    ('weather', 'Weather', 'Where the readings come from and how they show.', 'Source, readings and units'),
+    ('lights', 'Lights', 'What the Home Lights screen shows.', 'Home Lights screen'),
+    ('network', 'Network', 'Wi-Fi and the network cable.', 'Wi-Fi and cable'),
+    ('system', 'System', 'This clock, its version and updates.', 'Updates and restart'),
 ]
 
-# Which settings go where: (tab, card heading, keys)
+# Icons, drawn in the page (no files to fetch): Lucide-style strokes.
+ICONS = {
+    'screen': '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 10h4M6 14h8M14 10h4"/>',
+    'look': '<circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circle cx="8.5" cy="7.5" r="1"/>'
+            '<circle cx="6.5" cy="12.5" r="1"/><path d="M12 2a10 10 0 0 0 0 20c.9 0 1.7-.8 1.7-1.7 0-.4-.2-.8-.4'
+            '-1.1-.3-.3-.4-.7-.4-1.1 0-.9.8-1.7 1.7-1.7h2A5.6 5.6 0 0 0 22 11c0-5-4.5-9-10-9Z"/>',
+    'weather': '<path d="M12 2v2M4.9 4.9l1.4 1.4M2 12h2M20 12h2M17.7 6.3l1.4-1.4"/><path d="M16 12a4 4 0 1 0-7.5 2"/>'
+               '<path d="M17.5 19H9a4 4 0 1 1 .9-7.9 5 5 0 0 1 9.6 1.4A3.3 3.3 0 0 1 17.5 19Z"/>',
+    'lights': '<path d="M9 18h6M10 22h4"/><path d="M15 14c.2-1 .7-1.7 1.5-2.5A6 6 0 1 0 6 8c0 1 .2 2.2 1.5 3.5'
+              '.7.7 1.3 1.5 1.5 2.5"/>',
+    'network': '<path d="M5 13a10 10 0 0 1 14 0M8.5 16.4a5 5 0 0 1 7 0M2 8.8a15 15 0 0 1 20 0"/><path d="M12 20h.01"/>',
+    'system': '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/>'
+              '<path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/>',
+    'temp': '<path d="M14 4v10.5a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/>',
+    'wind': '<path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2M9.6 4.6A2 2 0 1 1 11 8H2M12.6 19.4A2 2 0 1 0 14 16H2"/>',
+    'drop': '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5S5 13 5 15a7 7 0 0 0 7 7Z"/>',
+    'rain': '<path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2M16 14v6M8 14v6M12 16v6"/>',
+    'gauge': '<path d="m12 14 4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/>',
+    'hilo': '<path d="m3 16 4 4 4-4M7 20V4M21 8l-4-4-4 4M17 4v16"/>',
+    'sun': '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2'
+           'M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/>',
+    'uv': '<path d="M12 2v8M4.9 10.9l1.4 1.4M2 18h2M20 18h2M19.1 10.9l-1.4 1.4M22 22H2M16 18a4 4 0 0 0-8 0"/>',
+    'home': '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z"/>',
+    'grip': '<circle cx="9" cy="6" r=".8"/><circle cx="15" cy="6" r=".8"/><circle cx="9" cy="12" r=".8"/>'
+            '<circle cx="15" cy="12" r=".8"/><circle cx="9" cy="18" r=".8"/><circle cx="15" cy="18" r=".8"/>',
+    'alert': '<path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3Z"/><path d="M12 9v4M12 17h.01"/>',
+    'calendar': '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+    'ruler': '<path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.4 2.4 0 0 1 0-3.4l2.6'
+             '-2.6a2.4 2.4 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2"/>',
+    'radio': '<path d="M4.9 19.1a10 10 0 0 1 0-14.2M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M19.1 4.9a10 10 0 0 1'
+             ' 0 14.2"/><circle cx="12" cy="12" r="2"/>',
+    'moon': '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+    'clock': '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+    'away': '<path d="M14 21v-8a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8"/><path d="M8 11V6a2 2 0 0 1 2-2h4l4 4v13"/>'
+            '<path d="M21 21H1"/>',
+    'eye': '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+    'list': '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+    'search': '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    'check': '<path d="M20 6 9 17l-5-5"/>',
+    'link': '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0'
+            ' 0 0 7 7l1.7-1.7"/>',
+    'pin': '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
+    'key': '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/>',
+    'download': '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+    'restart': '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+    'tag': '<path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6'
+           '-6.6a2.4 2.4 0 0 0 0-3.4Z"/><circle cx="7.5" cy="7.5" r=".8"/>',
+    'battery': '<rect x="2" y="7" width="16" height="10" rx="2"/><path d="M22 11v2"/>',
+    'cable': '<path d="M17 21v-2a1 1 0 0 1-1-1v-1a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1a1 1 0 0 1-1 1"/><path d="M19 15V6.5a3.5'
+             ' 3.5 0 0 0-7 0v11a3.5 3.5 0 0 1-7 0V9"/><path d="M3 9h4"/>',
+}
+
+
+def icon(name, cls='i'):
+    return '<svg class="%s" viewBox="0 0 24 24" aria-hidden="true">%s</svg>' % (cls, ICONS.get(name, ''))
+
+
+# Each setting as a row: its icon, a line under its name, and a (?) when it
+# needs more than its name. LABELS (settings.py) is the name.
+ROW = {
+    'layout': ('screen', '', ''),
+    'time_format': ('clock', '', ''),
+    'date_format': ('calendar', '', ''),
+    'time_seconds': ('clock', '', ''),
+    'weather_seconds': ('clock', '', ''),
+    'calm_color': ('look', '', 'Red, yellow, cyan and magenta are kept for alerts.'),
+    'night_off': ('moon', '', 'A watch, warning or emergency still lights the screen.'),
+    'night_on': ('sun', '', ''),
+    'show_icons': ('sun', 'Sun, cloud and rain symbols', ''),
+    'digit_style': ('screen', '', ''),
+    'weather_style': ('screen', '', ''),
+    'temp_decimals': ('ruler', '', 'Davis stations report tenths of a degree. Other sources show whole degrees.'),
+    'station_warnings': ('alert', 'Old readings and low station battery', ''),
+    'forecast_days': ('calendar', 'High, low and rain chance', ''),
+    'rain_chance_min': ('rain', '', 'The forecast\'s rain line shows from this chance up.'),
+    'show_sun': ('sun', '', ''),
+    'show_moon': ('moon', 'Worked out on the clock', ''),
+    'show_alerts': ('alert', 'Warnings red, watches yellow, advisories cyan',
+                    'With alerts off the backlight stays your calm color, even for a tornado warning.'),
+    'flash_emergency': ('eye', 'Tornado and flash flood emergencies', ''),
+    'show_lights': ('lights', 'How many are on, and the next event', ''),
+    'lights_hide_off': ('eye', '', ''),
+    'lights_names': ('list', '', ''),
+    'lights_next': ('clock', '', 'Evenings is 4 PM to midnight.'),
+    'lights_away': ('away', 'Show "Away mode" when the house is set to away', ''),
+    'lights_late': ('alert', '"15 lights still on", until 5 AM',
+                    'Shown, and the backlight turns the color below, while any light is on after this time.'),
+    'lights_late_color': ('look', '', ''),
+    'updates': ('download', '', ''),
+}
+
+SWITCH = {'show_icons', 'station_warnings', 'show_sun', 'show_moon', 'show_alerts', 'flash_emergency',
+          'show_lights', 'lights_hide_off', 'lights_away'}
+SEGMENT = {'temp_unit', 'temp_decimals', 'rain_unit', 'pressure_unit', 'forecast_days',
+           'lights_next'}
+SWATCH = {'lights_late_color': {'blue': '#4f7fe6', 'green': '#46c46c', 'white': '#e4ecef'}}
+
+# Which settings go where: (tab, card heading, card icon, keys)
 CARDS = [
-    ('screen', 'What it shows', ['layout', 'time_format', 'date_format']),
-    ('screen', 'Timing', ['time_seconds', 'weather_seconds']),
-    ('look', 'Backlight', ['calm_color', 'night_off', 'night_on']),
-    ('look', 'Characters', ['show_icons', 'digit_style']),
-    ('weather', 'Screens', ['show_forecast', 'show_sun', 'show_lights', 'weather_source']),
+    ('screen', 'What It Shows', 'screen', ['layout', 'time_format', 'date_format']),
+    ('screen', 'Timing', 'clock', ['time_seconds', 'weather_seconds']),
+    ('look', 'Backlight', 'look', ['calm_color', 'night_off', 'night_on']),
+    ('look', 'Characters', 'tag', ['show_icons', 'digit_style']),
+    ('weather', 'Forecast and Sun', 'calendar', ['forecast_days', 'rain_chance_min', 'show_sun', 'show_moon']),
+    ('weather', 'Alerts', 'alert', ['show_alerts', 'flash_emergency']),
+    ('lights', 'Lights Screen', 'lights', ['show_lights', 'lights_hide_off', 'lights_names', 'lights_next',
+                                           'lights_away']),
+    ('lights', 'Lights Left On', 'moon', ['lights_late', 'lights_late_color']),
+]
+
+# The readings list on the Weather tab: icon, name, line under it, unit setting.
+READING_ROWS = {
+    'temp': ('temp', 'Temperature', 'Feels like when it differs', 'temp_unit'),
+    'wind': ('wind', 'Wind', 'Direction and gusts', 'wind_unit'),
+    'hilo': ('hilo', "Today's High and Low", 'Kept by the clock', None),
+    'humidity': ('drop', 'Humidity and Dew Point', '', None),
+    'rain': ('rain', 'Rain', 'Today and rate', 'rain_unit'),
+    'pressure': ('gauge', 'Pressure', 'With trend', 'pressure_unit'),
+    'solar': ('uv', 'Solar and UV', 'Davis sensors', None),
+    'indoor': ('home', 'Indoor', 'Davis console or WeatherLink Live', None),
+}
+
+# How readings show: one screen of each style, drawn on the page exactly as
+# the live screen is (same font, same backlight), in the person's own units,
+# from this sample reading.
+SAMPLE = {'temperature_f': 46.1, 'wind_mph': 5, 'wind_from': 'NE'}
+
+
+def style_pictures(current):
+    t = readings.lines_for('temp', SAMPLE, None, current)[0]
+    wind = readings.lines_for('wind', SAMPLE, None, current)[0]
+    clock = screens.time_text(datetime(2026, 12, 21, 22, 24, 5), current.get('time_format', '12h_seconds'))
+    return {'pairs': (t.paired, wind.paired), 'single': (t.label, t.value), 'with_time': (clock, wind.paired)}
+
+
+def lcd_codes(top, bottom):
+    """The character codes the screen gets for two centered lines."""
+    return [list(lcd.encode(t.center(16)[:16])) for t in (top, bottom)]
+
+SOURCES = [
+    ('auto', 'Automatic', 'Best source for your town'),
+    ('davis_wll', 'Davis WeatherLink Live', 'Your station, on this network'),
+    ('davis_cloud', 'Davis WeatherLink.com', 'Your station, with an API key'),
+    ('nws', 'National Weather Service', 'Nearest official station'),
+    ('open_meteo', 'Open-Meteo', 'Anywhere in the world, no alerts'),
 ]
 
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>Weather Clock</title>
 <style>
- * { box-sizing: border-box; }
- body { font: 16px -apple-system, system-ui, sans-serif; margin: 0; background: #f4f5f7; color: #1f2328; }
- a { color: #1f6feb; }
- .side { position: sticky; top: 0; z-index: 5; background: #f4f5f7; padding: 14px 16px 0;
-         box-shadow: 0 1px 0 #dde1e6; }
- .head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
- .head h1 { font-size: 20px; margin: 0; }
- .head span { font-size: 13px; color: #57606a; overflow-wrap: anywhere; text-align: right; }
- .lcd { background: #1f2328; border-radius: 12px; padding: 10px; }
- canvas { display: block; width: 100%; height: auto; border-radius: 6px; }
- nav { display: flex; gap: 2px; margin-top: 12px; overflow-x: auto; }
- nav a { flex: 1; text-align: center; padding: 10px 4px 11px; font-size: 15px; font-weight: 600; color: #57606a;
-         text-decoration: none; border-bottom: 3px solid transparent; white-space: nowrap; }
- nav a b { font-weight: 600; }
- nav a small { display: none; }
- nav a.on { color: #1f6feb; border-color: #1f6feb; }
- .content { max-width: 560px; margin: 0 auto; padding: 8px 16px 40px; }
- .tab > h2.title { display: none; }
- .lead { display: none; }
- h3 { font-size: 13px; font-weight: 600; color: #57606a; text-transform: uppercase; letter-spacing: .04em;
-      margin: 22px 0 8px; }
- .card { background: #fff; border: 1px solid #d8dde2; border-radius: 12px; overflow: hidden; }
- .field { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px;
-          border-top: 1px solid #eceff2; }
- .field:first-child, .kv:first-child, .net:first-child { border-top: 0; }
- .field label { flex: 1; font-weight: 500; }
- .field .pick { display: flex; align-items: center; gap: 6px; flex: none; max-width: 62%; }
- .field select { font-size: 15px; padding: 7px 8px; border-radius: 8px; border: 1px solid #c9ced4;
-                 background: #fff; max-width: 100%; }
- .ok { font-size: 13px; color: #116329; font-weight: 600; white-space: nowrap; }
- .ok[hidden] { display: none; }
- .note { color: #57606a; font-size: 14px; margin: 10px 2px; }
- .banner { background: #dafbe1; color: #116329; padding: 10px 12px; border-radius: 8px; margin-top: 14px; }
- .warn { background: #fff8c5; color: #4d3800; padding: 10px 12px; border-radius: 8px; margin-top: 8px; font-size: 14px; }
- button { font: inherit; font-size: 16px; font-weight: 600; padding: 10px 16px; border: 0; border-radius: 8px;
-          background: #1f6feb; color: #fff; cursor: pointer; }
- button.sec { background: #e6e9ed; color: #1f2328; }
- .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
- .save { margin-top: 12px; }
- .js .save { display: none; }
- .status { display: flex; gap: 12px; align-items: center; padding: 14px; }
- .status b { display: block; }
- .status small { display: block; color: #57606a; }
- .dot { width: 10px; height: 10px; border-radius: 50%; background: #8c959f; flex: none; }
- .dot.connected { background: #2da44e; }
- .dot.connecting { background: #d4a72c; }
- .dot.wrong_password, .dot.not_found { background: #cf222e; }
- .net { border-top: 1px solid #eceff2; }
- .net summary, .net .line { display: flex; align-items: center; gap: 10px; padding: 13px 14px; cursor: pointer; list-style: none; }
- .net .line { cursor: default; }
- .net summary::-webkit-details-marker { display: none; }
- .net .name { flex: 1; overflow-wrap: anywhere; }
- .net .tick { color: #1f6feb; font-weight: 700; width: 16px; flex: none; }
- .net[open] summary .name { font-weight: 700; }
- .net form { padding: 0 14px 14px 40px; }
- .net input { display: block; width: 100%; font-size: 16px; padding: 10px; border-radius: 8px;
-              border: 1px solid #c9ced4; margin-bottom: 10px; }
- .other summary .name { color: #1f6feb; }
- .bars { display: inline-flex; gap: 2px; align-items: flex-end; height: 14px; flex: none; }
- .bars i { display: block; width: 3px; background: #c9ced4; border-radius: 1px; }
- .bars i.f { background: #1f2328; }
- .lock { font-size: 12px; flex: none; width: 14px; text-align: center; }
- .kv { display: flex; justify-content: space-between; gap: 12px; padding: 12px 14px; border-top: 1px solid #eceff2; }
- .kv span:first-child { white-space: nowrap; }
- .kv span:last-child { color: #57606a; text-align: right; overflow-wrap: anywhere; }
- .town { display: flex; gap: 8px; padding: 0 14px 14px; }
- .town input { flex: 1; min-width: 0; font-size: 16px; padding: 9px; border-radius: 8px; border: 1px solid #c9ced4; }
- .place { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 14px;
-          border-top: 1px solid #eceff2; }
- .place button { padding: 8px 14px; font-size: 15px; }
- .js .tab { display: none; }
- .js .tab.on { display: block; }
- @media (min-width: 900px) {
-   body { background: #eef0f3; }
-   .shell { display: grid; grid-template-columns: 380px 1fr; gap: 32px; max-width: 1120px; margin: 0 auto;
-            padding: 32px; }
-   .side { top: 32px; align-self: start; padding: 0; box-shadow: none; background: none; }
-   nav { flex-direction: column; gap: 4px; margin-top: 18px; overflow: visible; }
-   nav a { text-align: left; border: 0; border-radius: 10px; padding: 10px 14px; }
-   nav a small { display: block; font-weight: 400; font-size: 13px; color: #8a929b; margin-top: 2px;
-                 overflow: hidden; text-overflow: ellipsis; }
-   nav a.on { background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 0 0 1px #d8dde2; }
-   .content { max-width: 620px; margin: 0; padding: 0; }
-   .tab > h2.title { display: block; font-size: 24px; margin: 2px 0 4px; }
-   .lead { display: block; color: #57606a; margin: 0 0 6px; }
- }
+:root { --bg:#0f1216; --bar:#12161b; --card:#171b21; --card2:#1f252e; --line:#262c35; --ink:#e8ecf1;
+        --dim:#8f99a8; --faint:#5d6674; --acc:#4fa3ff; --ok:#3ecf8e; --warn:#f5b84a; --bad:#ff6b6b; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink);
+             font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
+a { color: var(--acc); }
+svg.i { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round;
+        stroke-linejoin: round; flex: none; }
+.top { display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: var(--bar);
+       border-bottom: 1px solid var(--line); }
+.top .i { color: var(--acc); width: 22px; height: 22px; }
+.top b { display: block; font-size: 15px; font-weight: 600; }
+.top small { color: var(--dim); font-size: 12.5px; overflow-wrap: anywhere; }
+.pill { margin-left: auto; display: flex; gap: 7px; align-items: center; color: var(--dim); font-size: 12.5px;
+        white-space: nowrap; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
+.dot.on, .dot.connected, .dot.live { background: var(--ok); box-shadow: 0 0 0 3px rgba(62,207,142,.15); }
+.dot.connecting, .dot.loading, .dot.stale { background: var(--warn); }
+.dot.wrong_password, .dot.not_found, .dot.offline, .dot.down { background: var(--bad); }
+.shell { display: grid; grid-template-columns: minmax(0, 1fr); }
+.side { padding: 14px 16px 0; position: sticky; top: 0; z-index: 5; background: var(--bg); min-width: 0; }
+.lcd { background: #0a0d10; border-radius: 12px; padding: 8px; }
+canvas { display: block; width: 100%; height: auto; border-radius: 6px; }
+.lcdcap { display: flex; justify-content: space-between; color: var(--faint); font-size: 12px; margin: 6px 2px 0; }
+nav { display: flex; gap: 4px; overflow-x: auto; padding: 12px 0 8px; scrollbar-width: none; }
+nav::-webkit-scrollbar { display: none; }
+nav a { display: flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 10px; color: var(--dim);
+        text-decoration: none; font-weight: 500; white-space: nowrap; }
+nav a span small { display: none; }
+nav a.on { background: var(--card2); color: var(--ink); }
+nav a.on .i { color: var(--acc); }
+.content { padding: 6px 16px 48px; display: grid; gap: 14px; align-content: start; min-width: 0; }
+.tab { display: grid; gap: 14px; min-width: 0; }
+.tab > *, form.auto, .row { min-width: 0; }
+form.auto { display: grid; gap: 14px; margin: 0; }
+.card form.auto { gap: 0; }
+form.auto > * { min-width: 0; }
+.js .tab { display: none; }
+.js .tab.on { display: grid; }
+h2 { display: none; margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.2px; }
+.lead { display: none; color: var(--dim); margin: -6px 0 0; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; min-width: 0; }
+.ch { display: flex; align-items: center; gap: 9px; padding: 13px 16px 11px; font-weight: 600; font-size: 13.5px; }
+.ch .i { color: var(--acc); }
+.ch .sp { margin-left: auto; color: var(--dim); font-weight: 500; font-size: 12.5px; }
+.row { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--line);
+       min-height: 52px; }
+.row .ic { width: 30px; height: 30px; border-radius: 8px; background: var(--card2); display: grid;
+           place-items: center; color: var(--dim); flex: none; }
+.row .t { flex: 1; min-width: 0; }
+.row .t > div { font-weight: 500; }
+.row .t small { display: block; color: var(--dim); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis;
+                white-space: nowrap; }
+.ctl { display: flex; align-items: center; gap: 10px; flex: none; }
+.grip { color: var(--faint); cursor: grab; touch-action: none; padding: 6px 2px; flex: none; }
+.dragging { background: var(--card2); box-shadow: 0 6px 18px rgba(0,0,0,.45); position: relative; z-index: 2; }
+.q { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--faint); color: var(--dim);
+     font: 700 10.5px/1 inherit; display: inline-grid; place-items: center; margin-left: 6px; vertical-align: 1px;
+     background: none; padding: 0; cursor: pointer; }
+.tip { margin: 0 16px 12px 58px; background: var(--card2); border-radius: 10px; padding: 9px 12px;
+       color: var(--dim); font-size: 13px; }
+select, input[type=text], input[type=password], input:not([type]) {
+  background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 9px;
+  padding: 8px 11px; font: inherit; font-size: 14.5px; min-width: 0; max-width: 100%; }
+select { padding-right: 28px; appearance: none; -webkit-appearance: none; cursor: pointer;
+         background-image: linear-gradient(45deg, transparent 50%, var(--dim) 50%),
+                           linear-gradient(135deg, var(--dim) 50%, transparent 50%);
+         background-position: calc(100% - 15px) 52%, calc(100% - 10px) 52%;
+         background-size: 5px 5px; background-repeat: no-repeat; }
+input::placeholder { color: var(--faint); }
+.sw { position: relative; width: 44px; height: 26px; flex: none; }
+.sw input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
+.sw span { position: absolute; inset: 0; border-radius: 13px; background: #353d49; transition: .15s; }
+.sw span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px;
+                  border-radius: 50%; background: #cfd6df; transition: .15s; }
+.sw input:checked + span { background: var(--acc); }
+.sw input:checked + span::after { left: 21px; background: #fff; }
+.sw input:focus-visible + span { outline: 2px solid var(--acc); outline-offset: 2px; }
+.seg { display: inline-flex; background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+       padding: 3px; gap: 2px; }
+.seg label { position: relative; }
+.seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.seg span { display: block; padding: 5px 10px; border-radius: 7px; color: var(--dim); font-weight: 500;
+            font-size: 13px; white-space: nowrap; }
+.seg input:checked + span { background: var(--card2); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.4); }
+.seg input:focus-visible + span { outline: 2px solid var(--acc); }
+.swatch { display: flex; gap: 10px; }
+.swatch label { position: relative; width: 24px; height: 24px; }
+.swatch input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.swatch span { display: block; width: 24px; height: 24px; border-radius: 7px; }
+.swatch input:checked + span { outline: 2px solid var(--ink); outline-offset: 2px; }
+.btn, button { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 9px;
+               background: var(--card2); border: 1px solid var(--line); color: var(--ink); font: inherit;
+               font-weight: 500; font-size: 14px; cursor: pointer; white-space: nowrap; }
+button.pri { background: var(--acc); border-color: var(--acc); color: #04101f; font-weight: 600; }
+button.danger { color: var(--bad); }
+button[disabled] { opacity: .5; cursor: default; }
+.save { margin: 0 16px 14px; }
+.js .save { display: none; }
+.opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 2px 16px 14px; }
+.opt { position: relative; border: 1px solid var(--line); border-radius: 11px; padding: 10px 12px;
+       display: flex; gap: 10px; align-items: flex-start; background: var(--bg); min-width: 0; }
+.opt input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; z-index: 1; }
+.opt .rd { width: 16px; height: 16px; border-radius: 50%; border: 1.6px solid var(--faint); margin-top: 2px; flex: none; }
+.opt b { display: block; font-weight: 600; font-size: 13.5px; }
+.opt small { display: block; color: var(--dim); font-size: 12px; }
+.opt:has(input:checked) { border-color: var(--acc); background: rgba(79,163,255,.07); }
+.opt:has(input:checked) .rd { border: 5px solid var(--acc); }
+.opt:has(input:focus-visible) { outline: 2px solid var(--acc); }
+.styles .opt { flex-direction: column; align-items: stretch; gap: 8px; }
+.mini { display: block; width: 100%; height: auto; border-radius: 5px; background: #0a0d10; padding: 3px; }
+.panel { margin: 0 16px 14px; border: 1px solid var(--line); border-radius: 11px; padding: 12px;
+         background: var(--bg); display: grid; gap: 10px; }
+.panel[hidden] { display: none; }
+.panel .l { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.panel .l input { flex: 1 1 160px; font-family: "SF Mono", Menlo, Consolas, monospace; }
+.found { display: grid; gap: 6px; }
+.found div { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; background: var(--card2); }
+.found div span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.status { display: flex; align-items: center; gap: 8px; padding: 0 16px 14px; color: var(--dim); font-size: 13px; }
+.status b { color: var(--ink); font-weight: 500; }
+.note { color: var(--dim); font-size: 13px; margin: 0 2px; }
+.note a { color: var(--dim); }
+.banner { background: rgba(62,207,142,.12); color: var(--ok); border: 1px solid rgba(62,207,142,.3);
+          padding: 10px 12px; border-radius: 10px; }
+.warn { background: rgba(245,184,74,.1); color: var(--warn); border: 1px solid rgba(245,184,74,.3);
+        padding: 10px 12px; border-radius: 10px; font-size: 14px; margin: 0 16px 14px; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.buttons form { margin: 0; }
+.kv { display: flex; justify-content: space-between; gap: 12px; padding: 13px 16px; border-top: 1px solid var(--line); }
+.kv span:first-child { white-space: nowrap; display: flex; gap: 10px; align-items: center; }
+.kv span:last-child { color: var(--dim); text-align: right; overflow-wrap: anywhere; }
+.town { display: flex; gap: 8px; padding: 0 16px 14px; }
+.town input { flex: 1; }
+.place { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 16px;
+         border-top: 1px solid var(--line); }
+.net { border-top: 1px solid var(--line); }
+.net summary, .net .line { display: flex; align-items: center; gap: 10px; padding: 13px 16px; cursor: pointer;
+                           list-style: none; }
+.net .line { cursor: default; }
+.net summary::-webkit-details-marker { display: none; }
+.net .name { flex: 1; overflow-wrap: anywhere; min-width: 0; }
+.net .tick { color: var(--acc); width: 18px; flex: none; display: grid; place-items: center; }
+.net form { padding: 0 16px 14px 44px; display: grid; gap: 10px; }
+.other summary .name { color: var(--acc); }
+.bars { display: inline-flex; gap: 2px; align-items: flex-end; height: 14px; flex: none; }
+.bars i { display: block; width: 3px; background: #3a424e; border-radius: 1px; }
+.bars i.f { background: var(--ink); }
+.lock { font-size: 12px; flex: none; width: 14px; text-align: center; }
+.toast { position: fixed; left: 50%; top: 14px; transform: translate(-50%, -80px); background: #232a33;
+         border: 1px solid var(--line); padding: 9px 14px; border-radius: 10px; display: flex; gap: 8px;
+         align-items: center; font-weight: 500; box-shadow: 0 8px 24px rgba(0,0,0,.45); transition: .2s; z-index: 20; }
+.toast.on { transform: translate(-50%, 0); }
+.toast .i { color: var(--ok); }
+.toast.bad .i { color: var(--bad); }
+@media (min-width: 900px) {
+  .shell { grid-template-columns: 330px minmax(0, 1fr); min-height: calc(100vh - 57px); }
+  .side { top: 0; align-self: start; padding: 20px; border-right: 1px solid var(--line); background: var(--bar);
+          min-height: calc(100vh - 57px); }
+  nav { flex-direction: column; gap: 2px; padding: 16px 0 0; overflow: visible; }
+  nav a { padding: 9px 12px; }
+  nav a span small { display: block; font-weight: 400; font-size: 12px; color: var(--faint); }
+  .content { padding: 26px 34px 64px; max-width: 860px; }
+  h2 { display: block; }
+  .lead { display: block; }
+  .opts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .styles { grid-template-columns: minmax(0, 1fr); }
+  .styles .opt { flex-direction: row; align-items: center; }
+  .styles .mini { flex: none; width: 150px; }
+}
 </style></head><body>
 <script>document.body.className = 'js';</script>
+<div class="top">%%LOGO%%<div><b>Weather Clock</b><small>%%NAME%%</small></div>
+<div class="pill"><span class="dot %%WXSTATE%%" id="wx-dot"></span><span id="wx-pill">%%WXPILL%%</span></div></div>
 <div class="shell">
 <aside class="side">
-<div class="head"><h1>Weather Clock</h1><span>%%NAME%%</span></div>
 <div class="lcd"><canvas id="glass" width="%%CW%%" height="%%CH%%" role="img" aria-label="%%ALT%%"></canvas></div>
+<div class="lcdcap"><span>Live screen</span><span id="lcd-color"></span></div>
 <nav id="tabs">%%NAV%%</nav>
 </aside>
-<div class="content" data-start="%%START%%">
+<main class="content" data-start="%%START%%">
 %%BANNER%%
 %%TABS%%
+</main>
 </div>
-</div>
+<div class="toast" id="toast" role="status" aria-live="polite">%%CHECK%%<span>Saved</span></div>
 <script>
 // Draws the screen dot for dot: the same character codes the box sends it,
 // the chip's own font for codes 32-255, the box's custom shapes for 0-7.
 const FONT = %%FONT%%;
 const LOOK = %%LOOK%%;
 let state = %%STATE%%;
+const COLORS = {off: 'Backlight off', red: 'Red backlight', green: 'Green backlight', blue: 'Blue backlight',
+                yellow: 'Yellow backlight', cyan: 'Cyan backlight', magenta: 'Magenta backlight',
+                white: 'White backlight'};
 const DOT = 4, PITCH = 5, PAD = 10, CW = 5 * PITCH, CH = 8 * PITCH, GAP = PITCH;
-function draw() {
-  const cv = document.getElementById('glass'), g = cv.getContext('2d');
-  const c = LOOK[state.color] || LOOK.white;
+function paint(cv, codes, glyphs, color) {
+  const g = cv.getContext('2d');
+  const c = LOOK[color] || LOOK.white;
   g.fillStyle = c.bg; g.fillRect(0, 0, cv.width, cv.height);
-  state.codes.forEach((row, r) => row.forEach((code, col) => {
-    const rows = code < 8 ? state.glyphs[code] || [0,0,0,0,0,0,0,0] : FONT[code] || [0,0,0,0,0,0,0,0];
+  codes.forEach((row, r) => row.forEach((code, col) => {
+    const rows = code < 8 ? glyphs[code] || [0,0,0,0,0,0,0,0] : FONT[code] || [0,0,0,0,0,0,0,0];
     const x0 = PAD + col * (CW + GAP), y0 = PAD + r * (CH + GAP);
     for (let y = 0; y < 8; y++) for (let x = 0; x < 5; x++) {
       g.fillStyle = (rows[y] >> (4 - x)) & 1 ? c.on : c.off;
       g.fillRect(x0 + x * PITCH, y0 + y * PITCH, DOT, DOT);
     }
   }));
+}
+// The previews (How Readings Show) are drawn by the same code, in the
+// backlight color the live screen has, so they look like the clock itself.
+const minis = [...document.querySelectorAll('canvas.mini')].map(cv => [cv, JSON.parse(cv.dataset.codes)]);
+let shownColor = null;
+function draw() {
+  const cv = document.getElementById('glass');
+  paint(cv, state.codes, state.glyphs, state.color);
   cv.setAttribute('aria-label', state.text);
+  document.getElementById('lcd-color').textContent = COLORS[state.color] || '';
+  if (state.color !== shownColor) {
+    shownColor = state.color;
+    minis.forEach(([m, codes]) => paint(m, codes, state.glyphs, state.color));
+  }
 }
 async function tick() {
   try {
@@ -196,21 +446,144 @@ function show() {
 window.addEventListener('hashchange', show);
 show();
 
-// A pick takes effect at once: each menu is sent on its own when it changes.
-document.querySelectorAll('form.auto select').forEach(sel => sel.addEventListener('change', async () => {
-  const ok = sel.parentElement.querySelector('.ok');
+const toastBox = document.getElementById('toast');
+function toast(ok, text) {
+  toastBox.classList.toggle('bad', !ok);
+  toastBox.querySelector('span').textContent = text || (ok ? 'Saved' : 'Not saved');
+  toastBox.classList.add('on');
+  clearTimeout(toastBox.t);
+  toastBox.t = setTimeout(() => toastBox.classList.remove('on'), 1800);
+}
+async function save(pairs) {
   try {
-    const r = await fetch('/', {method: 'POST', headers: {'x-auto': '1'},
-                                body: new URLSearchParams([[sel.name, sel.value]])});
+    const r = await fetch('/', {method: 'POST', headers: {'x-auto': '1'}, body: new URLSearchParams(pairs)});
     if (!r.ok) throw new Error();
-    ok.textContent = '\\u2713 Saved';
+    toast(true);
+    return true;
   } catch (e) {
-    ok.textContent = 'Not saved';
+    toast(false);
+    return false;
   }
-  ok.hidden = false;
-  clearTimeout(ok.t);
-  ok.t = setTimeout(() => { ok.hidden = true; }, 2500);
+}
+
+// A pick takes effect at once: each control is sent on its own when it changes.
+document.querySelectorAll('form.auto').forEach(f => f.addEventListener('change', ev => {
+  const el = ev.target;
+  if (!el.name || el.dataset.local !== undefined) return;
+  const value = el.type === 'checkbox' ? (el.checked ? 'True' : 'False') : el.value;
+  save([[el.name, value]]).then(ok => {
+    if (ok && el.name === 'weather_source') panels();
+    if (ok && ['temp_unit', 'temp_decimals', 'wind_unit', 'time_format'].includes(el.name)) previews();
+  });
 }));
+
+// The style previews are in the person's units: draw them again after a unit changes.
+async function previews() {
+  try {
+    const doc = new DOMParser().parseFromString(await (await fetch('/', {cache: 'no-store'})).text(), 'text/html');
+    const fresh = [...doc.querySelectorAll('canvas.mini')];
+    minis.forEach((m, i) => { if (fresh[i]) m[1] = JSON.parse(fresh[i].dataset.codes); });
+    shownColor = null;
+    draw();
+  } catch (e) {}
+}
+
+// (?) opens its explanation under the row.
+document.querySelectorAll('button.q').forEach(b => b.addEventListener('click', () => {
+  const tip = document.getElementById(b.getAttribute('aria-controls'));
+  tip.hidden = !tip.hidden;
+  b.setAttribute('aria-expanded', String(!tip.hidden));
+}));
+
+// The source's own setup shows under the picked source.
+function panels() {
+  const on = (document.querySelector('input[name=weather_source]:checked') || {}).value;
+  document.querySelectorAll('.panel[data-for]').forEach(p => { p.hidden = p.dataset.for !== on; });
+}
+panels();
+
+// Readings: on/off and drag order, sent as one list.
+const list = document.getElementById('readings');
+function sendReadings() {
+  const keys = [...list.querySelectorAll('.row')].filter(r => r.querySelector('.rd-on').checked)
+                                                  .map(r => r.dataset.key);
+  save([['readings', keys.join(',')]]);
+}
+if (list) {
+  list.querySelectorAll('.rd-on').forEach(c => c.addEventListener('change', sendReadings));
+  list.querySelectorAll('.grip').forEach(g => g.addEventListener('pointerdown', ev => {
+    // The row goes where the pointer is, by the middles of the other rows as
+    // they sat when the drag began, so moving the row cannot move the targets.
+    const row = g.closest('.row');
+    const others = [...list.querySelectorAll('.row')].filter(r => r !== row)
+      .map(r => { const b = r.getBoundingClientRect(); return [r, b.top + b.height / 2]; });
+    const start = row.getBoundingClientRect().top + row.getBoundingClientRect().height / 2;
+    const grab = ev.clientY;
+    ev.preventDefault();
+    row.classList.add('dragging');
+    let moved = false;
+    const move = e => {
+      const y = start + (e.clientY - grab);
+      const next = others.find(([, mid]) => y < mid);
+      list.insertBefore(row, next ? next[0] : null);
+      moved = true;
+    };
+    const up = () => {
+      row.classList.remove('dragging');
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      if (moved) sendReadings();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  }));
+  list.querySelectorAll('.grip').forEach(g => g.addEventListener('keydown', ev => {
+    const row = g.closest('.row');
+    if (ev.key === 'ArrowUp' && row.previousElementSibling) list.insertBefore(row, row.previousElementSibling);
+    else if (ev.key === 'ArrowDown' && row.nextElementSibling) list.insertBefore(row.nextElementSibling, row);
+    else return;
+    ev.preventDefault(); g.focus(); sendReadings();
+  }));
+}
+
+// Find on Network: every WeatherLink Live that answers, with its temperature.
+const find = document.getElementById('davis-find');
+if (find) find.addEventListener('click', async () => {
+  const out = document.getElementById('davis-found');
+  find.disabled = true;
+  out.textContent = 'Looking…';
+  try {
+    const r = await (await fetch('/davis/find', {method: 'POST'})).json();
+    out.textContent = '';
+    if (!r.units.length) out.textContent = 'None found. Enter its address instead.';
+    r.units.forEach(u => {
+      const div = document.createElement('div');
+      const span = document.createElement('span');
+      span.textContent = u.name + ' · ' + u.host + (u.temperature != null ? ' · ' + u.temperature + '°F' : '');
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'pri'; b.textContent = 'Use';
+      b.addEventListener('click', async () => {
+        document.getElementById('davis_host').value = u.host;
+        if (await save([['davis_host', u.host], ['weather_source', 'davis_wll']])) location.reload();
+      });
+      div.append(span, b);
+      out.append(div);
+    });
+  } catch (e) {
+    out.textContent = 'Could not look right now.';
+  }
+  find.disabled = false;
+});
+
+async function poll(url, fn) { try { fn(await (await fetch(url, {cache: 'no-store'})).json()); } catch (e) {} }
+setInterval(() => poll('/weather', w => {
+  document.getElementById('wx-pill').textContent = w.pill;
+  document.getElementById('wx-dot').className = 'dot ' + w.state;
+  const line = document.getElementById('wx-now');
+  if (line) line.textContent = w.text;
+}), 5000);
 
 // One network open at a time; its password box gets the cursor.
 document.querySelectorAll('details.net').forEach(d => d.addEventListener('toggle', () => {
@@ -219,15 +592,11 @@ document.querySelectorAll('details.net').forEach(d => d.addEventListener('toggle
   const box = d.querySelector('input:not([type=hidden])');
   if (box) box.focus();
 }));
-
 const wnow = document.getElementById('wifi-now');
-if (wnow) setInterval(async () => {
-  try {
-    const w = await (await fetch('/wifi', {cache: 'no-store'})).json();
-    wnow.textContent = w.text;
-    document.getElementById('wifi-dot').className = 'dot ' + w.state;
-  } catch (e) {}
-}, 3000);
+if (wnow) setInterval(() => poll('/wifi', w => {
+  wnow.textContent = w.text;
+  document.getElementById('wifi-dot').className = 'dot ' + w.state;
+}), 3000);
 </script>
 </body></html>
 """
@@ -335,56 +704,86 @@ def system_facts():
 
 # --- the pieces of the page -------------------------------------------------
 
-def field(key, current):
+def _q(key, tip):
+    """A (?) button and the explanation it opens, or nothing."""
+    if not tip:
+        return '', ''
+    return ('<button type="button" class="q" aria-label="About %s" aria-expanded="false" '
+            'aria-controls="tip-%s">?</button>' % (e(LABELS.get(key, key)), key),
+            '<div class="tip" id="tip-%s" hidden>%s</div>' % (key, e(tip)))
+
+
+def control(key, current):
+    """The control for one setting: a switch, a segmented pick, color swatches
+    or a menu, by what its choices are."""
+    choices = [(v, label) for v, label in CHOICES[key]
+               if not (v == 'feed' and not current.get('feed_url'))]   # only where install named a feed
+    have = current.get(key)
+    if key == 'forecast_days' and have is None:       # not picked yet: what show_forecast says
+        have = 2 if current.get('show_forecast', True) else 0
+    if key in SWITCH:
+        on = have is True
+        return ('<label class="sw"><input type="hidden" name="%s" value="False">'
+                '<input type="checkbox" id="%s" name="%s" value="True"%s aria-label="%s"><span></span></label>'
+                % (key, key, key, ' checked' if on else '', e(LABELS[key])))
+    if key in SEGMENT or key in SWATCH:
+        cls = 'swatch' if key in SWATCH else 'seg'
+        parts = []
+        for v, label in choices:
+            val = '' if v is None else str(v)
+            face = ('<span style="background:%s" title="%s"></span>' % (SWATCH[key][v], e(label))
+                    if key in SWATCH else '<span>%s</span>' % e(label))
+            parts.append('<label><input type="radio" name="%s" value="%s"%s aria-label="%s">%s</label>'
+                         % (key, e(val), ' checked' if have == v else '', e(label), face))
+        return '<span class="%s" role="radiogroup" aria-label="%s">%s</span>' % (cls, e(LABELS[key]), ''.join(parts))
     opts = []
-    for value, label in CHOICES[key]:
-        if value == 'feed' and not current.get('feed_url'):
-            continue                          # only offered where install named a feed
-        v = '' if value is None else str(value)
-        sel = ' selected' if current.get(key) == value else ''
-        opts.append('<option value="%s"%s>%s</option>' % (e(v), sel, e(label)))
-    return ('<div class="field"><label for="%s">%s</label><span class="pick">'
-            '<select id="%s" name="%s">%s</select><span class="ok" hidden></span></span></div>'
-            % (key, e(LABELS[key]), key, key, ''.join(opts)))
+    for v, label in choices:
+        val = '' if v is None else str(v)
+        opts.append('<option value="%s"%s>%s</option>' % (e(val), ' selected' if have == v else '', e(label)))
+    return '<select id="%s" name="%s" aria-label="%s">%s</select>' % (key, key, e(LABELS[key]), ''.join(opts))
 
 
-def cards(tab, current, title=True):
+def field(key, current):
+    ic, sub, tip = ROW.get(key, ('screen', '', ''))
+    q, tipbox = _q(key, tip)
+    return ('<div class="row"><span class="ic">%s</span><div class="t"><div>%s%s</div>%s</div>'
+            '<span class="ctl">%s</span></div>%s'
+            % (icon(ic), e(LABELS[key]), q, '<small>%s</small>' % e(sub) if sub else '',
+               control(key, current), tipbox))
+
+
+def card(heading, ic, body, side=''):
+    return ('<div class="card"><div class="ch">%s%s%s</div>%s</div>'
+            % (icon(ic), e(heading), '<span class="sp">%s</span>' % e(side) if side else '', body))
+
+
+def auto(inner):
+    """A form whose controls save on their own; Save for a browser with no script."""
+    return '<form method="post" action="/" class="auto">%s</form>' % inner
+
+
+def cards(tab, current):
     out = []
-    for t, heading, keys in CARDS:
+    for t, heading, ic, keys in CARDS:
         if t != tab:
             continue
-        keys = [k for k in keys if not (k == 'show_lights' and not current.get('lights_url'))]
-        if heading and title:
-            out.append('<h3>%s</h3>' % e(heading))
-        out.append('<div class="card">%s</div>' % ''.join(field(k, current) for k in keys))
-    return ('<form method="post" action="/" class="auto">%s'
-            '<button class="save" type="submit">Save</button></form>' % ''.join(out))
+        body = ''.join(field(k, current) for k in keys) + '<button class="save" type="submit">Save</button>'
+        out.append(card(heading, ic, body))
+    return auto(''.join(out))
 
 
 def town_html(current):
     loc = current.get('location')
-    src = sources.which(current)
-    if src == 'feed':
-        host = urllib.parse.urlparse(current.get('feed_url') or '').hostname or 'its own feed'
-        where = 'Weather comes from %s.' % e(host)
-        if loc:
-            where += ' The clock keeps %s time.' % e(loc['label'])
-        return where
     if not loc:
         return 'Not set yet. Search for your town, then pick it.'
-    names = {'nws': 'the National Weather Service', 'open_meteo': 'Open-Meteo'}
-    text = '<b>%s</b><small>Weather from %s</small>' % (e(loc['label']), names.get(src, src))
-    if src == 'open_meteo':
-        text += ('<div class="warn">Open-Meteo has no weather alerts, so the light only '
-                 'ever shows the calm color.</div>')
-    return text
+    return '<b>%s</b>' % e(loc['label'])
 
 
 def matches_html(find, results, error=None):
     if not find:
         return ''
     if error:
-        return '<div class="place"><span class="warn">Could not search right now: %s</span></div>' % e(error)
+        return '<div class="place"><span>Could not search right now: %s</span></div>' % e(error)
     if not results:
         return '<div class="place">No town called &ldquo;%s&rdquo;.</div>' % e(find)
     out = []
@@ -392,21 +791,98 @@ def matches_html(find, results, error=None):
         hidden = ''.join('<input type="hidden" name="%s" value="%s">' % (k, e(str(r[k])))
                          for k in ('name', 'label', 'latitude', 'longitude', 'country_code', 'timezone'))
         out.append('<form method="post" action="/place" class="place"><span>%s</span>%s'
-                   '<button type="submit">Use this</button></form>' % (e(r['label']), hidden))
+                   '<button type="submit">Use This</button></form>' % (e(r['label']), hidden))
     return ''.join(out)
 
 
-def weather_tab(current, find, results, error):
-    return ('<h3>Your town</h3><div class="card"><div class="status"><div>%s</div></div>'
-            '<form method="get" action="/" class="town">'
-            '<input name="find" value="%s" placeholder="Change town or ZIP code" '
-            'aria-label="Town or ZIP code" maxlength="80">'
-            '<button class="sec" type="submit">Search</button></form>%s</div>'
-            '%s'
-            '<p class="note">Weather from the <a href="https://www.weather.gov/">National Weather Service</a> '
-            'and <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0). Town search by '
-            'Open-Meteo, using <a href="https://www.geonames.org/">GeoNames</a>.</p>'
-            % (town_html(current), e(find), matches_html(find, results, error), cards('weather', current)))
+def source_card(current, wx):
+    have = current.get('weather_source') or 'auto'
+    offered = list(SOURCES)
+    if current.get('feed_url'):
+        host = urllib.parse.urlparse(current['feed_url']).hostname or 'Station feed'
+        offered.insert(1, ('feed', host, 'Station feed'))
+    opts = ''.join('<label class="opt"><input type="radio" name="weather_source" value="%s"%s>'
+                   '<span class="rd"></span><span><b>%s</b><small>%s</small></span></label>'
+                   % (v, ' checked' if have == v else '', e(name), e(sub)) for v, name, sub in offered)
+    host = current.get('davis_host') or ''
+    wll = ('<div class="panel" data-for="davis_wll"%s>'
+           '<div class="l"><input id="davis_host" name="davis_host" value="%s" placeholder="Address, like 192.168.1.50" '
+           'aria-label="WeatherLink Live address" maxlength="63" autocomplete="off" autocapitalize="off" '
+           'spellcheck="false">'
+           '<button type="button" id="davis-find">%sFind on Network</button></div>'
+           '<div class="found" id="davis-found"></div></div>'
+           % ('' if have == 'davis_wll' else ' hidden', e(host), icon('search')))
+    saved_key = bool(current.get('davis_key'))
+    saved_secret = bool(current.get('davis_secret'))
+    q, tipbox = _q('davis_cloud', 'Make an API key at weatherlink.com, under Account. The secret is kept on '
+                                  'the clock and never shown again.')
+    cloud = ('<div class="panel" data-for="davis_cloud"%s><form method="post" action="/davis/cloud" class="cloudf">'
+             '<div class="l"><input name="davis_key" placeholder="%s" aria-label="API key" maxlength="128" '
+             'autocomplete="off" spellcheck="false">%s</div>%s'
+             '<div class="l"><input type="password" name="davis_secret" placeholder="%s" aria-label="API secret" '
+             'maxlength="128" autocomplete="new-password"></div>'
+             '<div class="l"><input name="davis_station" value="%s" placeholder="Station ID (optional)" '
+             'aria-label="Station ID" maxlength="64" autocomplete="off"></div>'
+             '<div class="buttons"><button class="pri" name="action" value="save">Save</button>%s</div></form></div>'
+             % ('' if have == 'davis_cloud' else ' hidden',
+                'API key · saved' if saved_key else 'API key', q, tipbox,
+                'API secret · saved' if saved_secret else 'API secret',
+                e(current.get('davis_station') or ''),
+                '<button class="danger" name="action" value="remove">Remove Key</button>'
+                if saved_key or saved_secret else ''))
+    status = ('<div class="status"><span class="dot %s" id="wx-dot2"></span><span id="wx-now">%s</span></div>'
+              % (e(wx.get('state', '')), e(wx.get('text', ''))))
+    body = (auto('<div class="opts">%s</div>%s<button class="save" type="submit">Save</button>' % (opts, wll))
+            + cloud + status)
+    return card('Source', 'radio', body)
+
+
+def readings_card(current):
+    on = readings.order(current)
+    keys = on + [k for k in readings.READINGS if k not in on]
+    rows = []
+    for k in keys:
+        ic, name, sub, unit = READING_ROWS[k]
+        unit_ctl = control(unit, current) if unit else ''
+        rows.append('<div class="row" data-key="%s"><span class="grip" tabindex="0" role="button" '
+                    'aria-label="Move %s, use the arrow keys">%s</span><span class="ic">%s</span>'
+                    '<div class="t"><div>%s</div>%s</div><span class="ctl">%s'
+                    '<label class="sw"><input type="checkbox" class="rd-on" data-local%s aria-label="Show %s">'
+                    '<span></span></label></span></div>'
+                    % (k, e(name), icon('grip'), icon(ic), e(name), '<small>%s</small>' % e(sub) if sub else '',
+                       unit_ctl, ' checked' if k in on else '', e(name)))
+    return card('Readings', 'list', auto('<div id="readings">%s</div>' % ''.join(rows)), 'Drag to reorder')
+
+
+def style_card(current):
+    have = current.get('weather_style') or 'pairs'
+    pictures = style_pictures(current)
+    opts = ''.join('<label class="opt"><input type="radio" name="weather_style" value="%s"%s>'
+                   '<canvas class="mini" width="%d" height="%d" data-codes="%s" role="img" aria-label="%s"></canvas>'
+                   '<b>%s</b></label>'
+                   % (v, ' checked' if have == v else '', CANVAS[0], CANVAS[1],
+                      e(json.dumps(lcd_codes(*pictures[v]))),
+                      e(' / '.join(pictures[v])), e(label))
+                   for v, label in CHOICES['weather_style'])
+    body = ('<div class="opts styles">%s</div>%s%s%s<button class="save" type="submit">Save</button>'
+            % (opts, field('weather_seconds', current), field('temp_decimals', current),
+               field('station_warnings', current)))
+    return card(LABELS['weather_style'], 'screen', auto(body))
+
+
+def weather_tab(current, find, results, error, wx):
+    town = card('Your Town', 'pin',
+                '<div class="status"><span>%s</span></div>'
+                '<form method="get" action="/" class="town">'
+                '<input name="find" value="%s" placeholder="Town or ZIP code" aria-label="Town or ZIP code" '
+                'maxlength="80"><button type="submit">%sSearch</button></form>%s'
+                % (town_html(current), e(find), icon('search'), matches_html(find, results, error)),
+                'Forecast, sunrise and alerts')
+    return (source_card(current, wx) + town + readings_card(current) + style_card(current)
+            + cards('weather', current)
+            + '<p class="note">Weather from <a href="https://www.weather.gov/">the National Weather Service</a>, '
+              '<a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0) and Davis WeatherLink. '
+              'Town search by Open-Meteo, using <a href="https://www.geonames.org/">GeoNames</a>.</p>')
 
 
 def wifi_words(st):
@@ -440,68 +916,65 @@ def bars(signal):
 
 def network_tab(st, wired, note=''):
     state = st.get('state', 'none') if st and st.get('adapter') else 'none'
-    parts = ['<h3>Wi-Fi</h3><div class="card"><div class="status"><span class="dot %s" id="wifi-dot"></span>'
-             '<div><b id="wifi-now">%s</b></div></div></div>' % (e(state), e(wifi_words(st)))]
+    rows = ['<div class="status"><span class="dot %s" id="wifi-dot"></span><b id="wifi-now">%s</b></div>'
+            % (e(state), e(wifi_words(st)))]
     if note:
-        parts.append(note)
+        rows.append(note)
     if st and st.get('adapter'):
-        rows = []
         nets = sorted(st.get('networks') or [], key=lambda n: n['ssid'] != st.get('saved'))  # yours first
         for n in nets:
             here = n['ssid'] == st.get('saved')
             secure = n.get('secure')
-            summary = ('<summary><span class="tick">%s</span><span class="name">%s</span>'
-                       '<span class="lock">%s</span>%s</summary>'
-                       % ('✓' if here else '', e(n['ssid']), '🔒' if secure else '', bars(n.get('signal'))))
+            inner = ('<span class="tick">%s</span><span class="name">%s</span><span class="lock">%s</span>%s'
+                     % (icon('check') if here else '', e(n['ssid']), '🔒' if secure else '', bars(n.get('signal'))))
             hidden = '<input type="hidden" name="ssid" value="%s">' % e(n['ssid'])
             if here:
-                rows.append('<div class="net"><div class="line">%s</div></div>'
-                            % summary[len('<summary>'):-len('</summary>')])
+                rows.append('<div class="net"><div class="line">%s</div></div>' % inner)
                 continue
             if secure:
                 body = ('<form method="post" action="/wifi">%s'
                         '<input type="password" name="password" maxlength="64" autocomplete="off" '
                         'placeholder="Password for %s" aria-label="Password for %s">'
-                        '<button name="action" value="connect">Connect</button></form>'
+                        '<span><button class="pri" name="action" value="connect">Connect</button></span></form>'
                         % (hidden, e(n['ssid']), e(n['ssid'])))
             else:
                 body = ('<form method="post" action="/wifi">%s<input type="hidden" name="password" value="">'
-                        '<button name="action" value="connect">Join this open network</button></form>' % hidden)
-            rows.append('<details class="net">%s%s</details>' % (summary, body))
+                        '<span><button class="pri" name="action" value="connect">Join This Open Network</button>'
+                        '</span></form>' % hidden)
+            rows.append('<details class="net"><summary>%s</summary>%s</details>' % (inner, body))
         rows.append('<details class="net other"><summary><span class="tick"></span>'
-                    '<span class="name">Other network…</span></summary>'
+                    '<span class="name">Other Network…</span></summary>'
                     '<form method="post" action="/wifi"><input type="hidden" name="ssid" value="">'
                     '<input name="other" maxlength="32" autocomplete="off" autocapitalize="off" '
                     'spellcheck="false" placeholder="Network name" aria-label="Network name">'
                     '<input type="password" name="password" maxlength="64" autocomplete="off" '
                     'placeholder="Password (empty for an open network)" aria-label="Password">'
-                    '<button name="action" value="connect">Connect</button></form></details>')
-        parts.append('<h3>Networks</h3><div class="card">%s</div>' % ''.join(rows))
-        forget = ('<button class="sec" name="action" value="forget">Forget %s</button>' % e(st['saved'])
+                    '<span><button class="pri" name="action" value="connect">Connect</button></span></form></details>')
+    side = st.get('saved') if st and st.get('saved') else ''
+    parts = [card('Wi-Fi', 'network', ''.join(rows), side)]
+    if st and st.get('adapter'):
+        forget = ('<button name="action" value="forget">Forget %s</button>' % e(st['saved'])
                   if st.get('saved') else '')
-        parts.append('<form method="post" action="/wifi" class="row">'
-                     '<button class="sec" name="action" value="scan">Look again</button>%s</form>' % forget)
+        parts.append('<form method="post" action="/wifi" class="buttons">'
+                     '<button name="action" value="scan">%sLook Again</button>%s</form>' % (icon('search'), forget))
     if wired is not None:
         if wired.get('plugged'):
             how = 'Plugged in' + (' · %s' % wired['address'] if wired.get('address') else '')
         else:
             how = 'Unplugged'
-        parts.append('<h3>Wired</h3><div class="card"><div class="kv"><span>Cable</span><span>%s</span></div></div>'
-                     % e(how))
-    parts.append('<p class="note">With both plugged in, the clock uses the cable. Wi-Fi takes over '
-                 'when the cable is out.</p>')
+        parts.append(card('Cable', 'cable', '<div class="kv"><span>Network cable</span><span>%s</span></div>' % e(how)))
+    parts.append('<p class="note">With both plugged in, the clock uses the cable.</p>')
     return ''.join(parts)
 
 
 def system_tab(current, status, facts, can_restart):
-    rows = [('Name', facts.get('name'))]
+    rows = [('tag', 'Name', facts.get('name'))]
     if facts.get('battery_clock'):
-        rows.append(('Battery clock', facts['battery_clock']))
+        rows.append(('battery', 'Battery clock', facts['battery_clock']))
     if facts.get('uptime') is not None:
-        rows.append(('Running for', _span(facts['uptime'])))
-    parts = ['<h3>This clock</h3><div class="card">%s</div>'
-             % ''.join('<div class="kv"><span>%s</span><span>%s</span></div>' % (e(k), e(v or ''))
-                       for k, v in rows)]
+        rows.append(('clock', 'Running for', _span(facts['uptime'])))
+    parts = [card('This Clock', 'system', ''.join('<div class="kv"><span>%s%s</span><span>%s</span></div>'
+                                                   % (icon(i), e(k), e(v or '')) for i, k, v in rows))]
     latest = (status or {}).get('latest')
     line = ''
     if status is not None:
@@ -511,68 +984,62 @@ def system_tab(current, status, facts, can_restart):
             line = 'Up to date'
         if status.get('checked_at'):
             line += (' · ' if line else '') + 'checked %s' % _ago(status.get('checked_at'))
-    parts.append('<h3>Version</h3><form method="post" action="/" class="auto"><div class="card">'
-                 '<div class="kv"><span>Version %s</span><span>%s</span></div>%s</div>'
-                 '<button class="save" type="submit">Save</button></form>'
-                 % (e(__version__), e(line), field('updates', current)))
+    body = ('<div class="kv"><span>%sVersion %s</span><span>%s</span></div>%s'
+            % (icon('download'), e(__version__), e(line), field('updates', current)))
     if status and status.get('installing'):
-        parts.append('<div class="warn">Updating now. The screen will blink when it restarts.</div>')
+        body += '<div class="warn">Updating now. The screen will blink when it restarts.</div>'
     if status and status.get('error'):
-        parts.append('<div class="warn">%s</div>' % e(status['error']))
+        body += '<div class="warn">%s</div>' % e(status['error'])
+    parts.append(card('Version', 'download', auto(body + '<button class="save" type="submit">Save</button>')))
     buttons = []
     if status is not None:
-        buttons.append('<form method="post" action="/update"><button class="sec" name="action" value="check">'
-                       'Check now</button></form>')
+        buttons.append('<form method="post" action="/update"><button name="action" value="check">Check Now</button></form>')
         if latest and newer(latest):
-            buttons.append('<form method="post" action="/update"><button name="action" value="install">'
+            buttons.append('<form method="post" action="/update"><button class="pri" name="action" value="install">'
                            'Update to %s</button></form>' % e(latest))
     if can_restart:
-        buttons.append('<form method="post" action="/restart"><button class="sec">Restart clock</button></form>')
+        buttons.append('<form method="post" action="/restart"><button>%sRestart clock</button></form>'
+                       % icon('restart'))
     if buttons:
-        parts.append('<div class="row">%s</div>' % ''.join(buttons))
+        parts.append('<div class="buttons">%s</div>' % ''.join(buttons))
     return ''.join(parts)
 
 
-def nav_html(current, st, facts):
-    loc = current.get('location')
-    if st and st.get('state') == 'connected':
-        net = 'Wi-Fi · %s' % st.get('saved')
-    elif (facts.get('wired') or {}).get('plugged'):
-        net = 'Cable'
-    else:
-        net = 'Wi-Fi and cable'
-    hints = {'screen': 'Layout, time, date', 'look': 'Colors, night, digits',
-             'weather': loc['label'] if loc else 'Pick your town',
-             'network': net, 'system': 'Version %s' % __version__}
-    return ''.join('<a href="#%s" data-tab="%s"><b>%s</b><small>%s</small></a>'
-                   % (k, k, e(name), e(hints[k])) for k, name, _ in TABS)
+def nav_html(tabs):
+    return ''.join('<a href="#%s" data-tab="%s">%s<span>%s<small>%s</small></span></a>'
+                   % (k, k, icon(k), e(name), e(hint)) for k, name, _, hint in tabs)
 
 
 def page(current, state, saved=False, find='', results=None, error=None, status=None,
-         wifi=None, wifi_note='', facts=None, can_restart=False, start=''):
+         wifi=None, wifi_note='', facts=None, can_restart=False, start='', wx=None):
     facts = facts if facts is not None else {}
+    wx = wx or {}
     st = wifi.status() if wifi else None
+    tabs = [t for t in TABS if t[0] != 'lights' or current.get('lights_url')]
     bodies = {
-        'screen': cards('screen', current) + '<p class="note">Changes show on the screen right away.</p>',
-        'look': cards('look', current) + ('<p class="note">Alerts always win: red for a warning, yellow for a '
-                                          'watch, cyan for an advisory, magenta when the clock cannot check '
-                                          'for alerts.</p>'),
-        'weather': weather_tab(current, find, results, error),
+        'screen': cards('screen', current),
+        'look': cards('look', current),
+        'weather': weather_tab(current, find, results, error, wx),
+        'lights': cards('lights', current),
         'network': network_tab(st, facts.get('wired'), wifi_note) if wifi else
                    '<p class="note">Network settings are not available here.</p>',
         'system': system_tab(current, status, facts, can_restart),
     }
-    tabs = ''.join('<section class="tab" id="tab-%s"><h2 class="title">%s</h2><p class="lead">%s</p>%s</section>'
-                   % (k, e(name), e(lead), bodies[k]) for k, name, lead in TABS)
+    html_tabs = ''.join('<section class="tab" id="tab-%s"><h2>%s</h2><p class="lead">%s</p>%s</section>'
+                        % (k, e(name), e(lead), bodies[k]) for k, name, lead, _ in tabs)
     look = LOOKS.get(current.get('lcd_look'), LOOKS['positive'])
     fill = {
+        'LOGO': icon('weather'),
+        'CHECK': icon('check'),
         'NAME': e(facts.get('name') or ''),
+        'WXSTATE': e(wx.get('state', '')),
+        'WXPILL': e(wx.get('pill', 'Version %s' % __version__)),
         'CW': str(CANVAS[0]), 'CH': str(CANVAS[1]),
         'ALT': e(state['text']),
-        'NAV': nav_html(current, st, facts),
+        'NAV': nav_html(tabs),
         'START': e(start or ('weather' if find else '')),
         'BANNER': '<div class="banner">Saved. The screen has changed.</div>' if saved else '',
-        'TABS': tabs,
+        'TABS': html_tabs,
         'FONT': _js(FONT), 'LOOK': _js(look), 'STATE': _js(state),
     }
     # One pass over the template alone: a town or a network name that spells
@@ -611,8 +1078,26 @@ class Shown:
 
 
 def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
-            facts=None, restart=None):
+            facts=None, restart=None, weather=None, find_units=None):
     facts = facts or system_facts
+    weather = weather or (lambda: {})
+
+    def wx():
+        try:
+            return weather() or {}
+        except Exception:
+            return {}
+
+    def units():
+        """Every WeatherLink Live that answers, each asked for its temperature."""
+        found = []
+        for name, host in (find_units or discover.find)():
+            try:
+                t = sources.wll_station(host).get('temperature_f')
+            except Exception:
+                t = None
+            found.append({'name': name, 'host': host, 'temperature': t})
+        return found
 
     def status():
         if not state_dir:
@@ -629,7 +1114,7 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
         except Exception:
             box = {}
         return page(settings.current(), shown.get(), status=status(), wifi=wifi, facts=box,
-                    can_restart=restart is not None, **kw)
+                    can_restart=restart is not None, wx=wx(), **kw)
 
     class H(BaseHTTPRequestHandler):
         def _send(self, code, body, kind='text/html; charset=utf-8', extra=()):
@@ -663,6 +1148,10 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
                                               error=error, wifi_note=note, start='network' if note else ''))
             if path.path == '/now':
                 return self._send(200, json.dumps(shown.get()), 'application/json')
+            if path.path == '/weather':
+                w = wx()
+                return self._send(200, json.dumps({k: w.get(k, '') for k in ('text', 'state', 'pill')}),
+                                  'application/json')
             if path.path == '/wifi' and wifi:
                 st = wifi.status()
                 return self._send(200, json.dumps({'text': wifi_words(st),
@@ -672,8 +1161,8 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
 
         def do_POST(self):
             where = urllib.parse.urlparse(self.path).path
-            known = {'/', '/place', '/update'} | ({'/wifi'} if wifi else set()) | \
-                    ({'/restart'} if restart else set())
+            known = {'/', '/place', '/update', '/davis/find', '/davis/cloud'} | \
+                    ({'/wifi'} if wifi else set()) | ({'/restart'} if restart else set())
             if where not in known:
                 return self._send(404, 'Not found', 'text/plain; charset=utf-8')
             n = int(self.headers.get('content-length') or 0)
@@ -682,6 +1171,24 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
             form = urllib.parse.parse_qs(self.rfile.read(n).decode('utf-8', 'replace'),
                                          keep_blank_values=True)
             form = {k: v[-1] for k, v in form.items()}
+            if where == '/davis/find':
+                return self._send(200, json.dumps({'units': units()}), 'application/json')
+            if where == '/davis/cloud':
+                if form.get('action') == 'remove':
+                    settings.update({'davis_key': '', 'davis_secret': '', 'davis_station': ''})
+                    return self._go('/?saved=1#weather')
+                # An empty key or secret keeps the saved one: the page never
+                # has them to send back.
+                change = {k: form.get(k, '') for k in ('davis_key', 'davis_secret') if form.get(k, '').strip()}
+                change['davis_station'] = form.get('davis_station', '')
+                change['weather_source'] = 'davis_cloud'
+                bad = [k for k in ('davis_key', 'davis_secret', 'davis_station')
+                       if form.get(k, '').strip() and not TEXT[k].fullmatch(form[k].strip())]
+                if bad:
+                    return self._send(400, 'That key, secret or station ID has characters it cannot have.',
+                                      'text/plain; charset=utf-8')
+                settings.update(change)
+                return self._go('/?saved=1#weather')
             if where == '/wifi':
                 action = form.get('action')
                 ssid = form.get('ssid') or ''
@@ -726,8 +1233,9 @@ def restart_soon(delay=1.0):
 
 
 def serve(settings, shown, port=80, host='0.0.0.0', state_dir=None, geocode=sources.geocode, wifi=None,
-          facts=None, restart=None):
-    srv = ThreadingHTTPServer((host, port), handler(settings, shown, geocode, state_dir, wifi, facts, restart))
+          facts=None, restart=None, weather=None):
+    srv = ThreadingHTTPServer((host, port), handler(settings, shown, geocode, state_dir, wifi, facts, restart,
+                                                    weather))
     srv.daemon_threads = True
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv

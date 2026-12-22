@@ -67,9 +67,8 @@ class Page(unittest.TestCase):
         body = urllib.request.urlopen(self.base + '/').read().decode()
         self.assertIn('12:56:07 PM', body)                     # the picture's description
         for key, label in settings.LABELS.items():
-            if key == 'show_lights':
-                self.assertNotIn(label, body)                  # only where a Home Lights is named
-                continue
+            if key == 'show_lights' or key.startswith('lights_'):
+                continue                                       # only where a Home Lights is named
             self.assertIn(label, body)
         now = json.loads(urllib.request.urlopen(self.base + '/now').read())
         self.assertEqual(bytes(now['codes'][1]), lcd.encode(' Sun 12/20/2026 '))

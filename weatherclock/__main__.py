@@ -18,7 +18,7 @@ import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import bigdigits, lcd, screens, settings, sources, timesync, weather, web, wifi
+from . import bigdigits, readings, lcd, screens, settings, sources, timesync, weather, web, wifi
 
 CONFIG = '/etc/weather-clock.json'
 
@@ -135,6 +135,30 @@ def main():
             time.sleep(1)
     threading.Thread(target=ask, daemon=True).start()
 
+    names = {'feed': 'Station feed', 'nws': 'National Weather Service', 'open_meteo': 'Open-Meteo',
+             'davis_wll': 'Davis WeatherLink Live', 'davis_cloud': 'Davis WeatherLink.com'}
+
+    def weather_status():
+        """The line under Source on the Weather tab, and the dot at the top."""
+        src = sources.which(live.current())
+        if src is None:
+            return {'state': 'offline', 'text': 'Pick your town or a station', 'pill': 'Not set up'}
+        name = names.get(src, src)
+        if src == 'feed':                          # the feed's own name: dicksonweather.com
+            from urllib.parse import urlparse
+            name = urlparse(live.current().get('feed_url') or '').hostname or name
+        w, ago = feed.current(), feed.heard_ago()
+        if w is not None and ago is not None:
+            stale = w.get('status') != 'live'
+            return {'state': 'stale' if stale else 'live',
+                    'text': '%s · %s · updated %d s ago' % ('Old readings' if stale else 'Connected', name, ago),
+                    'pill': 'Old readings' if stale else 'Weather live'}
+        if feed.shown() is weather.LOADING:
+            return {'state': 'loading', 'text': 'Connecting to %s' % name, 'pill': 'Loading'}
+        why = (feed.error or '').strip()
+        return {'state': 'offline', 'text': "Can't reach %s%s" % (name, ' · ' + why[:80] if why else ''),
+                'pill': 'Weather offline'}
+
     shown = web.Shown()
     port = args.web_port if args.web_port is not None else (
         0 if args.preview else cfg.get('web_port', 80))
@@ -143,9 +167,14 @@ def main():
             state = None if args.preview else os.path.dirname(settings.state_path())
             web.serve(live, shown, port, state_dir=state if state and os.path.isdir(state) else None,
                       wifi=None if args.preview else wifi.Client(),
-                      restart=None if args.preview else web.restart_soon)
+                      restart=None if args.preview else web.restart_soon,
+                      weather=weather_status)
         except OSError as e:                       # the clock matters more than the page
             print('settings page not started on port %d: %s' % (port, e), flush=True)
+
+    # Today's high and low, kept by the clock (readings.DayRange).
+    state = None if args.preview else os.path.dirname(settings.state_path())
+    day = readings.DayRange(os.path.join(state, 'today.json') if state and os.path.isdir(state) else None)
 
     clock = timesync.TimeCheck(check=cfg.get('time_check'))
     here, here_at = address(), time.monotonic()
@@ -157,7 +186,14 @@ def main():
                 here, here_at = address(), t
             frame = screens.setup_frame(here, t, now.get('calm_color'))
         else:
-            frame = screens.frame(datetime.now(zone(now)), feed.shown(), now, t=t,
+            local = datetime.now(zone(now))
+            w = feed.shown()
+            st = (w or {}).get('station') or {}
+            if clock.known() and (w or {}).get('status') == 'live':
+                day.see(st.get('temperature_f'), local, screens.clock_time(local, now.get('time_format', '12h')))
+            if w and w.get('station'):
+                w = dict(w, today=day.today(local))
+            frame = screens.frame(local, w, now, t=t,
                                   time_known=clock.known(), outlook=outlook.current(),
                                   lights=lights.current())
         # The 8 custom characters hold the big digits' pieces or the weather

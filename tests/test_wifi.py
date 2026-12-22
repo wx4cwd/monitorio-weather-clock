@@ -99,7 +99,7 @@ class Page(unittest.TestCase):
         body = self.get()
         self.assertIn('<span class="name">&lt;b&gt;Evil&lt;/b&gt;</span><span class="lock">🔒</span>', body)
         self.assertIn('<span class="name">Cafe</span><span class="lock"></span>', body)
-        self.assertIn('Join this open network', body)
+        self.assertIn('Join This Open Network', body)
         self.assertNotIn('<b>Evil', body)
 
     def test_connect_hands_over_the_network_in_a_private_file(self):

@@ -16,9 +16,13 @@ weather alerts.
   lightning, fog)
 - A watch or advisory gets its own screen; a warning keeps the time on top
   and scrolls the alert underneath, with when it ends ("until 4:45 PM")
-- A settings page on the box itself, on your phone or computer: your town,
-  12 or 24 hour time, date style, how long each screen shows, the calm
-  color, lights off at night, and updates
+- A settings page on the box itself, on your phone or computer, with the
+  screen drawn live as it is: your town or your own Davis station, which
+  readings show and in what order and units, how they show, the forecast,
+  12 or 24 hour time, date style, the calm color, lights off at night, and
+  updates
+- Davis weather stations: a WeatherLink Live on your network (found for
+  you) or WeatherLink.com
 - Updates itself from this page's releases, if you want it to
 
 Not affiliated with monitor-io. It replaces the box's software; back up the
@@ -106,6 +110,59 @@ Open-Meteo for every town, US included.
 Both are free and need no account. Town search is Open-Meteo's, using
 [GeoNames](https://www.geonames.org/). The clock keeps your town's time zone,
 whatever the box itself is set to.
+
+### A Davis weather station
+
+On the Weather tab, under Source:
+
+- **Davis WeatherLink Live**: press **Find on Network**. Every WeatherLink
+  Live on your network is listed with its temperature; tap **Use**. Or type
+  its address. The clock asks it every 15 seconds, over your network only:
+  no internet and no account needed.
+- **Davis WeatherLink.com**: enter an API key and secret from your
+  weatherlink.com account (Account, then API Key v2), and a station ID if
+  the account has more than one station. The clock asks every minute. The
+  secret is kept on the clock and never shown on the page again.
+
+Both read the outdoor station, the barometer, and the indoor sensor; solar
+and UV show when the station has those sensors. With your town set in the
+US, alerts come from the National Weather Service for that point. A
+station's own low transmitter battery shows on the screen ("Station
+battery / low").
+
+The WeatherLink Live side was built and tested against a real one (a
+Vantage Pro2). The WeatherLink.com side follows Davis's API documentation
+and has not yet been tried with a real account.
+
+### What shows, and how
+
+On the Weather tab:
+
+- **Readings**: turn each on or off and drag them into your order:
+  temperature, wind, today's high and low, humidity and dew point, rain,
+  pressure, solar and UV, indoor. Units for each: °F or °C, mph, km/h,
+  knots or m/s, inches or millimeters, inHg or hPa.
+- **How Readings Show**: two per screen, one per screen (its name on top),
+  or the time on top with one reading below. The page draws each choice as
+  the screen would show it, in your units.
+- **Today's High and Low** are kept by the clock from the readings it gets,
+  with the time of each, and survive a restart. A day the clock was off for
+  part of covers only the part it saw.
+- **Forecast**: off, two days or five; the rain chance line from the
+  chance you pick; sunrise and sunset; the moon's phase (worked out on the
+  clock).
+- **Alerts** can be turned off, and an emergency can stay steady red
+  instead of flashing.
+
+### Home Lights
+
+Where `/etc/weather-clock.json` names a Home Lights controller
+(`"lights_url"`), a Lights tab offers: hide the screen when all are off,
+show the names of the lights on, show the next event always, only in the
+evening or never, show away mode, and call out lights still on after a time
+you pick, with the backlight turned blue, green or white until 5 AM.
+
+### A feed of your own
 
 **Your own weather station.** Put `"feed_url": "https://…"` in
 `/etc/weather-clock.json` and restart (`sudo systemctl restart weather-clock`).

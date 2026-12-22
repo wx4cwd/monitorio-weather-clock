@@ -25,7 +25,7 @@ off. The colors mean, in order of what wins:
 import math
 from datetime import datetime, timedelta
 
-from . import bigdigits, icons
+from . import bigdigits, icons, readings
 
 WIDTH = 16
 
@@ -54,6 +54,23 @@ DEFAULTS = {
     'show_sun': True,          # sunrise and sunset
     'show_icons': True,        # a weather picture beside the temperature and forecast
     'show_lights': True,       # Home Lights, where /etc/weather-clock.json names one
+    # Weather tab (readings.py turns these into text)
+    'readings': list(readings.DEFAULT_ORDER),
+    'weather_style': 'pairs',  # pairs, single or with_time
+    'temp_unit': 'f', 'temp_decimals': 0, 'wind_unit': 'mph', 'rain_unit': 'in', 'pressure_unit': 'inhg',
+    'forecast_days': None,     # 0, 2 or 5; None follows show_forecast (2 or 0)
+    'rain_chance_min': 0,      # the forecast's rain line only from this chance up
+    'show_moon': False,
+    'show_alerts': True,
+    'flash_emergency': True,
+    'station_warnings': True,  # old readings, a station's low battery
+    # Lights tab
+    'lights_hide_off': False,
+    'lights_names': 0,         # how many names of the lights on to scroll, 0 for none
+    'lights_next': 'always',   # off, always or evening (4 PM to midnight)
+    'lights_away': True,
+    'lights_late': None,       # "23:00": from here until 5 AM, lights left on are called out...
+    'lights_late_color': 'blue',  # ...and the backlight turns this calm color
 }
 
 FACES = ('big_time', 'time_temp', 'classic', 'big_minutes_seconds', 'time_seconds')
@@ -131,9 +148,25 @@ def _num(v):
     return None if v is None else int(math.floor(v + 0.5))
 
 
-def reading_pages(w):
+CUSTOM_KEYS = ('readings', 'temp_unit', 'temp_decimals', 'wind_unit', 'rain_unit', 'pressure_unit')
+
+
+def reading_pages(w, cfg=None):
     """The line-2 readings, in turn. Each is already 16 or fewer characters.
-    A reading the station did not send is left out rather than shown as 0."""
+    A reading the station did not send is left out rather than shown as 0.
+
+    With the readings, order or units changed on the Weather tab, the pages
+    are readings.py's lines; left alone, the classic face keeps its own
+    shorter forms ("Hum 91% Dew 27°")."""
+    cfg = dict(DEFAULTS, **(cfg or {}))
+    if any(cfg[k] != DEFAULTS[k] for k in CUSTOM_KEYS) and w and w.get('station') \
+            and w.get('status') not in ('down', 'loading'):
+        pages = [(ln.paired if len(ln.paired) <= WIDTH else ln.value)
+                 for k in readings.order(cfg) for ln in readings.lines_for(k, w['station'], w, cfg)]
+        if w.get('status') == 'stale' and cfg['station_warnings']:
+            age = w['station'].get('age_seconds')
+            pages.append('Old: %d min' % _num(age / 60) if age else 'Readings old')
+        return pages or ['No readings']
     if w is not None and w.get('status') == 'loading':
         return ['Loading weather']
     if w is None or w.get('station') is None:
@@ -355,11 +388,11 @@ def face_for(t, faces):
     return faces[-1][0]
 
 
-def weather_screens(w, pic=''):
-    """The two-line weather screens, in turn. A reading the station did not
-    send is left out, and a screen with nothing on it is dropped. `pic` is the
-    sky's picture, put before the temperature when a form of the line has
-    room for it; the full wording without it beats a picture."""
+def weather_screens(w, pic='', cfg=None):
+    """The two-line weather screens, in turn, by the person's readings, order,
+    units and style (readings.py). `pic` is the sky's picture, put before the
+    temperature when a form of the line has room for it."""
+    cfg = dict(DEFAULTS, **(cfg or {}))
     if w is not None and w.get('status') == 'loading':
         return [('Weather', 'Loading')]
     if w is None or w.get('station') is None:
@@ -367,47 +400,15 @@ def weather_screens(w, pic=''):
     if w.get('status') == 'down':
         return [('Weather station', 'not reporting')]
     s = w['station']
-    screens = []
-
-    t, feels = _num(s.get('temperature_f')), _num(s.get('feels_like_f'))
-    temp = None
-    if t is not None:
-        forms = [('%d°F', (t,))]
-        if feels is not None and feels != t:   # -15°F feels -32°F is 17
-            forms = [(f, (t, feels)) for f in ('%d°F  feels %d°F', '%d°F feels %d°F', '%d°F feels %d°')]
-        texts = [f % v for f, v in forms]
-        if pic:
-            texts = [pic + ' ' + x for x in texts] + texts
-        temp = next((x for x in texts if len(x) <= WIDTH), texts[-1])
-    wind, gust = s.get('wind_mph'), s.get('wind_gust_mph')
-    wind_line = None
-    if wind is not None:
-        if wind < 1:                 # the website's rule: under 1 mph is calm
-            wind_line = 'Wind calm'
-        else:
-            tail = ' g%d' % _num(gust) if gust and _num(gust) > _num(wind) else ' mph'
-            wind_line = ' '.join(('Wind %s %d' % (s.get('wind_from') or '', _num(wind))).split()) + tail
-    screens.append((temp, wind_line))
-
-    hum, dew = _num(s.get('humidity_pct')), _num(s.get('dew_point_f'))
-    screens.append(('Humidity %d%%' % hum if hum is not None else None,
-                    'Dew point %d°F' % dew if dew is not None else None))
-
-    rain, rate = s.get('rain_today_in'), s.get('rain_rate_in_hr')
-    pr, trend = s.get('pressure_in_hg'), s.get('pressure_trend')
-    pressure = ('%.2f in %s' % (pr, trend or '')).strip() if pr is not None else None
-    rain_line = 'Rain today %.2f"' % rain if rain is not None else None
-    if rate:
-        screens.append((rain_line, 'Now %.2f in/hr' % rate))
-        screens.append(('Pressure', pressure))
-    else:
-        screens.append((rain_line, pressure))
-
-    if w.get('status') == 'stale':
-        age = s.get('age_seconds')
-        screens.append(('Readings are', '%d minutes old' % _num(age / 60) if age else 'old'))
-    screens = [(a, b) for a, b in screens if a or b]
-    return screens or [('No readings', '')]
+    out = readings.screens(s, w, cfg, pic)
+    if cfg['station_warnings']:
+        if w.get('status') == 'stale':
+            age = s.get('age_seconds')
+            out.append(('Readings are', '%d minutes old' % _num(age / 60) if age else 'old'))
+        if s.get('battery_low'):
+            out.append(('Station battery', 'low'))
+    out = [(a, b) for a, b in out if a or b]
+    return out or [('No readings', '')]
 
 
 def _deg(n):
@@ -421,16 +422,18 @@ def _day(outlook, d):
     return None
 
 
-def forecast_screens(outlook, now, pictures=True):
-    """Today (until 3 PM, when its high is mostly past) and tomorrow, each
-    "☀ Today 61°/43°" over "Rain chance 40%". A day missing either number is
-    left out rather than shown half empty."""
+def forecast_screens(outlook, now, pictures=True, days=2, rain_min=0):
+    """Today (until 3 PM, when its high is mostly past) and the days after it,
+    `days` in all counting today: each "☀ Today 61°/43°" over "Rain chance
+    40%". The rain line shows from `rain_min` percent up. A day missing either
+    temperature is left out rather than shown half empty."""
     out = []
     today = now.date()
-    tomorrow = today + timedelta(days=1)
-    for d, name in ((today, 'Today'), (tomorrow, tomorrow.strftime('%a'))):
+    for i in range(days):
+        d = today + timedelta(days=i)
         if d == today and now.hour >= 15:
             continue
+        name = 'Today' if d == today else d.strftime('%a')
         day = _day(outlook, d)
         if not day or day.get('high_f') is None or day.get('low_f') is None:
             continue
@@ -445,7 +448,7 @@ def forecast_screens(outlook, now, pictures=True):
                 top = text
                 break
         rain = day.get('rain_pct')
-        bottom = 'Rain chance %d%%' % _num(rain) if rain is not None else None
+        bottom = 'Rain chance %d%%' % _num(rain) if rain is not None and rain >= (rain_min or 0) else None
         out.append((top, bottom))
     return out
 
@@ -466,32 +469,67 @@ def sun_screen(outlook, now, fmt='12h_seconds'):
     return None
 
 
-def lights_screen(lights, now, fmt='12h_seconds'):
-    """"Lights: 3 on" over what the schedule does next."""
+def lights_late(lights, now, cfg):
+    """True from `lights_late` until 5 AM while any light is on."""
+    at = cfg.get('lights_late')
+    if not at or not lights or not lights.get('on'):
+        return False
+    return in_night(now, at, '5:00')
+
+
+def lights_screens(lights, now, cfg):
+    """"Lights: 3 on" over what the schedule does next, then the names of the
+    lights on, then a "still on" warning late at night, by the Lights tab."""
     if not lights:
-        return None
+        return []
+    fmt = cfg.get('time_format', '12h_seconds')
     n = lights.get('on') or 0
-    top = 'Away mode' if lights.get('away') else ('Lights all off' if n == 0 else 'Lights: %d on' % n)
+    away = lights.get('away') and cfg.get('lights_away', True)
+    if n == 0 and not away and cfg.get('lights_hide_off'):
+        return []
+    top = 'Away mode' if away else ('Lights all off' if n == 0 else 'Lights: %d on' % n)
     nxt = lights.get('next') or {}
     at = when(nxt.get('at'), now)
+    show_next = cfg.get('lights_next', 'always')
+    if show_next == 'off' or (show_next == 'evening' and not 16 <= now.hour <= 23):
+        at = None
     what = (nxt.get('what') or '').removeprefix('Run ')   # "Run Christmas Lights": the scene's name says it
     bottom = ('%s %s' % (clock_time(at, fmt), what)).strip() if at else None
-    return (top, bottom)
+    out = [(top, bottom)]
+    names = [x for x in lights.get('names') or [] if x][:cfg.get('lights_names') or 0]
+    if n and names:
+        out.append(('Lights on', ', '.join(names)))
+    if lights_late(lights, now, cfg):
+        out.append(('%d light%s' % (n, '' if n == 1 else 's'), 'still on'))
+    return out
+
+
+def lights_screen(lights, now, fmt='12h_seconds'):
+    sc = lights_screens(lights, now, {'time_format': fmt})
+    return sc[0] if sc else None
+
+
+def moon_screen(now):
+    name, lit = readings.moon(now.timestamp())
+    return (name.capitalize() if len(name) <= WIDTH else name, 'Moon %d%% lit' % lit)
 
 
 def extra_screens(now, cfg, outlook, lights):
     pictures = cfg['show_icons'] and cfg['layout'] != 'big'
+    days = cfg.get('forecast_days')
+    if days is None:
+        days = 2 if cfg['show_forecast'] else 0
     out = []
-    if cfg['show_forecast']:
-        out += forecast_screens(outlook, now, pictures)
+    if days:
+        out += forecast_screens(outlook, now, pictures, days, cfg.get('rain_chance_min') or 0)
     if cfg['show_sun']:
         sc = sun_screen(outlook, now, cfg['time_format'])
         if sc:
             out.append(sc)
+    if cfg.get('show_moon'):
+        out.append(moon_screen(now))
     if cfg['show_lights']:
-        sc = lights_screen(lights, now, cfg['time_format'])
-        if sc:
-            out.append(sc)
+        out += lights_screens(lights, now, cfg)
     return out
 
 
@@ -514,7 +552,7 @@ def time_date_frame(now, w, cfg, t, tier, outlook=None, lights=None):
         return clock, marquee(alert, t, cfg['scroll_step'])   # the time stays up
 
     pic = icons.char((outlook or {}).get('sky')) if cfg['show_icons'] else ''
-    weather = weather_screens(w, pic if w and w.get('status') == 'live' else '')
+    weather = weather_screens(w, pic if w and w.get('status') == 'live' else '', cfg)
     screens = [None] + weather + extra_screens(now, cfg, outlook, lights)
     if tier == 'unknown' and w is not None:
         screens.insert(1, ("Can't check", 'for alerts'))
@@ -531,6 +569,8 @@ def time_date_frame(now, w, cfg, t, tier, outlook=None, lights=None):
     if sc is None:
         return clock, center(date_text(now, cfg['date_format']))
     top, bottom = sc
+    if top is None:                      # with_time: the time stays on line 1
+        return clock, _line(bottom, at, step)
     return _line(top, at, step), _line(bottom, at, step)
 
 
@@ -554,7 +594,9 @@ def unset_frame(w, cfg, t, tier):
     alert = alert_text(w) if tier not in ('unknown', 'none') else None
     if alert and TIER_RANK[tier] >= TIER_RANK['warning']:
         return center(UNSET[0]), marquee(alert, t, cfg['scroll_step'])
-    screens = [UNSET] + weather_screens(w)
+    # No time to keep on line 1 yet, so the readings show in pairs.
+    style = 'pairs' if cfg.get('weather_style') == 'with_time' else cfg.get('weather_style')
+    screens = [UNSET] + weather_screens(w, '', dict(cfg, weather_style=style))
     if alert:
         first = (w.get('alerts') or [{}])[0]
         screens.insert(1, ('Alert', first.get('event') or alert))
@@ -580,8 +622,13 @@ def frame(now, w, settings=None, t=None, time_known=True, outlook=None, lights=N
     cfg = dict(DEFAULTS, **(settings or {}))
     if t is None:
         t = now.timestamp()
+    if not cfg['show_alerts'] and w is not None:
+        # Alerts turned off: no alert screens, no alert colors, and no
+        # "can't check" either, since nothing is being checked.
+        w = dict(w, alerts=[], alerts_status='not_offered', highest_tier='none')
     tier = tier_of(w)
-    color = color_for(tier, cfg['calm_color'], flash_on=int(t * 2) % 2 == 0)
+    flash = int(t * 2) % 2 == 0 or not cfg['flash_emergency']
+    color = color_for(tier, cfg['calm_color'], flash_on=flash)
     loud = tier in ('watch', 'warning', 'emergency')
     if not time_known:
         if not loud:
@@ -589,6 +636,10 @@ def frame(now, w, settings=None, t=None, time_known=True, outlook=None, lights=N
         return unset_frame(w, cfg, t, tier) + (color,)
     if not loud and in_night(now, cfg['night_off'], cfg['night_on']):
         color = 'off'
+    # Lights left on late win over the dark night setting: the point is to be
+    # seen. Never over an alert's color.
+    if tier == 'none' and cfg['show_lights'] and lights_late(lights, now, cfg):
+        color = cfg['lights_late_color']
 
     if cfg['layout'] == 'time_date':
         return time_date_frame(now, w, cfg, t, tier, outlook, lights) + (color,)
@@ -609,7 +660,7 @@ def frame(now, w, settings=None, t=None, time_known=True, outlook=None, lights=N
         # nothing current to show big: the classic face says why
 
     line1 = clock_line(now, cfg['clock_24h'])
-    pages = reading_pages(w)
+    pages = reading_pages(w, cfg)
     if tier == 'unknown' and w is not None and w.get('station') is not None:
         pages = pages + ['No alert check']
     alert = alert_text(w, now, cfg['time_format']) if tier not in ('unknown', 'none') else None
