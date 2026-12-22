@@ -97,14 +97,15 @@ class Page(unittest.TestCase):
         self.status(networks=[{'ssid': '<b>Evil</b>', 'signal': -43, 'secure': True},
                               {'ssid': 'Cafe', 'signal': -80, 'secure': False}])
         body = self.get()
-        self.assertIn('&lt;b&gt;Evil&lt;/b&gt; (strong)', body)
-        self.assertIn('Cafe (weak, open)', body)
+        self.assertIn('<span class="name">&lt;b&gt;Evil&lt;/b&gt;</span><span class="lock">🔒</span>', body)
+        self.assertIn('<span class="name">Cafe</span><span class="lock"></span>', body)
+        self.assertIn('Join this open network', body)
         self.assertNotIn('<b>Evil', body)
 
     def test_connect_hands_over_the_network_in_a_private_file(self):
         self.status(networks=[{'ssid': 'Home', 'signal': -43, 'secure': True}])
         code, where, _ = self.post({'action': 'connect', 'ssid': 'Home', 'other': '', 'password': 'hunter2-hunter2'})
-        self.assertEqual((code, where), (303, '/?wifi=1'))
+        self.assertEqual((code, where), (303, '/?wifi=1#network'))
         with open(self.client.request_path) as f:
             self.assertEqual(json.load(f), {'action': 'connect', 'ssid': 'Home',
                                             'password': 'hunter2-hunter2', 'hidden': False})
@@ -131,11 +132,21 @@ class Page(unittest.TestCase):
                          'Connected to Home (strong signal). Address 192.168.88.70.')
         self.assertIn('Forget Home', self.get())
 
+    def test_a_saved_network_out_of_range_can_still_be_forgotten(self):
+        self.status(saved='Cabin', state='not_found', networks=[{'ssid': 'Home', 'signal': -50, 'secure': True}])
+        self.assertIn('Forget Cabin', self.get())
+
     def test_no_adapter_no_form(self):
         self.status(adapter=False)
         body = self.get()
         self.assertIn('No Wi-Fi adapter is plugged in.', body)
         self.assertNotIn('action="/wifi"', body)
+
+    def test_a_network_name_cannot_fill_a_slot_in_the_page(self):
+        self.status(networks=[{'ssid': '%%STATE%%', 'signal': -50, 'secure': True}])
+        body = self.get()
+        self.assertIn('<span class="name">%%STATE%%</span>', body)
+        self.assertIn('let state = {', body)
 
     def test_an_unknown_action_is_refused(self):
         self.status()

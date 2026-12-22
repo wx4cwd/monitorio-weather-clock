@@ -142,7 +142,8 @@ def main():
         try:
             state = None if args.preview else os.path.dirname(settings.state_path())
             web.serve(live, shown, port, state_dir=state if state and os.path.isdir(state) else None,
-                      wifi=None if args.preview else wifi.Client())
+                      wifi=None if args.preview else wifi.Client(),
+                      restart=None if args.preview else web.restart_soon)
         except OSError as e:                       # the clock matters more than the page
             print('settings page not started on port %d: %s' % (port, e), flush=True)
 

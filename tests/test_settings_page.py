@@ -2,6 +2,7 @@ import json
 import os
 import tempfile
 import unittest
+import urllib.error
 import urllib.request
 from datetime import datetime
 
@@ -105,7 +106,7 @@ class Page(unittest.TestCase):
         self.shown.set('</script><b>', '', 'white', 'rounded')
         body = urllib.request.urlopen(self.base + '/').read().decode()
         self.assertNotIn('</script><b>', body)
-        self.assertNotIn('<b>', body.split('<script>')[1])
+        self.assertNotIn('<b>', body.split('const FONT')[1])
 
     def test_a_new_box_asks_for_a_town(self):
         body = urllib.request.urlopen(self.base + '/').read().decode()
@@ -140,6 +141,43 @@ class Page(unittest.TestCase):
             json.dump({'latest': '99.0.0', 'checked_at': 1}, f)
         body = urllib.request.urlopen(self.base + '/').read().decode()
         self.assertIn('Update to 99.0.0', body)
+
+    def test_five_tabs_each_drawn(self):
+        body = urllib.request.urlopen(self.base + '/').read().decode()
+        for tab in ('screen', 'look', 'weather', 'network', 'system'):
+            self.assertIn('id="tab-%s"' % tab, body)
+            self.assertIn('href="#%s"' % tab, body)
+
+    def test_one_pick_saves_on_its_own(self):
+        req = urllib.request.Request(self.base + '/', data=b'calm_color=green', headers={'x-auto': '1'})
+        with urllib.request.urlopen(req) as r:
+            self.assertEqual(json.loads(r.read()), {'kept': ['calm_color']})
+        self.assertEqual(self.live.current()['calm_color'], 'green')
+        bad = urllib.request.Request(self.base + '/', data=b'calm_color=red', headers={'x-auto': '1'})
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(bad)
+        self.assertEqual(e.exception.code, 400)
+        self.assertEqual(self.live.current()['calm_color'], 'green')
+
+    def test_restart_is_offered_only_when_the_clock_can_restart(self):
+        body = urllib.request.urlopen(self.base + '/').read().decode()
+        self.assertNotIn('Restart clock', body)
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(urllib.request.Request(self.base + '/restart', data=b''))
+        self.assertEqual(e.exception.code, 404)
+        asked = []
+        srv = web.serve(self.live, self.shown, port=0, host='127.0.0.1', restart=lambda: asked.append(1),
+                        facts=lambda: {'name': 'wxclock-614ca0.local'})
+        try:
+            base = 'http://127.0.0.1:%d' % srv.server_address[1]
+            body = urllib.request.urlopen(base + '/').read().decode()
+            self.assertIn('Restart clock', body)
+            self.assertIn('wxclock-614ca0.local', body)
+            urllib.request.urlopen(urllib.request.Request(base + '/restart', data=b''))
+            self.assertEqual(asked, [1])
+        finally:
+            srv.shutdown()
+            srv.server_close()
 
     def test_the_feed_choice_shows_only_where_install_named_one(self):
         body = urllib.request.urlopen(self.base + '/').read().decode()
