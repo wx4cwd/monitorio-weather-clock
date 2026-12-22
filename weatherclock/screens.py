@@ -134,6 +134,8 @@ def _num(v):
 def reading_pages(w):
     """The line-2 readings, in turn. Each is already 16 or fewer characters.
     A reading the station did not send is left out rather than shown as 0."""
+    if w is not None and w.get('status') == 'loading':
+        return ['Loading weather']
     if w is None or w.get('station') is None:
         return ['Weather offline']
     if w.get('status') == 'down':
@@ -257,6 +259,8 @@ def tier_of(w):
     magenta for ever outside the US. The settings page says alerts are off."""
     if not w:
         return 'unknown'
+    if w.get('status') == 'loading':          # not heard yet is not unheard
+        return 'none'
     if w.get('alerts_status') == 'not_offered':
         return 'none'
     if w.get('alerts_status') != 'ok':
@@ -356,6 +360,8 @@ def weather_screens(w, pic=''):
     send is left out, and a screen with nothing on it is dropped. `pic` is the
     sky's picture, put before the temperature when a form of the line has
     room for it; the full wording without it beats a picture."""
+    if w is not None and w.get('status') == 'loading':
+        return [('Weather', 'Loading')]
     if w is None or w.get('station') is None:
         return [('Weather', 'offline')]
     if w.get('status') == 'down':

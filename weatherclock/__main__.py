@@ -157,7 +157,7 @@ def main():
                 here, here_at = address(), t
             frame = screens.setup_frame(here, t, now.get('calm_color'))
         else:
-            frame = screens.frame(datetime.now(zone(now)), feed.current(), now, t=t,
+            frame = screens.frame(datetime.now(zone(now)), feed.shown(), now, t=t,
                                   time_known=clock.known(), outlook=outlook.current(),
                                   lights=lights.current())
         # The 8 custom characters hold the big digits' pieces or the weather

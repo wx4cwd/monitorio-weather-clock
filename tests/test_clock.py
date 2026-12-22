@@ -485,6 +485,60 @@ class FeedReader(unittest.TestCase):
         self.assertIsNone(f.current())              # not the old town's weather
         self.assertTrue(f.due())
 
+    def test_a_missed_answer_is_asked_again_soon_not_a_minute_later(self):
+        # An update restarts Wi-Fi beside the clock: the first ask meets a
+        # two-second gap. Waiting the source's whole minute left
+        # "Weather offline" up for that minute.
+        now = [0.0]
+        down = [True]
+
+        def fetch():
+            if down[0]:
+                raise OSError('no network')
+            return feed()
+
+        f = weather.Feed(clock=lambda: now[0])
+        f.use((('feed', 'x'), fetch, 60))
+        f.poll()
+        self.assertIsNone(f.current())
+        down[0] = False
+        now[0] = weather.RETRY
+        f.poll()
+        self.assertIsNotNone(f.current())
+        now[0] = weather.RETRY + 15                 # heard: back to the minute
+        self.assertFalse(f.due())
+
+    def test_a_clock_that_just_started_says_loading_not_offline(self):
+        now = [0.0]
+        f = weather.Feed(clock=lambda: now[0])
+
+        def fetch():
+            raise OSError('no network')
+        f.use((('feed', 'x'), fetch, 60))
+        f.poll()
+        self.assertEqual(f.shown(), weather.LOADING)
+        self.assertEqual(screens.weather_screens(f.shown()), [('Weather', 'Loading')])
+        self.assertEqual(screens.tier_of(f.shown()), 'none')   # calm, not magenta
+        now[0] = f.give_up + 1
+        self.assertIsNone(f.shown())                  # waited long enough: offline
+        self.assertEqual(screens.weather_screens(f.shown()), [('Weather', 'offline')])
+        self.assertEqual(screens.tier_of(f.shown()), 'unknown')
+
+    def test_once_heard_a_lost_source_is_offline_not_loading(self):
+        now = [0.0]
+        answers = [feed()]
+
+        def fetch():
+            if not answers:
+                raise OSError('no network')
+            return answers.pop()
+        f = weather.Feed(clock=lambda: now[0])
+        f.use((('feed', 'x'), fetch, 60))
+        f.poll()
+        now[0] = 10 * 60
+        f.poll()
+        self.assertIsNone(f.shown())
+
     def test_a_slow_source_waits_longer_before_offline(self):
         f = weather.Feed()
         f.use((('open_meteo', 1, 2), lambda: feed(), 900))
