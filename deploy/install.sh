@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 
 # Only what is missing, so an update with no new packages needs no apt.
 need=""
-for p in python3 python3-libgpiod i2c-tools tzdata wpasupplicant avahi-daemon; do
+for p in python3 python3-libgpiod i2c-tools tzdata wpasupplicant avahi-daemon alsa-utils; do
   dpkg -s "$p" >/dev/null 2>&1 || need="$need $p"
 done
 if [ -n "$need" ]; then

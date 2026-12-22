@@ -30,7 +30,7 @@ import re
 import threading
 from zoneinfo import ZoneInfo
 
-from . import bigdigits, readings, screens
+from . import bigdigits, readings, screens, sound
 
 
 def _seconds(*ns):
@@ -95,6 +95,15 @@ CHOICES = {
     'alarm_wind': [(None, 'Off'), (20, '20 mph'), (25, '25 mph'), (30, '30 mph'), (40, '40 mph'),
                    (50, '50 mph')],
     'alarm_rain': [(True, 'On'), (False, 'Off')],
+    'sound_out': [('off', 'No Speaker'), ('usb', 'USB Sound Adapter'), ('pin', 'Pin: Piezo or Small Speaker'),
+                  ('pwm', 'Pin PA5: Hardware Tone'), ('active', 'Pin: Active Buzzer')],
+    'sound_pin': [(p, p) for p in sound.FREE_PINS],
+    'sound_volume': [(25, '25%'), (50, '50%'), (75, '75%'), (100, '100%')],
+    'alert_sound_for': [('off', 'Off'), ('warning', 'Warnings'), ('watch', 'Watches'), ('advisory', 'All')],
+    'sound_quiet_night': [(True, 'On'), (False, 'Off')],
+    'alarm_on': [(True, 'On'), (False, 'Off')],
+    'alarm_days': [('every', 'Every Day'), ('weekdays', 'Weekdays'), ('weekends', 'Weekends')],
+    'alarm_minutes': [(1, '1 minute'), (3, '3 minutes'), (5, '5 minutes'), (10, '10 minutes')],
     'alarm_pressure': [(True, 'On'), (False, 'Off')],
     'updates': [
         ('ask', 'Show new versions here; I press Update'),
@@ -143,6 +152,17 @@ LABELS = {
     'alarm_wind': 'High Wind',
     'alarm_rain': 'Rain Started',
     'alarm_pressure': 'Pressure Falling Fast',
+    'sound_out': 'Plays Through',
+    'sound_pin': 'Pin',
+    'sound_volume': 'Volume',
+    'alert_sound_for': 'Sound For',
+    'alert_sound': 'Alert Sound',
+    'sound_quiet_night': 'Quiet at Night',
+    'alarm_on': 'Alarm',
+    'alarm_time': 'Time',
+    'alarm_days': 'Days',
+    'alarm_sound': 'Alarm Sound',
+    'alarm_minutes': 'Rings For',
 }
 
 TEXT = {
@@ -150,7 +170,9 @@ TEXT = {
     'davis_key': re.compile(r'[A-Za-z0-9_-]{8,128}'),
     'davis_secret': re.compile(r'[A-Za-z0-9_-]{8,128}'),
     'davis_station': re.compile(r'[A-Za-z0-9-]{1,64}'),
+    'alarm_time': re.compile(r'([01]?[0-9]|2[0-3]):[0-5][0-9]'),
 }
+SOUND_KEYS = ('alert_sound', 'alarm_sound')
 SECRET = ('davis_secret',)
 
 DEFAULTS = {'weather_source': 'auto', 'updates': 'ask', 'location': None}
@@ -202,6 +224,16 @@ def clean(changes):
                 if n in readings.READINGS and n not in kept:
                     kept.append(n)
             out['readings'] = kept
+            continue
+        if key == 'custom_sounds':
+            kept = sound.clean_custom(value)
+            if kept is not None:
+                out['custom_sounds'] = kept
+            continue
+        if key in SOUND_KEYS:
+            v = str(value or '')
+            if v in sound.BUILTIN_IDS or re.fullmatch(r'custom:\d{1,2}', v):
+                out[key] = v
             continue
         if key in TEXT:
             v = str(value or '').strip()

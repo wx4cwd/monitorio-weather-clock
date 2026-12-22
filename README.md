@@ -185,6 +185,37 @@ The address must answer the way
 [Dickson Weather's](https://dicksonweather.com/api/v1/conditions) does; that
 shape is in `weatherclock/sources.py`.
 
+## Sound
+
+The Sound tab plays a sound for weather alerts (warnings, watches or every
+alert, once each when it starts; an emergency three times; optionally only
+warnings at night) and runs an alarm clock (a time, days, a sound, and how
+long it rings, with Stop Ringing on the page). Every sound has a play button
+that plays it in the browser the way the clock's speaker would.
+
+The Orange Pi One has no headphone jack, so the speaker is one of:
+
+| Plays through | Wiring | Sounds like |
+|---|---|---|
+| USB Sound Adapter | A USB sound adapter (C-Media CM108 or CM119 chips work with no setup) on the micro-USB port through an OTG adapter, or on the USB port, into a small amp (PAM8302 or PAM8403) and a 2-3 W speaker | The real recordings |
+| Pin: Piezo or Small Speaker | A passive piezo, or a small amp and speaker, between a free pin (PA6 by default) and ground | The same sounds as tones |
+| Pin PA5: Hardware Tone | The same, on PA5 | Cleaner tones |
+| Pin: Active Buzzer | An active buzzer on a free pin | The rhythm, at the buzzer's own pitch |
+
+**Hardware Tone** uses the H3's own PWM, which comes out on PA5, the serial
+console's input. To use it, turn the console off and the PWM add-on on in
+`/boot/armbianEnv.txt` (`console=display`, and add `pwm` to `overlays=`),
+then reboot.
+
+**The sounds** are Weather Radio (the two-pitch warble of a classic weather
+radio), Double Burst, Alarm Clock, Four Beeps, Short Short Long, Step Down,
+Piezo Pulse, Alarm Rush, Rising, Outdoor Siren and Clear Tone. On a pin they
+play as tones tracked from the recordings (`tools/make_pin_sounds.py`).
+
+**Sound Maker** builds sounds of your own: notes (a pitch and a length) and
+pauses, or start from a built-in sound and change it. They play on every
+speaker, up to 12 of them, 15 seconds each.
+
 ## Updates
 
 On the settings page, under Updates:

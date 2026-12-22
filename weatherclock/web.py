@@ -33,7 +33,7 @@ import urllib.parse
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import __version__, bigdigits, discover, lcd, readings, rtc, screens, sources, wifi as wifimod
+from . import __version__, bigdigits, discover, lcd, readings, rtc, screens, sound, sources, wifi as wifimod
 from .update import newer
 from .font_a00 import FONT
 from .settings import CHOICES, LABELS, TEXT
@@ -43,6 +43,7 @@ TABS = [
     ('look', 'Look', 'The backlight and the characters.', 'Backlight and characters'),
     ('weather', 'Weather', 'Where the readings come from and how they show.', 'Source, readings and units'),
     ('lights', 'Lights', 'What the Home Lights screen shows.', 'Home Lights screen'),
+    ('sound', 'Sound', 'Weather alert sounds, the alarm clock, and sounds of your own.', 'Alerts and alarm clock'),
     ('network', 'Network', 'Wi-Fi and the network cable.', 'Wi-Fi and cable'),
     ('system', 'System', 'This clock, its version and updates.', 'Updates and restart'),
 ]
@@ -95,6 +96,14 @@ ICONS = {
     'tag': '<path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6'
            '-6.6a2.4 2.4 0 0 0 0-3.4Z"/><circle cx="7.5" cy="7.5" r=".8"/>',
     'battery': '<rect x="2" y="7" width="16" height="10" rx="2"/><path d="M22 11v2"/>',
+    'sound': '<path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1'
+             ' 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5Z"/><path d="M16 9a5 5 0 0 1 0 6M19.4 18.4a9 9 0 0 0 0-12.8"/>',
+    'play': '<path d="M6 3.5v17l14-8.5Z"/>',
+    'stop': '<rect x="5" y="5" width="14" height="14" rx="2"/>',
+    'plus': '<path d="M12 5v14M5 12h14"/>',
+    'trash': '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
+    'alarm': '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3"/>',
+    'note': '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
     'cable': '<path d="M17 21v-2a1 1 0 0 1-1-1v-1a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1a1 1 0 0 1-1 1"/><path d="M19 15V6.5a3.5'
              ' 3.5 0 0 0-7 0v11a3.5 3.5 0 0 1-7 0V9"/><path d="M3 9h4"/>',
 }
@@ -136,6 +145,17 @@ ROW = {
                     'Shown, and the backlight turns the color below, while any light is on after this time.'),
     'lights_late_color': ('look', '', ''),
     'updates': ('download', '', ''),
+    'sound_out': ('sound', '', 'USB plays the real recordings. A pin plays tones: a passive piezo or a small amp '
+                              'and speaker on a free pin, or an active buzzer, which beeps at its own pitch. '
+                              'PA5 makes the cleanest tones, but needs the PWM add-on and the serial console '
+                              'off (see the README).'),
+    'sound_pin': ('cable', 'Where the buzzer or amp is wired', ''),
+    'sound_volume': ('sound', '', ''),
+    'alert_sound_for': ('alert', '', 'Each alert sounds once, when it starts. An emergency sounds three times.'),
+    'sound_quiet_night': ('moon', 'Only warnings during the night hours', ''),
+    'alarm_on': ('alarm', '', ''),
+    'alarm_days': ('calendar', '', ''),
+    'alarm_minutes': ('clock', 'Or until you press Stop Ringing', ''),
     'davis_live': ('wind', 'Every 2.5 seconds instead of 15', ''),
     'alarm_cold': ('temp', 'At or below', ''),
     'alarm_heat': ('sun', 'Feels like at or above', ''),
@@ -144,9 +164,9 @@ ROW = {
     'alarm_pressure': ('gauge', 'Down 0.06 inHg in three hours', 'A fast fall often comes before a storm.'),
 }
 
-SWITCH = {'davis_live', 'alarm_rain', 'alarm_pressure', 'show_icons', 'station_warnings', 'show_sun', 'show_moon', 'show_alerts', 'flash_emergency',
+SWITCH = {'sound_quiet_night', 'alarm_on', 'davis_live', 'alarm_rain', 'alarm_pressure', 'show_icons', 'station_warnings', 'show_sun', 'show_moon', 'show_alerts', 'flash_emergency',
           'show_lights', 'lights_hide_off', 'lights_away'}
-SEGMENT = {'temp_unit', 'temp_decimals', 'rain_unit', 'pressure_unit', 'forecast_days',
+SEGMENT = {'sound_volume', 'alert_sound_for', 'alarm_days', 'temp_unit', 'temp_decimals', 'rain_unit', 'pressure_unit', 'forecast_days',
            'lights_next'}
 SWATCH = {'lights_late_color': {'blue': '#4f7fe6', 'green': '#46c46c', 'white': '#e4ecef'}}
 
@@ -269,7 +289,7 @@ h2 { display: none; margin: 0; font-size: 22px; font-weight: 650; letter-spacing
      background: none; padding: 0; cursor: pointer; }
 .tip { margin: 0 16px 12px 58px; background: var(--card2); border-radius: 10px; padding: 9px 12px;
        color: var(--dim); font-size: 13px; }
-select, input[type=text], input[type=password], input:not([type]) {
+select, input[type=text], input[type=password], input[type=number], input:not([type]) {
   background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 9px;
   padding: 8px 11px; font: inherit; font-size: 14.5px; min-width: 0; max-width: 100%; }
 select { padding-right: 28px; appearance: none; -webkit-appearance: none; cursor: pointer;
@@ -368,6 +388,37 @@ button[disabled] { opacity: .5; cursor: default; }
 .empty { color: var(--dim); font-size: 13px; padding: 0 16px 14px; }
 #records .kv:first-child { border-top: 1px solid var(--line); }
 @media (max-width: 640px) { .charts { grid-template-columns: minmax(0, 1fr); } }
+.sounds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 4px 16px 14px; }
+.snd { position: relative; display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 12px;
+       border: 1px solid var(--line); border-radius: 10px; background: var(--bg); min-width: 0; }
+.snd input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.snd .rd { width: 16px; height: 16px; border-radius: 50%; border: 1.6px solid var(--faint); flex: none; }
+.snd:has(input:checked) { border-color: var(--acc); background: rgba(79,163,255,.07); }
+.snd:has(input:checked) .rd { border: 5px solid var(--acc); }
+.snd:has(input:focus-visible) { outline: 2px solid var(--acc); }
+.snd .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+button.play { position: relative; z-index: 2; width: 32px; height: 32px; padding: 0; justify-content: center;
+              border-radius: 50%; }
+button.play .i { width: 14px; height: 14px; fill: currentColor; stroke: none; }
+.pad { padding: 0 16px 14px; }
+.maker[hidden] { display: none; }
+.maker { display: grid; gap: 10px; margin: 0 16px 14px; padding: 12px; border: 1px solid var(--line);
+         border-radius: 11px; background: var(--bg); }
+.maker .l { display: flex; gap: 8px; flex-wrap: wrap; }
+.maker .l input { flex: 1 1 140px; }
+.step { display: grid; grid-template-columns: 22px minmax(0, 1fr) 92px 82px 32px; gap: 8px; align-items: center; }
+.step input[type=range] { width: 100%; accent-color: var(--acc); }
+.step input[type=number] { width: 100%; padding: 6px 8px; }
+.step.head span { color: var(--faint); font-size: 12px; }
+.step .n { color: var(--faint); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+.step .rest { color: var(--dim); font-size: 13px; }
+.mk-note { color: var(--dim); font-size: 13px; }
+.mine { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--line); }
+.mine span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+input[type=time] { color-scheme: dark; background: var(--bg); color: var(--ink); border: 1px solid var(--line);
+                   border-radius: 9px; padding: 7px 10px; font: inherit; font-size: 14.5px; }
+@media (max-width: 520px) { .sounds { grid-template-columns: minmax(0, 1fr); }
+  .step { grid-template-columns: 18px minmax(0, 1fr) 76px 70px 32px; gap: 6px; } }
 .toast { position: fixed; left: 50%; top: 14px; transform: translate(-50%, -80px); background: #232a33;
          border: 1px solid var(--line); padding: 9px 14px; border-radius: 10px; display: flex; gap: 8px;
          align-items: center; font-weight: 500; box-shadow: 0 8px 24px rgba(0,0,0,.45); transition: .2s; z-index: 20; }
@@ -652,6 +703,143 @@ async function today() {
 }
 today();
 setInterval(today, 300000);
+
+// Sound: hear a sound here as the clock's speaker plays it, or on the clock.
+let hearing = null;
+document.querySelectorAll('button.play').forEach(b => b.addEventListener('click', ev => {
+  ev.preventDefault();
+  if (hearing) hearing.pause();
+  hearing = new Audio('/sounds/' + encodeURIComponent(b.dataset.sound) + '.wav');
+  hearing.play().catch(() => {});
+}));
+async function onClock(pairs) {
+  try {
+    const r = await fetch('/sound/play', {method: 'POST', body: new URLSearchParams(pairs)});
+    const t = await r.json();
+    toast(r.ok, r.ok ? 'Playing on the clock' : t.error);
+  } catch (e) { toast(false, 'Not sent'); }
+}
+document.querySelectorAll('[data-clock]').forEach(b => b.addEventListener('click', () => onClock([['id', b.dataset.clock]])));
+const stopRing = document.getElementById('stop-ringing');
+if (stopRing) stopRing.addEventListener('click', async () => {
+  try { await fetch('/sound/stop', {method: 'POST'}); toast(true, 'Stopped'); } catch (e) { toast(false, 'Not sent'); }
+});
+const pinRow = document.querySelector('[data-when-pin]');
+document.querySelectorAll('select[name=sound_out]').forEach(sel => sel.addEventListener('change', () => {
+  if (pinRow) pinRow.hidden = !['pin', 'active'].includes(sel.value);
+}));
+
+// The sound maker: notes (a pitch and a length) and pauses, kept as steps.
+const mine = document.getElementById('my-sounds');
+if (mine) {
+  let sounds = JSON.parse(mine.dataset.sounds || '[]'), editing = -1, steps = [];
+  const wave = mine.dataset.wave;
+  const maker = document.getElementById('maker'), list = document.getElementById('mk-steps');
+  const msg = document.getElementById('mk-msg'), name = document.getElementById('mk-name');
+  function drawMine() {
+    mine.innerHTML = '';
+    if (!sounds.length) {
+      mine.innerHTML = '<div class="empty">No sounds of your own yet.</div>';
+      return;
+    }
+    sounds.forEach((snd, i) => {
+      const row = document.createElement('div'); row.className = 'mine';
+      const label = document.createElement('span'); label.textContent = snd.name;
+      const hear = document.createElement('button'); hear.type = 'button'; hear.textContent = 'Play';
+      hear.addEventListener('click', () => playHere(snd.steps));
+      const edit = document.createElement('button'); edit.type = 'button'; edit.textContent = 'Edit';
+      edit.addEventListener('click', () => open(i));
+      const del = document.createElement('button'); del.type = 'button'; del.className = 'danger'; del.textContent = 'Delete';
+      del.addEventListener('click', () => {
+        if (del.dataset.sure) { sounds.splice(i, 1); store(); } else { del.dataset.sure = 1; del.textContent = 'Delete?'; }
+      });
+      row.append(label, hear, edit, del);
+      mine.append(row);
+    });
+  }
+  function drawSteps() {
+    list.innerHTML = '';
+    steps.forEach((st, i) => {
+      const row = document.createElement('div'); row.className = 'step';
+      const n = document.createElement('span'); n.className = 'n'; n.textContent = i + 1;
+      let mid;
+      if (st[0]) {
+        mid = document.createElement('input'); mid.type = 'range'; mid.min = 100; mid.max = 4000; mid.step = 1;
+        mid.value = st[0]; mid.setAttribute('aria-label', 'Pitch of step ' + (i + 1));
+      } else {
+        mid = document.createElement('span'); mid.className = 'rest'; mid.textContent = 'Pause';
+      }
+      const hz = document.createElement('input'); hz.type = 'number'; hz.min = 100; hz.max = 5000;
+      hz.value = st[0] || ''; hz.disabled = !st[0]; hz.setAttribute('aria-label', 'Hz');
+      hz.placeholder = st[0] ? 'Hz' : '—';
+      const ms = document.createElement('input'); ms.type = 'number'; ms.min = 10; ms.max = 2000; ms.step = 10;
+      ms.value = st[1]; ms.setAttribute('aria-label', 'Milliseconds');
+      const x = document.createElement('button'); x.type = 'button'; x.className = 'play'; x.textContent = '×';
+      x.setAttribute('aria-label', 'Remove step ' + (i + 1));
+      if (st[0]) {
+        mid.addEventListener('input', () => { st[0] = +mid.value; hz.value = mid.value; });
+        hz.addEventListener('change', () => { st[0] = Math.max(100, Math.min(5000, +hz.value || 100)); mid.value = st[0]; });
+      }
+      ms.addEventListener('change', () => { st[1] = Math.max(10, Math.min(2000, +ms.value || 100)); });
+      x.addEventListener('click', () => { steps.splice(i, 1); drawSteps(); });
+      row.append(n, mid, hz, ms, x);
+      list.append(row);
+    });
+  }
+  function open(i) {
+    editing = i;
+    steps = i >= 0 ? sounds[i].steps.map(s => s.slice()) : [[1000, 200], [0, 100], [1500, 200]];
+    name.value = i >= 0 ? sounds[i].name : '';
+    msg.textContent = '';
+    maker.hidden = false;
+    drawSteps();
+    name.focus();
+  }
+  let ctx = null;
+  function playHere(st) {
+    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+    let t = ctx.currentTime + 0.05;
+    st.forEach(([hz, ms]) => {
+      if (hz) {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = wave; o.frequency.value = hz;
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.15, t + 0.005);
+        g.gain.setValueAtTime(0.15, t + ms / 1000 - 0.005); g.gain.linearRampToValueAtTime(0, t + ms / 1000);
+        o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + ms / 1000);
+      }
+      t += ms / 1000;
+    });
+  }
+  async function store() {
+    const ok = await save([['custom_sounds', JSON.stringify(sounds)]]);
+    if (ok) location.reload();
+  }
+  document.getElementById('mk-new').addEventListener('click', () => open(-1));
+  document.getElementById('mk-note').addEventListener('click', () => { steps.push([1000, 200]); drawSteps(); });
+  document.getElementById('mk-rest').addEventListener('click', () => { steps.push([0, 100]); drawSteps(); });
+  document.getElementById('mk-hear').addEventListener('click', () => playHere(steps));
+  document.getElementById('mk-clock').addEventListener('click', () => onClock([['steps', JSON.stringify(steps)]]));
+  document.getElementById('mk-cancel').addEventListener('click', () => { maker.hidden = true; });
+  document.getElementById('mk-from').addEventListener('change', async ev => {
+    if (!ev.target.value) return;
+    try {
+      steps = await (await fetch('/sounds/' + encodeURIComponent(ev.target.value) + '.json')).json();
+      if (!name.value) name.value = 'My ' + ev.target.selectedOptions[0].textContent;
+      drawSteps();
+    } catch (e) {}
+    ev.target.value = '';
+  });
+  document.getElementById('mk-save').addEventListener('click', () => {
+    const nm = name.value.trim();
+    if (!nm) { msg.textContent = 'Give it a name.'; name.focus(); return; }
+    if (!steps.some(s => s[0])) { msg.textContent = 'Add at least one note.'; return; }
+    const total = steps.reduce((t, s) => t + s[1], 0);
+    if (total > 15000) { msg.textContent = 'Keep it under 15 seconds.'; return; }
+    if (editing >= 0) sounds[editing] = {name: nm, steps}; else sounds.push({name: nm, steps});
+    store();
+  });
+  drawMine();
+}
 
 // One network open at a time; its password box gets the cursor.
 document.querySelectorAll('details.net').forEach(d => d.addEventListener('toggle', () => {
@@ -1075,6 +1263,65 @@ def system_tab(current, status, facts, can_restart):
     return ''.join(parts)
 
 
+def sound_picker(key, current):
+    """A sound for `key`: every sound, each with a play button that plays it
+    here in the browser as the clock's speaker would."""
+    have = current.get(key)
+    rows = []
+    for sid, name in sound.choices(current.get('custom_sounds')):
+        rows.append('<label class="snd"><input type="radio" name="%s" value="%s"%s>'
+                    '<span class="rd"></span><span class="nm">%s</span>'
+                    '<button type="button" class="play" data-sound="%s" aria-label="Play %s">%s</button></label>'
+                    % (key, e(sid), ' checked' if have == sid else '', e(name), e(sid), e(name), icon('play')))
+    return '<div class="sounds" role="radiogroup" aria-label="%s">%s</div>' % (e(LABELS[key]), ''.join(rows))
+
+
+def sound_tab(current):
+    how = current.get('sound_out') or 'off'
+    speaker = auto(card('Speaker', 'sound',
+                        field('sound_out', current)
+                        + '<div data-when-pin%s>%s</div>' % ('' if how in ('pin', 'active') else ' hidden',
+                                                              field('sound_pin', current))
+                        + field('sound_volume', current)
+                        + '<div class="buttons pad"><button type="button" data-clock="weather-radio">%sTest Speaker'
+                          '</button></div><button class="save" type="submit">Save</button>' % icon('sound')))
+    alerts = auto(card('Weather Alert Sound', 'alert',
+                       field('alert_sound_for', current) + field('sound_quiet_night', current)
+                       + sound_picker('alert_sound', current) + '<button class="save" type="submit">Save</button>'))
+    time_value = current.get('alarm_time') or '6:30'
+    h, m = (int(x) for x in time_value.split(':'))
+    alarm = auto(card('Alarm Clock', 'alarm',
+                      field('alarm_on', current)
+                      + '<div class="row"><span class="ic">%s</span><div class="t"><div>%s</div></div>'
+                        '<span class="ctl"><input type="time" name="alarm_time" value="%02d:%02d" '
+                        'aria-label="Alarm time" required></span></div>' % (icon('clock'), e(LABELS['alarm_time']), h, m)
+                      + field('alarm_days', current) + field('alarm_minutes', current)
+                      + sound_picker('alarm_sound', current)
+                      + '<div class="buttons pad"><button type="button" id="stop-ringing">%sStop Ringing</button></div>'
+                        '<button class="save" type="submit">Save</button>' % icon('stop')))
+    maker = card('Sound Maker', 'note',
+                 '<div id="my-sounds" data-sounds="%s" data-wave="%s"></div>'
+                 '<div class="maker" id="maker" hidden>'
+                 '<div class="l"><input id="mk-name" maxlength="24" placeholder="Name" aria-label="Sound name">'
+                 '<select id="mk-from" aria-label="Start from"><option value="">Start From…</option>%s</select></div>'
+                 '<div class="step head"><span></span><span>Pitch</span><span>Hz</span><span>ms</span><span></span></div>'
+                 '<div id="mk-steps"></div>'
+                 '<div class="buttons"><button type="button" id="mk-note">%sNote</button>'
+                 '<button type="button" id="mk-rest">%sPause</button>'
+                 '<button type="button" id="mk-hear">%sPlay Here</button>'
+                 '<button type="button" id="mk-clock">%sPlay on Clock</button>'
+                 '<button type="button" class="pri" id="mk-save">Save Sound</button>'
+                 '<button type="button" id="mk-cancel">Cancel</button></div>'
+                 '<div class="mk-note" id="mk-msg"></div></div>'
+                 '<div class="buttons pad"><button type="button" id="mk-new">%sNew Sound</button></div>'
+                 % (e(json.dumps(current.get('custom_sounds') or [])),
+                    'sine' if how in ('usb', 'off') else 'square',
+                    ''.join('<option value="%s">%s</option>' % (e(i), e(n)) for i, n, _ in sound.BUILTIN),
+                    icon('plus'), icon('plus'), icon('play'), icon('sound'), icon('plus')),
+                 'Plays on every speaker')
+    return speaker + alerts + alarm + maker
+
+
 def nav_html(tabs):
     return ''.join('<a href="#%s" data-tab="%s">%s<span>%s<small>%s</small></span></a>'
                    % (k, k, icon(k), e(name), e(hint)) for k, name, _, hint in tabs)
@@ -1091,6 +1338,7 @@ def page(current, state, saved=False, find='', results=None, error=None, status=
         'look': cards('look', current),
         'weather': weather_tab(current, find, results, error, wx),
         'lights': cards('lights', current),
+        'sound': sound_tab(current),
         'network': network_tab(st, facts.get('wired'), wifi_note) if wifi else
                    '<p class="note">Network settings are not available here.</p>',
         'system': system_tab(current, status, facts, can_restart),
@@ -1196,7 +1444,7 @@ def history_day(iso):
 
 
 def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
-            facts=None, restart=None, weather=None, find_units=None, history=None):
+            facts=None, restart=None, weather=None, find_units=None, history=None, player=None, ring=None):
     facts = facts or system_facts
     weather = weather or (lambda: {})
 
@@ -1246,6 +1494,14 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
             self.end_headers()
             self.wfile.write(data)
 
+        def _send_bytes(self, code, data, kind):
+            self.send_response(code)
+            self.send_header('content-type', kind)
+            self.send_header('cache-control', 'no-store')
+            self.send_header('content-length', str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
         def _go(self, where):
             return self._send(303, '', extra=[('location', where)])
 
@@ -1266,6 +1522,24 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
                                               error=error, wifi_note=note, start='network' if note else ''))
             if path.path == '/now':
                 return self._send(200, json.dumps(shown.get()), 'application/json')
+            m = re.fullmatch(r'/sounds/([a-z0-9-]{1,24}|custom:\d{1,2})\.(wav|json)', urllib.parse.unquote(path.path))
+            if m:
+                cur = settings.current()
+                sid, kind = m.group(1), m.group(2)
+                steps = sound.steps_for(sid, cur.get('custom_sounds'))
+                if kind == 'json':
+                    if not steps:
+                        return self._send(404, 'Not found', 'text/plain; charset=utf-8')
+                    return self._send(200, json.dumps(steps), 'application/json')
+                # What the clock's own speaker would play: the recording on a
+                # USB speaker, the tones on a pin.
+                if cur.get('sound_out') in ('pin', 'pwm', 'active') and steps:
+                    data = sound.wav(sound.synth(steps, wave='square'))
+                else:
+                    data = sound.wav_for(sid, cur.get('custom_sounds'))
+                if not data:
+                    return self._send(404, 'Not found', 'text/plain; charset=utf-8')
+                return self._send_bytes(200, data, 'audio/wav')
             if path.path == '/history':
                 return self._send(200, json.dumps(history_json(history, settings.current(), time.time())),
                                   'application/json')
@@ -1282,7 +1556,7 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
 
         def do_POST(self):
             where = urllib.parse.urlparse(self.path).path
-            known = {'/', '/place', '/update', '/davis/find', '/davis/cloud'} | \
+            known = {'/', '/place', '/update', '/davis/find', '/davis/cloud', '/sound/play', '/sound/stop'} | \
                     ({'/wifi'} if wifi else set()) | ({'/restart'} if restart else set())
             if where not in known:
                 return self._send(404, 'Not found', 'text/plain; charset=utf-8')
@@ -1292,6 +1566,27 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
             form = urllib.parse.parse_qs(self.rfile.read(n).decode('utf-8', 'replace'),
                                          keep_blank_values=True)
             form = {k: v[-1] for k, v in form.items()}
+            if where == '/sound/play':
+                if player is None:
+                    return self._send(400, json.dumps({'error': 'No speaker here'}), 'application/json')
+                steps = None
+                if form.get('steps'):
+                    try:
+                        steps = sound.clean_steps(json.loads(form['steps']))
+                    except ValueError:
+                        steps = None
+                    if not steps:
+                        return self._send(400, json.dumps({'error': 'That sound has a step it cannot play'}),
+                                          'application/json')
+                why = player.play(form.get('id') or '', settings.current(), steps=steps)
+                return self._send(400 if why else 200, json.dumps({'error': why} if why else {'ok': True}),
+                                  'application/json')
+            if where == '/sound/stop':
+                if ring is not None:
+                    ring.stop()
+                elif player is not None:
+                    player.stop()
+                return self._send(200, json.dumps({'ok': True}), 'application/json')
             if where == '/davis/find':
                 return self._send(200, json.dumps({'units': units()}), 'application/json')
             if where == '/davis/cloud':
@@ -1354,9 +1649,9 @@ def restart_soon(delay=1.0):
 
 
 def serve(settings, shown, port=80, host='0.0.0.0', state_dir=None, geocode=sources.geocode, wifi=None,
-          facts=None, restart=None, weather=None, history=None):
+          facts=None, restart=None, weather=None, history=None, player=None, ring=None):
     srv = ThreadingHTTPServer((host, port), handler(settings, shown, geocode, state_dir, wifi, facts, restart,
-                                                    weather, history=history))
+                                                    weather, history=history, player=player, ring=ring))
     srv.daemon_threads = True
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv

@@ -18,7 +18,7 @@ import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import alarms, bigdigits, history, livewind, readings, lcd, screens, settings, sources, timesync, weather, web, wifi
+from . import alarms, bigdigits, history, livewind, readings, ring, sound, lcd, screens, settings, sources, timesync, weather, web, wifi
 
 CONFIG = '/etc/weather-clock.json'
 
@@ -174,6 +174,8 @@ def main():
             return cur.get('davis_host')
         return None
     wind_now = livewind.LiveWind(live_host).start()
+    player = sound.Player()
+    bell = ring.Ring(player)
 
     shown = web.Shown()
     port = args.web_port if args.web_port is not None else (
@@ -184,7 +186,7 @@ def main():
             web.serve(live, shown, port, state_dir=state if state and os.path.isdir(state) else None,
                       wifi=None if args.preview else wifi.Client(),
                       restart=None if args.preview else web.restart_soon,
-                      weather=weather_status, history=past)
+                      weather=weather_status, history=past, player=player, ring=bell)
         except OSError as e:                       # the clock matters more than the page
             print('settings page not started on port %d: %s' % (port, e), flush=True)
 
@@ -211,6 +213,13 @@ def main():
             frame = screens.frame(local, w, now, t=t,
                                   time_known=clock.known(), outlook=outlook.current(),
                                   lights=lights.current())
+            if clock.known():
+                try:
+                    bell.tick(w, now, local)
+                except Exception as e:             # a speaker never stops the clock
+                    print('sound: %s' % e, flush=True)
+                if bell.ringing:
+                    frame = screens.alarm_frame(local, now, t)
         # The 8 custom characters hold the big digits' pieces or the weather
         # pictures, never both: which one goes by the layout.
         style = now.get('digit_style') if now.get('layout') == 'big' else 'icons'

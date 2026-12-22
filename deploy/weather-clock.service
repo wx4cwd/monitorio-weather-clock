@@ -6,7 +6,8 @@ After=network-online.target time-sync.target
 [Service]
 User=weatherclock
 Group=weatherclock
-SupplementaryGroups=gpio i2c
+# audio: a USB sound adapter, for alert sounds and the alarm clock
+SupplementaryGroups=gpio i2c audio
 WorkingDirectory=/opt/weather-clock
 ExecStart=/usr/bin/python3 -m weatherclock --config /etc/weather-clock.json
 StateDirectory=weather-clock

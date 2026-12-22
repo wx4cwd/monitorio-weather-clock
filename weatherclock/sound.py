@@ -1,0 +1,360 @@
+"""Sound: weather alerts and the alarm clock, out of a speaker.
+
+Four ways out, `sound_out` on the Sound tab:
+
+  usb     a USB sound adapter (on the micro-USB port through an OTG adapter,
+          or the USB port), into a small amp and speaker. Plays the real
+          recordings in sounds/, and any sound as made on the Sound tab.
+  pwm     the H3's own tone maker (hardware PWM0, on PA5) into a passive
+          piezo, or a small amp and speaker: clean pitches. PA5 is also the
+          serial console's input, so it needs the PWM add-on turned on and
+          the console off (README, Sound).
+  pin     any free pin, the tone made in software: a passive piezo, or a
+          small amp and speaker. Needs nothing turned on; the pitch is a
+          little rougher than pwm's.
+  active  an ACTIVE buzzer (the kind that beeps by itself when powered) on
+          any free pin: on and off only, so every sound is its rhythm at the
+          buzzer's own pitch.
+
+Every sound is either a recording (sounds/<id>.wav, from the owner's beacon
+sounds, the same set as the Dickson Weather app) or STEPS: a pitch in Hz (0 is
+silence) held for so many ms. The recordings' steps are in sounds/pin.json
+(tools/make_pin_sounds.py tracked their pitch), so a buzzer plays the same
+rhythm and pitches. Sounds made on the Sound tab are steps too, and play on
+every way out: a USB speaker gets them made into a wave.
+
+A sound plays in a child process: a buzzer's software tone needs a tight
+loop, which must not wait on the clock's own work (and the clock's screen
+must not wait on it). Starting another sound, or Stop, ends the one playing.
+"""
+
+import io
+import json
+import math
+import os
+import re
+import struct
+import subprocess
+import sys
+import threading
+import time
+import wave
+
+HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sounds')
+RATE = 16000
+
+# The built-in sounds, in the order the Sound tab offers them.
+BUILTIN = [
+    ('weather-radio', 'Weather Radio', 'The full two-pitch warble of a classic weather radio'),
+    ('double-burst', 'Double Burst', 'Two short bursts of the weather radio warble'),
+    ('alarm-clock', 'Alarm Clock', 'Four quick beeps, again and again'),
+    ('four-beeps', 'Four Beeps', 'Four even beeps'),
+    ('short-short-long', 'Short Short Long', 'Two short beeps and a long one'),
+    ('step-down', 'Step Down', 'A high note, then a low one'),
+    ('piezo-pulse', 'Piezo Pulse', 'Rapid high bursts'),
+    ('alarm-rush', 'Alarm Rush', 'Groups of high beeps'),
+    ('rising', 'Rising', 'Quick upward chirps'),
+    ('outdoor-siren', 'Outdoor Siren', 'An outdoor siren winding up and fading'),
+    ('clear-tone', 'Clear Tone', 'Three soft notes, for an all clear'),
+]
+BUILTIN_IDS = [b[0] for b in BUILTIN]
+
+# A plain alarm clock: 2048 Hz, four beeps, made here rather than recorded.
+ALARM_CLOCK = ([[2048, 90], [0, 60]] * 4)[:-1] + [[0, 500]]
+
+FREE_PINS = ['PA6', 'PA13', 'PA14', 'PA18', 'PA19', 'PA21', 'PC0', 'PC1', 'PC2', 'PC3', 'PC4', 'PD14', 'PG8']
+MAX_STEPS = 128
+MAX_MS = 15000
+MIN_HZ, MAX_HZ = 100, 5000
+CUSTOM_MAX = 12
+NAME = re.compile(r"[A-Za-z0-9 .,'()&-]{1,24}")
+
+
+# --- the sounds ---------------------------------------------------------------
+
+def pin_programs():
+    try:
+        with open(os.path.join(HERE, 'pin.json')) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def clean_steps(steps):
+    """A sound's steps, each [hz, ms], or None if anything about it is off:
+    a pitch 0 (silence) or 100 to 5000 Hz, 10 to 2000 ms a step, at most 128
+    steps and 15 seconds in all. Numbers only, so nothing else reaches the
+    player."""
+    if not isinstance(steps, list) or not steps or len(steps) > MAX_STEPS:
+        return None
+    out = []
+    for s in steps:
+        try:
+            hz, ms = int(round(float(s[0]))), int(round(float(s[1])))
+        except (TypeError, ValueError, IndexError, KeyError):
+            return None
+        if not (hz == 0 or MIN_HZ <= hz <= MAX_HZ) or not 10 <= ms <= 2000:
+            return None
+        out.append([hz, ms])
+    if sum(ms for _, ms in out) > MAX_MS or not any(hz for hz, _ in out):
+        return None
+    return out
+
+
+def clean_custom(value):
+    """The person's own sounds: up to 12, each a name and its steps. A sound
+    whose name or steps are off is dropped, never half kept."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return None
+    if not isinstance(value, list):
+        return None
+    out = []
+    for item in value[:100]:
+        if len(out) == CUSTOM_MAX:
+            break
+        if not isinstance(item, dict):
+            continue
+        name = ' '.join(str(item.get('name') or '').split())
+        steps = clean_steps(item.get('steps'))
+        if steps and NAME.fullmatch(name):
+            out.append({'name': name, 'steps': steps})
+    return out
+
+
+def choices(custom):
+    """[(id, name)] every sound the Sound tab offers."""
+    return [(i, n) for i, n, _ in BUILTIN] + [('custom:%d' % k, c['name']) for k, c in enumerate(custom or [])]
+
+
+def steps_for(sound_id, custom=None):
+    if sound_id == 'alarm-clock':
+        return ALARM_CLOCK
+    if sound_id and sound_id.startswith('custom:'):
+        try:
+            return (custom or [])[int(sound_id[7:])]['steps']
+        except (ValueError, IndexError, KeyError):
+            return None
+    return pin_programs().get(sound_id)
+
+
+def recording(sound_id):
+    path = os.path.join(HERE, '%s.wav' % sound_id)
+    return path if sound_id in BUILTIN_IDS and os.path.exists(path) else None
+
+
+def synth(steps, rate=RATE, volume=100, wave='sine'):
+    """Steps as 16-bit samples: a sine with a little of its second harmonic,
+    each note eased in and out over 5 ms so it does not click. `square` is
+    how a buzzer on a pin sounds, for hearing that on the page."""
+    gain = 0.8 * volume / 100
+    out = bytearray()
+    ramp = int(rate * 0.005)
+    for hz, ms in steps:
+        n = int(rate * ms / 1000)
+        if not hz:
+            out += b'\x00\x00' * n
+            continue
+        for i in range(n):
+            env = min(1.0, i / ramp, (n - 1 - i) / ramp) if ramp else 1.0
+            if wave == 'square':
+                s = 0.45 if (hz * i / rate) % 1 < 0.5 else -0.45
+            else:
+                s = (math.sin(2 * math.pi * hz * i / rate) + 0.2 * math.sin(4 * math.pi * hz * i / rate)) / 1.2
+            out += struct.pack('<h', int(s * gain * env * 32767))
+    return bytes(out)
+
+
+def wav(samples, rate=RATE):
+    buf = io.BytesIO()
+    with wave.open(buf, 'wb') as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(samples)
+    return buf.getvalue()
+
+
+def scaled_recording(path, volume):
+    """A recording at a volume (100 is as recorded), as WAV bytes."""
+    with wave.open(path) as w:
+        rate, data = w.getframerate(), w.readframes(w.getnframes())
+    if volume >= 100:
+        return wav(data, rate)
+    k = volume / 100
+    vals = struct.unpack('<%dh' % (len(data) // 2), data)
+    return wav(struct.pack('<%dh' % len(vals), *(int(v * k) for v in vals)), rate)
+
+
+def wav_for(sound_id, custom=None, volume=100):
+    """What a USB speaker plays, or None for a sound that does not exist."""
+    path = recording(sound_id)
+    if path:
+        return scaled_recording(path, volume)
+    steps = steps_for(sound_id, custom)
+    return wav(synth(steps, volume=volume)) if steps else None
+
+
+# --- the speaker -------------------------------------------------------------
+
+def usb_card(cards='/proc/asound/cards'):
+    """The ALSA name of the first sound card that is not the HDMI output."""
+    try:
+        with open(cards) as f:
+            text = f.read()
+    except OSError:
+        return None
+    for line in text.splitlines():
+        m = re.match(r'\s*(\d+)\s+\[(\S+)\s*\]:\s*(.*)', line)
+        if m and 'hdmi' not in (m.group(2) + m.group(3)).lower():
+            return 'plughw:%s' % m.group(1)
+    return None
+
+
+class Player:
+    """Plays one sound at a time; starting another ends the one playing."""
+
+    def __init__(self, run=subprocess.Popen):
+        self._run = run
+        self._proc = None
+        self._lock = threading.Lock()
+
+    def playing(self):
+        with self._lock:
+            return self._proc is not None and self._proc.poll() is None
+
+    def stop(self):
+        with self._lock:
+            p, self._proc = self._proc, None
+        if p is not None and p.poll() is None:
+            p.terminate()
+            try:
+                p.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                p.kill()
+
+    def play(self, sound_id, cfg, steps=None):
+        """Play a sound by id (or the given steps, for the sound maker's
+        Preview). Answers why it could not, or None."""
+        how = cfg.get('sound_out') or 'off'
+        if how == 'off':
+            return 'Pick a speaker first'
+        custom = cfg.get('custom_sounds') or []
+        volume = cfg.get('sound_volume') or 100
+        self.stop()
+        if how == 'usb':
+            card = usb_card()
+            if not card:
+                return 'No USB sound adapter found'
+            data = wav(synth(steps, volume=volume)) if steps else wav_for(sound_id, custom, volume)
+            if not data:
+                return 'No such sound'
+            p = self._run(['aplay', '-q', '-D', card, '-'], stdin=subprocess.PIPE,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            threading.Thread(target=self._feed, args=(p, data), daemon=True).start()
+        else:
+            steps = steps or steps_for(sound_id, custom)
+            if not steps:
+                return 'No such sound'
+            pin = cfg.get('sound_pin') or 'PA6'
+            p = self._run([sys.executable, '-m', 'weatherclock.sound', how, pin, str(volume), json.dumps(steps)],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                          cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        with self._lock:
+            self._proc = p
+        return None
+
+    @staticmethod
+    def _feed(p, data):
+        try:
+            p.stdin.write(data)
+            p.stdin.close()
+        except (BrokenPipeError, OSError):
+            pass
+
+
+# --- the child: one sound out of a pin -----------------------------------------
+
+PWM = '/sys/class/pwm/pwmchip0'
+
+
+def _write(path, value):
+    with open(path, 'w') as f:
+        f.write(str(value))
+
+
+def play_pwm(steps, volume):
+    """Hardware PWM0: a square wave at each pitch. Volume sets how long each
+    wave is high (50% loudest)."""
+    pwm = os.path.join(PWM, 'pwm0')
+    if not os.path.exists(pwm):
+        _write(os.path.join(PWM, 'export'), 0)
+        time.sleep(0.1)
+    duty = 0.5 * volume / 100
+    try:
+        for hz, ms in steps:
+            if hz:
+                period = int(1e9 / hz)
+                _write(os.path.join(pwm, 'enable'), 0)
+                _write(os.path.join(pwm, 'duty_cycle'), 0)
+                _write(os.path.join(pwm, 'period'), period)
+                _write(os.path.join(pwm, 'duty_cycle'), int(period * duty))
+                _write(os.path.join(pwm, 'enable'), 1)
+            else:
+                _write(os.path.join(pwm, 'enable'), 0)
+            time.sleep(ms / 1000)
+    finally:
+        _write(os.path.join(pwm, 'enable'), 0)
+
+
+def play_pin(pin, steps, volume, active=False):
+    """Any free pin, the wave made by switching it here, timed against the
+    clock (not slept, which is far too coarse at 1 kHz). An active buzzer is
+    only switched on and off with the steps."""
+    from . import lcd
+    out = lcd.GpioOut([pin], consumer='weather-clock-sound')
+    duty = 0.5 * volume / 100
+    try:
+        for hz, ms in steps:
+            end = time.perf_counter() + ms / 1000
+            if not hz:
+                out.set(pin, 0)
+                time.sleep(ms / 1000)
+                continue
+            if active:
+                out.set(pin, 1)
+                time.sleep(ms / 1000)
+                out.set(pin, 0)
+                continue
+            period = 1.0 / hz
+            high = period * duty
+            t = time.perf_counter()
+            while t < end:
+                out.set(pin, 1)
+                while time.perf_counter() < t + high:
+                    pass
+                out.set(pin, 0)
+                t += period
+                while time.perf_counter() < t:
+                    pass
+    finally:
+        out.set(pin, 0)
+
+
+def main(argv):
+    how, pin, volume, steps = argv[0], argv[1], int(argv[2]), clean_steps(json.loads(argv[3]))
+    if not steps:
+        return 2
+    if how == 'pwm':
+        play_pwm(steps, volume)
+    elif how in ('pin', 'active'):
+        if pin not in FREE_PINS:
+            return 2
+        play_pin(pin, steps, volume, active=how == 'active')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

@@ -1,3 +1,6 @@
 # Lets the gpio group drive the pins, so the clock does not run as root.
 SUBSYSTEM=="gpio", KERNEL=="gpiochip*", GROUP="gpio", MODE="0660"
 SUBSYSTEM=="i2c-dev", GROUP="i2c", MODE="0660"
+# The H3's tone maker (PWM0 on PA5), once the PWM add-on is on: the gpio
+# group may export it and set its pitch, for a buzzer or a small speaker.
+SUBSYSTEM=="pwm*", PROGRAM="/bin/sh -c 'chgrp -R gpio /sys/class/pwm/ /sys/devices/platform/soc/*.pwm/pwm/ 2>/dev/null; chmod -R g+w /sys/class/pwm/ /sys/devices/platform/soc/*.pwm/pwm/ 2>/dev/null; true'"

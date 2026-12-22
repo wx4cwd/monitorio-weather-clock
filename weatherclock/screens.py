@@ -74,6 +74,11 @@ DEFAULTS = {
     # The person's own alerts (alarms.py), all off until turned on
     'alarm_cold': None, 'alarm_heat': None, 'alarm_wind': None, 'alarm_rain': False, 'alarm_pressure': False,
     'davis_live': True,        # a WLL's wind and rain every 2.5 seconds (livewind.py)
+    # Sound (sound.py, ring.py): off until a speaker is picked
+    'sound_out': 'off', 'sound_pin': 'PA6', 'sound_volume': 75,
+    'alert_sound_for': 'warning', 'alert_sound': 'weather-radio', 'sound_quiet_night': False,
+    'alarm_on': False, 'alarm_time': '6:30', 'alarm_days': 'weekdays', 'alarm_sound': 'alarm-clock',
+    'alarm_minutes': 3, 'custom_sounds': [],
 }
 
 FACES = ('big_time', 'time_temp', 'classic', 'big_minutes_seconds', 'time_seconds')
@@ -575,6 +580,14 @@ def time_date_frame(now, w, cfg, t, tier, outlook=None, lights=None):
     if top is None:                      # with_time: the time stays on line 1
         return clock, _line(bottom, at, step)
     return _line(top, at, step), _line(bottom, at, step)
+
+
+def alarm_frame(now, cfg, t):
+    """The alarm clock ringing: the time on top, "Alarm" flashing below, in
+    the calm color (never an alert's)."""
+    calm = cfg.get('calm_color') or 'white'
+    return (center(time_text(now, cfg.get('time_format', '12h_seconds'))),
+            center('Alarm' if int(t * 2) % 2 == 0 else ''), 'white' if calm == 'off' else calm)
 
 
 SETUP = (('Weather clock', 'needs your town'), ('Open in browser:', None))
