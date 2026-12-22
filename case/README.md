@@ -39,7 +39,7 @@ as power input".
 | `stl/tray.stl` | The bottom: floor, the Pi's standoffs, the clock module's clip. Prints as it lies. |
 | `stl/shell.stl` | The top: walls, screen face and top. Already flipped upside down for printing. |
 | `stl/fit_test.stl` | Only the back and right walls with the Pi's standoffs. **Print this first.** |
-| `previews/` | The pictures on this page. `section.png` is a cut down the middle, `clip.png` the clock module's clip. |
+| `previews/` | The pictures on this page. `section.png` is a cut down the middle, `clip.png` the clock module's clip, `wifi.png` the Wi-Fi dongle. |
 
 ## Print the fit test first
 
@@ -66,8 +66,8 @@ These are for a Bambu Lab printer with a 0.4 mm nozzle:
 - 0.2 mm layers, 3 walls, 15-20 % infill.
 - **No supports**, on either part.
 - The shell prints upside down, standing on its top, as the STL is laid out.
-- The bottom edge of the screen window prints as a 66 mm bridge. Bambu Studio's default
-  bridge settings handle it.
+- The screen window's edges are bevelled at 45 degrees. Its bottom edge prints as a 66 mm
+  bridge; Bambu Studio's default bridge settings handle it.
 
 ## Hardware
 
@@ -113,8 +113,15 @@ tab at the back right corner and ease it outward as you lift the shell.
 ## Wi-Fi
 
 The Orange Pi One has no Wi-Fi of its own. A **USB nano dongle** in the USB-A port on the
-right side is the simple way. It sticks out about 6 mm, and the opening around the port
-leaves room for a slightly wider one.
+right side is the simple way, and it stays plugged in with the case closed. The port's lip
+sits about at the outside of the wall, so the dongle's body sticks out of the side, about
+15-20 mm for the usual nano kind (an RTL8188EUS one is about 15 x 7 mm across).
+
+The opening at that port is 8.5 mm wide and 16.5 mm tall, so a body up to about 8 x 16 mm
+goes through it even if the port sits a little deeper than estimated. For a bigger dongle,
+measure its body and change `dongle` at the top of the `.scad` file.
+
+![The dongle on the right side](previews/wifi.png)
 
 A Wi-Fi module inside the case would still need one of the board's two USB ports: USB-A,
 or micro USB with an OTG adapter. That closes off a port again, and the signal gets no

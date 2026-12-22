@@ -6,7 +6,7 @@
 // Layout, from the front: the screen on a face that leans back (20 deg), then the Pi lying
 // flat behind it with its 40-pin header toward the screen. Every port stays open:
 //   back        micro USB, full-size HDMI, microSD (with a fingernail scoop), DC barrel jack
-//   right side  Ethernet, USB-A (a nano Wi-Fi dongle fits here)
+//   right side  Ethernet, USB-A (a nano Wi-Fi dongle stays plugged in and pokes out here)
 // Power comes in on the barrel jack, 5 V 2 A. The micro USB is OTG only: the Orange Pi One
 // user manual says it "cannot be used as power input".
 // The clock module snaps into a clip on the floor, left of the Pi, battery side up.
@@ -63,6 +63,13 @@ back_gap = 0.5;    // board edge to the back wall. HDMI sticks out ~3.4 mm
 port_fit = 0.5;    // room around each port: the positions are +-1 mm estimates
 m25_tap  = 2.1;    // M2.5 self tapping into the standoffs
 
+/* [Wi-Fi dongle] */
+// A nano dongle (the RTL8188EUS one is about 15 x 7 mm) stays plugged into the USB-A port and
+// pokes out the right side. Its body starts at the port's lip, which sits about at the outside
+// of the wall, so the opening there is widened to let a body up to this size through.
+dongle   = [8.5, 16.5];   // width, height of the opening at the USB-A port
+dongle_body = [7, 15, 18];  // the reference model: width, height, how far it sticks out
+
 /* [Screen: Winstar WH1602B-CFH-JT#] */
 lcd_pcb   = [80, 36];
 lcd_u0    = 10;    // the board's bottom edge, up the face from its foot
@@ -74,7 +81,8 @@ lcd_va    = [66, 16];   // viewing area
 lcd_va_at = [7.55, 10.3];  // viewing area's left and top edge, from the board's left and top
 lcd_post_d = 4.6;  // the pads are 5.0; the frame starts 4.95 in from the left edge
 m2_tap    = 1.7;
-win_flare = 1.2;   // chamfer around the window, outside
+win_bevel = 45;    // the window's edges slope this far from straight through the whole wall,
+                   // so looking down at the screen the edge doesn't hide the top row
 
 /* [Clock module: ZS-042 / HW-84] */
 rtc_size  = [22, 38];   // measure yours: sellers list 37-38 x 22
@@ -135,7 +143,8 @@ back_ports = [
 // right edge: [by center, opening width, opening bottom, opening top]
 side_ports = [
     [20.95, 16.9 + 2 * port_fit, -port_fit, 13.5 + port_fit],   // Ethernet
-    [34.5,  6.2 + 2 * port_fit,  -port_fit, 15 + port_fit]];    // USB-A, stands on its side
+    [34.5,  max(6.2 + 2 * port_fit, dongle[0]), -port_fit,
+            max(15 + port_fit, dongle[1] - port_fit)]];             // USB-A, stands on its side
 sd_bx  = 43.7;
 h3_bx  = [30, 30];                   // the H3 chip, for the vents
 
@@ -190,9 +199,11 @@ module above(z) { translate([X0 - 5, -5, z]) cube([X1 - X0 + 10, D + 10, H + 5])
 module port_cuts() {
     for (p = back_ports) let(c = bw(p[0], 0))
         translate([c[0] - p[1] / 2, yi1 - 1, pcb_top + p[2]]) cube([p[1], wall + 2, p[3] - p[2]]);
-    // Ethernet and USB-A share one opening: apart, the strip between them would be ~1 mm
+    // Ethernet and USB-A share one opening: apart, the strip between them would be ~1 mm.
+    // One square opening, as tall as the taller of the two, so its top edge stays level
+    let(top = max([for (p = side_ports) p[3]]), bot = min([for (p = side_ports) p[2]]))
     hull() for (p = side_ports) let(c = bw(0, p[0]))
-        translate([xi1 - 1, c[1] - p[1] / 2, pcb_top + p[2]]) cube([wall + 2, p[1], p[3] - p[2]]);
+        translate([xi1 - 1, c[1] - p[1] / 2, pcb_top + bot]) cube([wall + 2, p[1], top - bot]);
     // fingernail scoop around the microSD slot, so the card's end can be reached from outside
     let(c = bw(sd_bx, 0)) translate([c[0], D - 1.3, pcb_top + 1]) rotate([-90, 0, 0])
         hull() for (dx = [-6, 6]) translate([dx, 0, 0]) cylinder(r = 3.5, h = 5);
@@ -209,9 +220,12 @@ module lcd_post_holes() {
 }
 module lcd_window() {
     va0 = [lcd_x0 + lcd_va_at[0], lcd_u0 + lcd_pcb[1] - lcd_va_at[1] - lcd_va[1]];
+    b = wall * tan(win_bevel);
+    // one sloped frame on all four sides. Printed upside down, the bottom edge's slope is
+    // 25 deg from flat, a bit steeper than the 20 deg of a straight cut, so it bridges as well
     on_face() hull() {
-        translate([va0[0], va0[1], -wall - 1]) cube([lcd_va[0], lcd_va[1], wall + 1 - win_flare]);
-        translate([va0[0] - win_flare, va0[1] - win_flare, -eps]) cube([lcd_va[0] + 2 * win_flare, lcd_va[1] + 2 * win_flare, 1]);
+        translate([va0[0], va0[1], -wall - 1]) cube([lcd_va[0], lcd_va[1], 1]);
+        translate([va0[0] - b, va0[1] - b, -eps]) cube([lcd_va[0] + 2 * b, lcd_va[1] + 2 * b, 1]);
     }
 }
 
@@ -376,11 +390,18 @@ assert(rtc_y1 + 1 < pillars[2][1] - pillar_d / 2, "clock pocket hits the back le
 assert(power_at[1] + power_hole / 2 < pillars[2][1] - pillar_d / 2, "power hole cuts the back left pillar");
 assert((lcd_u0 + lcd_holes[1] + 2.5 + lcd_post_d * 0.71) * ct < H - wall, "screen's top posts reach the top: raise H");
 
+// a nano Wi-Fi dongle in the USB-A port, for the previews and the overlap check
+module dongle() {
+    c = bw(-5, 34.5);   // the USB-A port's lip
+    color("DimGray") translate([c[0], c[1] - dongle_body[0] / 2, pcb_top + 7.5 - dongle_body[1] / 2])
+        cube([dongle_body[2], dongle_body[0], dongle_body[1]]);
+}
+
 // ---------- output ----------
 if (part == "assembly") {
     color("SteelBlue") tray();
     color("LightSteelBlue") shell();
-    pi_one(); lcd(); rtc();
+    pi_one(); lcd(); rtc(); dongle();
 }
 if (part == "exploded") {
     color("SteelBlue") tray();
