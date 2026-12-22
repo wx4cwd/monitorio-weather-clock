@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 
 # Only what is missing, so an update with no new packages needs no apt.
 need=""
-for p in python3 python3-libgpiod i2c-tools tzdata wpasupplicant; do
+for p in python3 python3-libgpiod i2c-tools tzdata wpasupplicant avahi-daemon; do
   dpkg -s "$p" >/dev/null 2>&1 || need="$need $p"
 done
 if [ -n "$need" ]; then
@@ -51,6 +51,10 @@ for unit in weather-clock.service weather-clock-update.service \
             weather-clock-wifi.service; do
   install -m 0644 "deploy/$unit" /etc/systemd/system/
 done
+# A name that stays put when the address changes: wxclock-XXXXXX.local
+python3 -m weatherclock.hostname || echo "Could not set the clock's name"
+systemctl enable --now avahi-daemon 2>/dev/null || true
+
 # An address for a Wi-Fi adapter once the settings page has joined a network
 mkdir -p /etc/systemd/network
 install -m 0644 deploy/40-weather-clock-wifi.network /etc/systemd/network/

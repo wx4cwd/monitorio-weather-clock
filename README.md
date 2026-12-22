@@ -168,7 +168,11 @@ port. Most adapters with a driver built into Linux will work the same way.
    For a network that doesn't broadcast its name, pick **Other network** and
    type the name.
 3. The line under **Wi-Fi** says when it is connected and gives its address.
-   Unplug the cable after that. The settings page is then at the Wi-Fi address.
+   Unplug the cable after that.
+
+The clock names itself `wxclock-XXXXXX.local`, from the last six characters of
+the board's serial number, so `http://wxclock-XXXXXX.local` opens the settings
+page whichever way it is connected. A name you set yourself is kept.
 
 With both plugged in, the clock uses the cable. The password is saved only as
 its WPA key, in `/etc/weather-clock-wifi.json`, which only root can read.
