@@ -10,7 +10,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
-from weatherclock import readings, screens, settings, web
+from weatherclock import alarms, history, livewind, readings, screens, settings, web
 
 CST = timezone(timedelta(hours=-6))
 NOW = datetime(2026, 12, 21, 21, 0, tzinfo=CST)
@@ -70,17 +70,23 @@ class Readings(unittest.TestCase):
 class HighAndLow(unittest.TestCase):
     def test_kept_through_a_restart_and_started_again_each_day(self):
         with tempfile.TemporaryDirectory() as d:
-            path = os.path.join(d, 'today.json')
-            day = readings.DayRange(path)
-            day.see(40.2, NOW.replace(hour=6), '6:00 AM')
-            day.see(52.7, NOW.replace(hour=14), '2:00 PM')
-            day.see(45, NOW.replace(hour=20), '8:00 PM')
-            again = readings.DayRange(path)
-            self.assertEqual(again.today(NOW), {'high_f': 52.7, 'high_at': '2:00 PM',
-                                                'low_f': 40.2, 'low_at': '6:00 AM'})
+            path = os.path.join(d, 'history.json')
+            past = history.History(path)
+            past.see({'temperature_f': 40.2}, NOW.replace(hour=6), '6:00 AM')
+            past.see({'temperature_f': 52.7, 'wind_gust_mph': 21}, NOW.replace(hour=14), '2:00 PM')
+            past.see({'temperature_f': 45, 'rain_today_in': 0.3}, NOW.replace(hour=20), '8:00 PM')
+            past.save()
+            again = history.History(path)
+            got = again.today(NOW)
+            self.assertEqual((got['high_f'], got['high_at'], got['low_f'], got['low_at']),
+                             (52.7, '2:00 PM', 40.2, '6:00 AM'))
+            self.assertEqual((got['gust_mph'], got['gust_at'], got['rain_in']), (21, '2:00 PM', 0.3))
             self.assertIsNone(again.today(NOW + timedelta(days=1)))
-            again.see(39, NOW + timedelta(days=1), '9:00 PM')
+            again.see({'temperature_f': 39}, NOW + timedelta(days=1), '9:00 PM')
             self.assertEqual(again.today(NOW + timedelta(days=1))['high_f'], 39)
+            month = again.month(NOW + timedelta(days=1))
+            self.assertEqual((month['warmest']['value'], month['coldest']['value'], month['wettest']['day']),
+                             (52.7, 39, '2026-12-21'))
 
     def test_shown_as_a_screen_of_its_own(self):
         w = dict(live(), today={'high_f': 52.7, 'high_at': '2:14 PM', 'low_f': 40.2, 'low_at': '6:50 AM'})
@@ -288,3 +294,107 @@ class FindOnNetwork(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class LiveWind(unittest.TestCase):
+    def packet(self):
+        with open(os.path.join(os.path.dirname(__file__), 'fixtures', 'wll_live.json'), 'rb') as f:
+            return f.read()
+
+    def test_a_real_broadcast_is_read(self):
+        # Captured from the owner's WLL on 22 Dec 2026.
+        got = livewind.parse(self.packet())
+        self.assertEqual((got['wind_mph'], got['wind_from'], got['wind_gust_mph']), (1.06, 'NE', 2.25))
+        self.assertEqual((got['rain_rate_in_hr'], got['rain_today_in']), (0.0, 0.0))
+
+    def test_only_the_stations_own_packets_count(self):
+        clock = [100.0]
+        lw = livewind.LiveWind(lambda: 'wll', clock=lambda: clock[0])
+        self.assertFalse(lw.take(self.packet(), '192.168.1.66', '192.168.1.50'))
+        self.assertTrue(lw.take(self.packet(), '192.168.1.50', '192.168.1.50'))
+        self.assertFalse(lw.take(b'{not json', '192.168.1.50', '192.168.1.50'))
+
+    def test_fresh_numbers_cover_the_slow_reading_and_old_ones_do_not(self):
+        w = live(wind_mph=9, wind_gust_mph=14)
+        lv = {'at': 100.0, 'values': livewind.parse(self.packet())}
+        self.assertEqual(livewind.overlay(w, lv, 105)['station']['wind_mph'], 1.1)
+        self.assertEqual(livewind.overlay(w, lv, 105)['station']['wind_gust_mph'], 2.2)
+        self.assertEqual(livewind.overlay(w, lv, 100 + livewind.FRESH + 1)['station']['wind_mph'], 9)
+
+    def test_the_ask_is_renewed_but_not_on_every_packet(self):
+        asked, clock = [], [0.0]
+        lw = livewind.LiveWind(lambda: 'wll', get=lambda url, **k: asked.append(url), clock=lambda: clock[0])
+        lw._ask('wll')
+        lw._ask('wll')
+        clock[0] = livewind.ASK_EVERY + 1
+        lw._ask('wll')
+        self.assertEqual(asked, ['http://wll/v1/real_time?duration=1200'] * 2)
+
+
+class YourAlerts(unittest.TestCase):
+    def test_off_until_turned_on(self):
+        self.assertEqual(alarms.Alarms().check(live()['station'], dict(screens.DEFAULTS), 0), [])
+
+    def test_cold_heat_and_wind_by_the_settings(self):
+        cfg = dict(screens.DEFAULTS, alarm_cold=32, alarm_heat=100, alarm_wind=30)
+        got = alarms.Alarms().check({'temperature_f': 30.6, 'feels_like_f': 24, 'wind_gust_mph': 34}, cfg, 0)
+        self.assertEqual([a['event'] for a in got], ['Freezing 31°F', 'High wind, gusts 34 mph'])
+        got = alarms.Alarms().check({'temperature_f': 98, 'feels_like_f': 104}, cfg, 0)
+        self.assertEqual([a['event'] for a in got], ['Heat, feels 104°F'])
+
+    def test_rain_started_needs_an_hour_dry_first_and_shows_half_an_hour(self):
+        cfg = dict(screens.DEFAULTS, alarm_rain=True)
+        a = alarms.Alarms()
+        self.assertEqual(a.check({'rain_rate_in_hr': 0.2}, cfg, 0), [])        # raining as the clock starts
+        a = alarms.Alarms()
+        a.check({'rain_rate_in_hr': 0}, cfg, 0)
+        self.assertEqual(a.check({'rain_rate_in_hr': 0.1}, cfg, 1800), [])     # only half an hour dry
+        a.check({'rain_rate_in_hr': 0}, cfg, 1900)
+        self.assertEqual([x['event'] for x in a.check({'rain_rate_in_hr': 0.1}, cfg, 1900 + 3600)], ['Rain started'])
+        self.assertEqual(a.check({'rain_rate_in_hr': 0.1}, cfg, 1900 + 3600 + 1900), [])
+
+    def test_pressure_falling_fast_from_the_clocks_own_history(self):
+        past = history.History()
+        base = datetime(2026, 12, 21, 12, 0, tzinfo=CST)
+        for i, p in enumerate((30.10, 30.08, 30.05, 30.03)):
+            past.see({'pressure_in_hg': p}, base + timedelta(hours=i), 'x')
+        cfg = dict(screens.DEFAULTS, alarm_pressure=True)
+        got = alarms.Alarms().check({'pressure_in_hg': 30.03}, cfg, (base + timedelta(hours=3)).timestamp(), past)
+        self.assertEqual([x['event'] for x in got], ['Pressure falling fast'])
+
+    def test_shown_as_an_advisory_and_never_hiding_a_failed_alert_check(self):
+        w = dict(live(), local_alerts=[{'event': 'Freezing 31°F', 'tier': 'advisory', 'ends': None}])
+        frames = [screens.frame(NOW, w, screens.DEFAULTS, t=t) for t in range(0, 40)]
+        self.assertEqual({f[2] for f in frames}, {'cyan'})
+        self.assertTrue(any('Freezing' in f[1] for f in frames))
+        broken = dict(w, alerts_status='unavailable')
+        self.assertEqual(screens.frame(NOW, broken, screens.DEFAULTS, t=0)[2], 'magenta')
+        off = dict(screens.DEFAULTS, show_alerts=False)
+        self.assertEqual(screens.frame(NOW, w, off, t=0)[2], 'cyan')     # its own alerts are its own switch
+
+
+class Graphs(unittest.TestCase):
+    def test_a_day_of_readings_in_the_persons_units_with_records(self):
+        past = history.History()
+        base = datetime(2026, 12, 21, 8, 0)
+        for i in range(4):
+            past.see({'temperature_f': 50 + i, 'wind_mph': 5, 'wind_gust_mph': 9 + i, 'pressure_in_hg': 30},
+                     base + timedelta(minutes=10 * i), '%d:%02d AM' % (8, 10 * i))
+        got = web.history_json(past, dict(screens.DEFAULTS, temp_unit='c', pressure_unit='hpa'),
+                               (base + timedelta(minutes=30)).timestamp())
+        self.assertEqual(got['temp'], [10.0, 10.6, 11.1, 11.7])
+        self.assertEqual(got['pressure'][0], 1015.9)
+        self.assertEqual(got['units'], {'temp': '°C', 'wind': 'mph', 'pressure': 'hPa'})
+        self.assertIn(['High today', '12°C at 8:30 AM'], got['records'])
+        self.assertIn(['Top gust today', '12 mph at 8:30 AM'], got['records'])
+
+
+class Upgrade(unittest.TestCase):
+    def test_todays_high_and_low_from_1_3_0_carry_over(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, 'today.json'), 'w') as f:
+                json.dump({'day': '2026-12-21', 'high': [52.7, '2:00 PM'], 'low': [40.2, '6:00 AM']}, f)
+            past = history.History(os.path.join(d, 'history.json'))
+            self.assertEqual(past.today(NOW)['high_f'], 52.7)
+            self.assertFalse(os.path.exists(os.path.join(d, 'today.json')))
+            self.assertEqual(history.History(os.path.join(d, 'history.json')).today(NOW)['low_at'], '6:00 AM')

@@ -136,9 +136,15 @@ ROW = {
                     'Shown, and the backlight turns the color below, while any light is on after this time.'),
     'lights_late_color': ('look', '', ''),
     'updates': ('download', '', ''),
+    'davis_live': ('wind', 'Every 2.5 seconds instead of 15', ''),
+    'alarm_cold': ('temp', 'At or below', ''),
+    'alarm_heat': ('sun', 'Feels like at or above', ''),
+    'alarm_wind': ('wind', 'Gusts at or above', ''),
+    'alarm_rain': ('rain', 'After an hour dry', ''),
+    'alarm_pressure': ('gauge', 'Down 0.06 inHg in three hours', 'A fast fall often comes before a storm.'),
 }
 
-SWITCH = {'show_icons', 'station_warnings', 'show_sun', 'show_moon', 'show_alerts', 'flash_emergency',
+SWITCH = {'davis_live', 'alarm_rain', 'alarm_pressure', 'show_icons', 'station_warnings', 'show_sun', 'show_moon', 'show_alerts', 'flash_emergency',
           'show_lights', 'lights_hide_off', 'lights_away'}
 SEGMENT = {'temp_unit', 'temp_decimals', 'rain_unit', 'pressure_unit', 'forecast_days',
            'lights_next'}
@@ -152,6 +158,7 @@ CARDS = [
     ('look', 'Characters', 'tag', ['show_icons', 'digit_style']),
     ('weather', 'Forecast and Sun', 'calendar', ['forecast_days', 'rain_chance_min', 'show_sun', 'show_moon']),
     ('weather', 'Alerts', 'alert', ['show_alerts', 'flash_emergency']),
+    ('weather', 'Your Alerts', 'alert', ['alarm_cold', 'alarm_heat', 'alarm_wind', 'alarm_rain', 'alarm_pressure']),
     ('lights', 'Lights Screen', 'lights', ['show_lights', 'lights_hide_off', 'lights_names', 'lights_next',
                                            'lights_away']),
     ('lights', 'Lights Left On', 'moon', ['lights_late', 'lights_late_color']),
@@ -162,6 +169,7 @@ READING_ROWS = {
     'temp': ('temp', 'Temperature', 'Feels like when it differs', 'temp_unit'),
     'wind': ('wind', 'Wind', 'Direction and gusts', 'wind_unit'),
     'hilo': ('hilo', "Today's High and Low", 'Kept by the clock', None),
+    'records': ('tag', 'Records', 'Top gust today, this month\'s low and high', None),
     'humidity': ('drop', 'Humidity and Dew Point', '', None),
     'rain': ('rain', 'Rain', 'Today and rate', 'rain_unit'),
     'pressure': ('gauge', 'Pressure', 'With trend', 'pressure_unit'),
@@ -315,6 +323,8 @@ button[disabled] { opacity: .5; cursor: default; }
          background: var(--bg); display: grid; gap: 10px; }
 .panel[hidden] { display: none; }
 .panel .l { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.panel .row { padding: 10px 0 0; min-height: 0; }
+.panel .tip { margin: 0; }
 .panel .l input { flex: 1 1 160px; font-family: "SF Mono", Menlo, Consolas, monospace; }
 .found { display: grid; gap: 6px; }
 .found div { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; background: var(--card2); }
@@ -349,6 +359,15 @@ button[disabled] { opacity: .5; cursor: default; }
 .bars i { display: block; width: 3px; background: #3a424e; border-radius: 1px; }
 .bars i.f { background: var(--ink); }
 .lock { font-size: 12px; flex: none; width: 14px; text-align: center; }
+.charts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 0 16px 12px; }
+.chart { background: var(--bg); border: 1px solid var(--line); border-radius: 11px; padding: 10px 12px 6px; min-width: 0; }
+.chart .ct { font-size: 12.5px; color: var(--dim); font-weight: 500; display: flex; justify-content: space-between; }
+.chart .ct span { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.chart svg { display: block; width: 100%; height: 64px; margin-top: 6px; }
+.chart small { display: flex; justify-content: space-between; color: var(--faint); font-size: 11px; }
+.empty { color: var(--dim); font-size: 13px; padding: 0 16px 14px; }
+#records .kv:first-child { border-top: 1px solid var(--line); }
+@media (max-width: 640px) { .charts { grid-template-columns: minmax(0, 1fr); } }
 .toast { position: fixed; left: 50%; top: 14px; transform: translate(-50%, -80px); background: #232a33;
          border: 1px solid var(--line); padding: 9px 14px; border-radius: 10px; display: flex; gap: 8px;
          align-items: center; font-weight: 500; box-shadow: 0 8px 24px rgba(0,0,0,.45); transition: .2s; z-index: 20; }
@@ -585,6 +604,55 @@ setInterval(() => poll('/weather', w => {
   if (line) line.textContent = w.text;
 }), 5000);
 
+// Today: the last day of readings as small graphs, and the records.
+function chart(name, unit, t, series, colors) {
+  const all = series.flat().filter(v => v != null);
+  if (all.length < 2) return '';
+  let lo = Math.min(...all), hi = Math.max(...all);
+  if (hi - lo < 1e-9) { hi += 1; lo -= 1; }
+  const t0 = t[0], t1 = t[t.length - 1] || t0 + 1;
+  const W = 300, H = 64;
+  const x = v => ((v - t0) / Math.max(1, t1 - t0)) * W, y = v => H - 4 - ((v - lo) / (hi - lo)) * (H - 8);
+  const lines = series.map((s, k) => {
+    let d = '', pen = false;
+    s.forEach((v, i) => { if (v == null) { pen = false; return; }
+      d += (pen ? 'L' : 'M') + x(t[i]).toFixed(1) + ' ' + y(v).toFixed(1); pen = true; });
+    return '<path d="' + d + '" fill="none" stroke="' + colors[k] + '" stroke-width="2" stroke-linejoin="round" ' +
+           'stroke-linecap="round" vector-effect="non-scaling-stroke"' + (k ? ' stroke-dasharray="3 3"' : '') + '/>';
+  }).join('');
+  const now = series[0].filter(v => v != null).pop();
+  const hours = Math.round((t1 - t0) / 3600);
+  const fmt = v => Math.abs(v) >= 100 || unit === 'inHg' ? v.toFixed(unit === 'inHg' ? 2 : 0) : (Math.round(v * 10) / 10);
+  return '<div class="chart"><div class="ct">' + name + '<span>' + fmt(now) + ' ' + unit + '</span></div>' +
+         '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="' + name +
+         ', last ' + hours + ' hours, from ' + fmt(lo) + ' to ' + fmt(hi) + ' ' + unit + '">' + lines + '</svg>' +
+         '<small><span>' + hours + ' h ago</span><span>' + fmt(lo) + ' – ' + fmt(hi) + '</span></small></div>';
+}
+const charts = document.getElementById('charts');
+async function today() {
+  if (!charts) return;
+  try {
+    const h = await (await fetch('/history', {cache: 'no-store'})).json();
+    const html = chart('Temperature', h.units.temp, h.t, [h.temp], ['#4fa3ff']) +
+                 chart('Wind and Gusts', h.units.wind, h.t, [h.wind, h.gust], ['#3ecf8e', '#8f99a8']) +
+                 chart('Pressure', h.units.pressure, h.t, [h.pressure], ['#f5b84a']);
+    charts.innerHTML = html || '';
+    charts.hidden = !html;
+    const rec = document.getElementById('records');
+    rec.innerHTML = '';
+    if (!html && !h.records.length) {
+      rec.innerHTML = '<div class="empty">Graphs fill in as the clock collects readings, one every five minutes.</div>';
+    }
+    h.records.forEach(([k, v]) => {
+      const row = document.createElement('div'); row.className = 'kv';
+      const a = document.createElement('span'), b = document.createElement('span');
+      a.textContent = k; b.textContent = v; row.append(a, b); rec.append(row);
+    });
+  } catch (e) {}
+}
+today();
+setInterval(today, 300000);
+
 // One network open at a time; its password box gets the cursor.
 document.querySelectorAll('details.net').forEach(d => d.addEventListener('toggle', () => {
   if (!d.open) return;
@@ -810,8 +878,8 @@ def source_card(current, wx):
            'aria-label="WeatherLink Live address" maxlength="63" autocomplete="off" autocapitalize="off" '
            'spellcheck="false">'
            '<button type="button" id="davis-find">%sFind on Network</button></div>'
-           '<div class="found" id="davis-found"></div></div>'
-           % ('' if have == 'davis_wll' else ' hidden', e(host), icon('search')))
+           '<div class="found" id="davis-found"></div>%s</div>'
+           % ('' if have == 'davis_wll' else ' hidden', e(host), icon('search'), field('davis_live', current)))
     saved_key = bool(current.get('davis_key'))
     saved_secret = bool(current.get('davis_secret'))
     q, tipbox = _q('davis_cloud', 'Make an API key at weatherlink.com, under Account. The secret is kept on '
@@ -878,7 +946,9 @@ def weather_tab(current, find, results, error, wx):
                 'maxlength="80"><button type="submit">%sSearch</button></form>%s'
                 % (town_html(current), e(find), icon('search'), matches_html(find, results, error)),
                 'Forecast, sunrise and alerts')
-    return (source_card(current, wx) + town + readings_card(current) + style_card(current)
+    today = card('Today', 'hilo', '<div id="charts" class="charts"></div><div id="records"></div>',
+                 'Last 24 hours')
+    return (source_card(current, wx) + today + town + readings_card(current) + style_card(current)
             + cards('weather', current)
             + '<p class="note">Weather from <a href="https://www.weather.gov/">the National Weather Service</a>, '
               '<a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0) and Davis WeatherLink. '
@@ -1077,8 +1147,56 @@ class Shown:
             return dict(self._state)
 
 
+def history_json(past, cfg, now_ts):
+    """The last day of readings for the graphs, in the person's units, and
+    today's and this month's records as rows of text."""
+    rows = past.series(now_ts) if past else []
+    i = {k: n + 1 for n, k in enumerate(('temperature_f', 'humidity_pct', 'wind_mph', 'wind_gust_mph',
+                                         'pressure_in_hg', 'rain_today_in'))}
+
+    def col(key, conv):
+        return [None if r[i[key]] is None else float(conv(r[i[key]])) for r in rows]
+    tconv = (lambda f: round((f - 32) * 5 / 9, 1)) if cfg.get('temp_unit') == 'c' else (lambda f: round(f, 1))
+    wk, wname = readings.WIND.get(cfg.get('wind_unit') or 'mph', readings.WIND['mph'])
+    pconv = (lambda p: round(p * 33.86389, 1)) if cfg.get('pressure_unit') == 'hpa' else (lambda p: round(p, 3))
+    out = {'t': [r[0] for r in rows],
+           'temp': col('temperature_f', tconv),
+           'wind': col('wind_mph', lambda v: round(v * wk, 1)),
+           'gust': col('wind_gust_mph', lambda v: round(v * wk, 1)),
+           'pressure': col('pressure_in_hg', pconv),
+           'units': {'temp': readings.temp_unit(cfg), 'wind': wname,
+                     'pressure': 'hPa' if cfg.get('pressure_unit') == 'hpa' else 'inHg'},
+           'records': []}
+    if past:
+        now = datetime.fromtimestamp(now_ts)
+        day, month = past.today(now) or {}, past.month(now)
+        u = readings.temp_unit(cfg)
+        rec = out['records']
+        if day.get('high_f') is not None:
+            rec.append(['High today', '%s%s at %s' % (readings.temp(day['high_f'], cfg), u, day.get('high_at'))])
+            rec.append(['Low today', '%s%s at %s' % (readings.temp(day['low_f'], cfg), u, day.get('low_at'))])
+        if day.get('gust_mph') is not None:
+            rec.append(['Top gust today', '%s %s at %s' % (readings.wind(day['gust_mph'], cfg), wname,
+                                                            day.get('gust_at'))])
+        if day.get('rain_in') is not None:
+            rec.append(['Rain today', readings.rain(day['rain_in'], cfg)])
+        names = {'warmest': ('Warmest this month', lambda v: '%s%s' % (readings.temp(v, cfg), u)),
+                 'coldest': ('Coldest this month', lambda v: '%s%s' % (readings.temp(v, cfg), u)),
+                 'gustiest': ('Top gust this month', lambda v: '%s %s' % (readings.wind(v, cfg), wname)),
+                 'wettest': ('Wettest day this month', lambda v: readings.rain(v, cfg))}
+        for k, (label, fmt) in names.items():
+            if k in month and not (k == 'wettest' and not month[k]['value']):
+                rec.append([label, '%s on %s' % (fmt(month[k]['value']), history_day(month[k]['day']))])
+    return out
+
+
+def history_day(iso):
+    d = datetime.fromisoformat(iso)
+    return '%s %d' % (d.strftime('%b'), d.day)
+
+
 def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
-            facts=None, restart=None, weather=None, find_units=None):
+            facts=None, restart=None, weather=None, find_units=None, history=None):
     facts = facts or system_facts
     weather = weather or (lambda: {})
 
@@ -1148,6 +1266,9 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
                                               error=error, wifi_note=note, start='network' if note else ''))
             if path.path == '/now':
                 return self._send(200, json.dumps(shown.get()), 'application/json')
+            if path.path == '/history':
+                return self._send(200, json.dumps(history_json(history, settings.current(), time.time())),
+                                  'application/json')
             if path.path == '/weather':
                 w = wx()
                 return self._send(200, json.dumps({k: w.get(k, '') for k in ('text', 'state', 'pill')}),
@@ -1233,9 +1354,9 @@ def restart_soon(delay=1.0):
 
 
 def serve(settings, shown, port=80, host='0.0.0.0', state_dir=None, geocode=sources.geocode, wifi=None,
-          facts=None, restart=None, weather=None):
+          facts=None, restart=None, weather=None, history=None):
     srv = ThreadingHTTPServer((host, port), handler(settings, shown, geocode, state_dir, wifi, facts, restart,
-                                                    weather))
+                                                    weather, history=history))
     srv.daemon_threads = True
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv

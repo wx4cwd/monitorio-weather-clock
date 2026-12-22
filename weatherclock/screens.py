@@ -71,6 +71,9 @@ DEFAULTS = {
     'lights_away': True,
     'lights_late': None,       # "23:00": from here until 5 AM, lights left on are called out...
     'lights_late_color': 'blue',  # ...and the backlight turns this calm color
+    # The person's own alerts (alarms.py), all off until turned on
+    'alarm_cold': None, 'alarm_heat': None, 'alarm_wind': None, 'alarm_rain': False, 'alarm_pressure': False,
+    'davis_live': True,        # a WLL's wind and rain every 2.5 seconds (livewind.py)
 }
 
 FACES = ('big_time', 'time_temp', 'classic', 'big_minutes_seconds', 'time_seconds')
@@ -626,6 +629,14 @@ def frame(now, w, settings=None, t=None, time_known=True, outlook=None, lights=N
         # Alerts turned off: no alert screens, no alert colors, and no
         # "can't check" either, since nothing is being checked.
         w = dict(w, alerts=[], alerts_status='not_offered', highest_tier='none')
+    if w is not None and w.get('local_alerts'):
+        # The person's own alerts (alarms.py) show as advisories beside the
+        # weather service's. A clock that cannot check the weather service
+        # stays magenta: its own alerts never stand in for that check.
+        local = list(w['local_alerts'])
+        top = max([w.get('highest_tier') or 'none', 'advisory'], key=lambda x: TIER_RANK.get(x, 0))
+        w = dict(w, alerts=list(w.get('alerts') or []) + local, highest_tier=top,
+                 alerts_status='ok' if w.get('alerts_status') == 'not_offered' else w.get('alerts_status'))
     tier = tier_of(w)
     flash = int(t * 2) % 2 == 0 or not cfg['flash_emergency']
     color = color_for(tier, cfg['calm_color'], flash_on=flash)

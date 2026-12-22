@@ -18,7 +18,7 @@ import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import bigdigits, readings, lcd, screens, settings, sources, timesync, weather, web, wifi
+from . import alarms, bigdigits, history, livewind, readings, lcd, screens, settings, sources, timesync, weather, web, wifi
 
 CONFIG = '/etc/weather-clock.json'
 
@@ -159,6 +159,19 @@ def main():
         return {'state': 'offline', 'text': "Can't reach %s%s" % (name, ' · ' + why[:80] if why else ''),
                 'pill': 'Weather offline'}
 
+    # What the clock remembers (history.py): today's high and low, the
+    # month's records, and two days of readings for the page's graphs.
+    state = None if args.preview else os.path.dirname(settings.state_path())
+    past = history.History(os.path.join(state, 'history.json') if state and os.path.isdir(state) else None)
+    mine = alarms.Alarms()
+
+    def live_host():
+        cur = live.current()
+        if sources.which(cur) == 'davis_wll' and cur.get('davis_live', True):
+            return cur.get('davis_host')
+        return None
+    wind_now = livewind.LiveWind(live_host).start()
+
     shown = web.Shown()
     port = args.web_port if args.web_port is not None else (
         0 if args.preview else cfg.get('web_port', 80))
@@ -168,13 +181,9 @@ def main():
             web.serve(live, shown, port, state_dir=state if state and os.path.isdir(state) else None,
                       wifi=None if args.preview else wifi.Client(),
                       restart=None if args.preview else web.restart_soon,
-                      weather=weather_status)
+                      weather=weather_status, history=past)
         except OSError as e:                       # the clock matters more than the page
             print('settings page not started on port %d: %s' % (port, e), flush=True)
-
-    # Today's high and low, kept by the clock (readings.DayRange).
-    state = None if args.preview else os.path.dirname(settings.state_path())
-    day = readings.DayRange(os.path.join(state, 'today.json') if state and os.path.isdir(state) else None)
 
     clock = timesync.TimeCheck(check=cfg.get('time_check'))
     here, here_at = address(), time.monotonic()
@@ -188,11 +197,14 @@ def main():
         else:
             local = datetime.now(zone(now))
             w = feed.shown()
+            if live_host():
+                w = livewind.overlay(w, wind_now.latest(), time.monotonic())
             st = (w or {}).get('station') or {}
             if clock.known() and (w or {}).get('status') == 'live':
-                day.see(st.get('temperature_f'), local, screens.clock_time(local, now.get('time_format', '12h')))
+                past.see(st, local, screens.clock_time(local, now.get('time_format', '12h')))
             if w and w.get('station'):
-                w = dict(w, today=day.today(local))
+                w = dict(w, today=past.today(local), month=past.month(local),
+                         local_alerts=mine.check(st, now, time.time(), past) if clock.known() else [])
             frame = screens.frame(local, w, now, t=t,
                                   time_known=clock.known(), outlook=outlook.current(),
                                   lights=lights.current())

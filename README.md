@@ -124,6 +124,10 @@ On the Weather tab, under Source:
   the account has more than one station. The clock asks every minute. The
   secret is kept on the clock and never shown on the page again.
 
+With a WeatherLink Live, **Live Wind and Rain** (on by default) shows wind
+and rain every 2.5 seconds from the unit's own network broadcast, beside
+anything else on your network that listens to it.
+
 Both read the outdoor station, the barometer, and the indoor sensor; solar
 and UV show when the station has those sensors. With your town set in the
 US, alerts come from the National Weather Service for that point. A
@@ -147,12 +151,23 @@ On the Weather tab:
   the screen would show it, in your units.
 - **Today's High and Low** are kept by the clock from the readings it gets,
   with the time of each, and survive a restart. A day the clock was off for
-  part of covers only the part it saw.
+  part of covers only the part it saw; so do the month's records.
 - **Forecast**: off, two days or five; the rain chance line from the
   chance you pick; sunrise and sunset; the moon's phase (worked out on the
   clock).
 - **Alerts** can be turned off, and an emergency can stay steady red
   instead of flashing.
+- **Your Alerts**, from your own readings: cold (at or below a temperature
+  you pick), heat (feels like), high wind (gusts), rain starting after an
+  hour dry, and the barometer falling fast (0.06 inHg in three hours). They
+  show as an Alert screen with the cyan advisory light. All are off until you
+  turn them on, and they never hide a failed check for weather service
+  alerts: that stays magenta.
+- **Today**: graphs of the last 24 hours of temperature, wind and gusts,
+  and pressure, and today's and this month's records (high, low, top gust,
+  wettest day). **Records** can also be a screen on the clock. The clock
+  keeps a reading every five minutes for two days, and a summary of each day
+  for over a year, and saves them every half hour.
 
 ### Home Lights
 

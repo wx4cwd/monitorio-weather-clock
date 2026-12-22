@@ -14,20 +14,21 @@ Three styles, `weather_style`:
              share, in order, and a lone one at the end gets its name on top.
              The default order and units give exactly the screens the clock
              showed before this module existed, which the tests hold.
+
+Today's high and low and the month's records come from history.py, which
+the clock keeps from its own readings.
   single     one line a screen, its name on top
   with_time  the time stays on line 1 and the lines take turns below it
 
 A reading the source did not send is left out, never shown as 0.
 """
 
-import json
 import math
-import os
 from datetime import datetime, timezone
 
 WIDTH = 16
 
-READINGS = ('temp', 'wind', 'hilo', 'humidity', 'rain', 'pressure', 'solar', 'indoor')
+READINGS = ('temp', 'wind', 'hilo', 'records', 'humidity', 'rain', 'pressure', 'solar', 'indoor')
 DEFAULT_ORDER = ['temp', 'wind', 'humidity', 'rain', 'pressure']
 STYLES = ('pairs', 'single', 'with_time')
 
@@ -153,6 +154,19 @@ def lines_for(key, s, w, cfg, pic=''):
             out.append(Line(_fit('%s %s° %s' % (name, v, at), '%s %s%s' % (name, v, u)),
                             'Today\'s ' + name.lower(), _fit('%s%s at %s' % (v, u, at), '%s%s' % (v, u))))
         return out
+    if key == 'records':
+        day, month = (w or {}).get('today') or {}, (w or {}).get('month') or {}
+        out = []
+        g = wind(day.get('gust_mph'), cfg)
+        if g is not None:
+            unit = WIND.get(cfg.get('wind_unit') or 'mph', WIND['mph'])[1]
+            out.append(Line(_fit('Top gust %s %s' % (g, unit), 'Top gust %s' % g), 'Top gust today',
+                            _fit('%s %s at %s' % (g, unit, day.get('gust_at') or ''), '%s %s' % (g, unit))))
+        lo, hi = (month.get('coldest') or {}).get('value'), (month.get('warmest') or {}).get('value')
+        if lo is not None and hi is not None:
+            out.append(Line(_fit('Month %s°/%s°' % (temp(lo, cfg), temp(hi, cfg))), 'This month',
+                            'Low %s° high %s°' % (temp(lo, cfg), temp(hi, cfg))))
+        return out
     if key == 'solar':
         out = []
         if s.get('solar_wm2') is not None:
@@ -202,59 +216,6 @@ def screens(s, w, cfg, pic=''):
     if waiting:
         out.append(waiting.alone)
     return out
-
-
-# --- Today's high and low ------------------------------------------------------
-#
-# No source sends these with its current readings (a Davis WLL keeps no daily
-# high), so the clock keeps them itself, from every reading it is given, and
-# writes them to its state folder so a restart the same day keeps them. A day
-# the clock was off for part of only covers the part it saw.
-
-class DayRange:
-    def __init__(self, path=None):
-        self.path = path
-        self.day, self.high, self.low = None, None, None
-        if path and os.path.exists(path):
-            try:
-                with open(path) as f:
-                    d = json.load(f)
-                self.day, self.high, self.low = d.get('day'), d.get('high'), d.get('low')
-            except (OSError, ValueError):
-                pass
-        self._dirty_at = None
-
-    def see(self, temp_f, now, clock_text):
-        """`now` is the local time, `clock_text` how the clock writes it."""
-        if temp_f is None:
-            return
-        day = now.date().isoformat()
-        if day != self.day:
-            self.day, self.high, self.low = day, None, None
-        changed = False
-        if self.high is None or temp_f > self.high[0]:
-            self.high, changed = [temp_f, clock_text], True
-        if self.low is None or temp_f < self.low[0]:
-            self.low, changed = [temp_f, clock_text], True
-        if changed:
-            self.save()
-
-    def save(self):
-        if not self.path:
-            return
-        try:
-            tmp = self.path + '.tmp'
-            with open(tmp, 'w') as f:
-                json.dump({'day': self.day, 'high': self.high, 'low': self.low}, f)
-            os.replace(tmp, self.path)
-        except OSError:
-            pass                       # a full or read-only disk never stops the clock
-
-    def today(self, now):
-        if self.day != now.date().isoformat() or not self.high:
-            return None
-        return {'high_f': self.high[0], 'high_at': self.high[1],
-                'low_f': self.low[0], 'low_at': self.low[1]}
 
 
 # --- The moon ------------------------------------------------------------------

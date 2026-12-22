@@ -87,6 +87,15 @@ CHOICES = {
                     ('1:00', '1:00 AM'), ('2:00', '2:00 AM')],
     # Calm colors only: red, yellow, cyan and magenta mean alerts.
     'lights_late_color': [('blue', 'Blue'), ('green', 'Green'), ('white', 'White')],
+    'davis_live': [(True, 'On'), (False, 'Off')],
+    'alarm_cold': [(None, 'Off'), (40, '40°F (4°C)'), (35, '35°F (2°C)'), (32, '32°F (0°C)'),
+                   (28, '28°F (-2°C)'), (20, '20°F (-7°C)'), (10, '10°F (-12°C)')],
+    'alarm_heat': [(None, 'Off'), (90, '90°F (32°C)'), (95, '95°F (35°C)'), (100, '100°F (38°C)'),
+                   (105, '105°F (41°C)'), (110, '110°F (43°C)')],
+    'alarm_wind': [(None, 'Off'), (20, '20 mph'), (25, '25 mph'), (30, '30 mph'), (40, '40 mph'),
+                   (50, '50 mph')],
+    'alarm_rain': [(True, 'On'), (False, 'Off')],
+    'alarm_pressure': [(True, 'On'), (False, 'Off')],
     'updates': [
         ('ask', 'Show new versions here; I press Update'),
         ('auto', 'Install new versions by themselves'),
@@ -128,6 +137,12 @@ LABELS = {
     'lights_away': 'Away Mode',
     'lights_late': 'Warn After',
     'lights_late_color': 'Backlight',
+    'davis_live': 'Live Wind and Rain',
+    'alarm_cold': 'Cold',
+    'alarm_heat': 'Heat',
+    'alarm_wind': 'High Wind',
+    'alarm_rain': 'Rain Started',
+    'alarm_pressure': 'Pressure Falling Fast',
 }
 
 TEXT = {
