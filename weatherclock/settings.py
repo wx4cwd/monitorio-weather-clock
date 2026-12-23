@@ -43,6 +43,8 @@ PALETTE = [('white', 'White'), ('warm', 'Warm White'), ('green', 'Green'), ('blu
 EFFECTS = [('steady', 'Steady'), ('flash', 'Flash'), ('breathe', 'Breathe')]
 ALERT_PALETTE = [('red', 'Red'), ('orange', 'Orange'), ('yellow', 'Yellow'), ('green', 'Green'), ('cyan', 'Cyan'), ('blue', 'Blue'), ('purple', 'Purple'), ('magenta', 'Magenta'), ('white', 'White')]
 
+BALANCE = [(100, '100%'), (95, '95%'), (90, '90%'), (85, '85%'), (80, '80%'), (75, '75%'), (70, '70%'), (65, '65%'), (60, '60%'), (50, '50%'), (40, '40%')]
+
 CHOICES = {
     'layout': [
         ('time_date', 'Time and date, then weather screens'),
@@ -57,6 +59,7 @@ CHOICES = {
     'alert_hold': [('once', 'Shown Once'), ('twice', 'Shown Twice'), (15, '15 seconds'), (30, '30 seconds'),
                    (60, '1 minute')],
     'help_text': [('hint', 'Hint'), ('always', 'Always'), ('off', 'Off')],
+    'balance_red': BALANCE, 'balance_green': BALANCE, 'balance_blue': BALANCE,
     'scroll_step': [(0.5, 'Slow'), (0.35, 'Normal'), (0.22, 'Fast'), (0.15, 'Faster')],
     # Calm colors only: red, yellow, cyan and magenta mean alerts.
     'calm_color': PALETTE + [('cycle', 'Color Cycle'), ('off', 'Off (Lights Only for Alerts)')],
@@ -148,6 +151,7 @@ LABELS = {
     'long_text': 'Long Text',
     'alert_hold': 'Each Alert Screen',
     'help_text': 'Help Text',
+    'balance_red': 'Red', 'balance_green': 'Green', 'balance_blue': 'Blue',
     'scroll_step': 'Speed',
     'calm_color': 'Clock',
     'color_weather': 'Weather',

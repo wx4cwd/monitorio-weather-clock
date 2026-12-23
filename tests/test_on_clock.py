@@ -133,6 +133,13 @@ class Page(unittest.TestCase):
         self.assertEqual(self.post('/sound/stop', {}), 200)
         self.assertFalse(self.bell.ringing or self.bell.testing)
 
+    def test_show_on_clock_puts_the_color_up_and_stop_takes_it_down(self):
+        self.assertEqual(self.post('/test/color', {'name': 'warm'}), 200)
+        self.assertEqual(self.bell.color_test(), 'warm')
+        self.assertEqual(self.post('/test/color', {'name': 'plaid'}), 400)
+        self.assertEqual(self.post('/sound/stop', {}), 200)
+        self.assertIsNone(self.bell.color_test())
+
     def test_every_sound_can_be_played_on_the_clock(self):
         page = urllib.request.urlopen(self.base + '/').read().decode()
         self.assertIn('data-clock="double-burst"', page)

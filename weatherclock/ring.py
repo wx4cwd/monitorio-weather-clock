@@ -44,6 +44,7 @@ class Ring:
         self._test = None              # (tier, until on our clock, until in seconds since 1970)
         self._test_sun = None
         self._ring_at = None
+        self._color = None             # (color, until on our clock): Show on Clock
 
     # --- tests from the settings page -----------------------------------------
 
@@ -80,9 +81,19 @@ class Ring:
         else:
             self.ringing_until = self._clock() + TEST_RING
 
+    def test_color(self, name, seconds=30):
+        """Show one backlight color for `seconds`, to compare with the page."""
+        self._color = (name, self._clock() + seconds)
+
+    def color_test(self):
+        if self._color and self._clock() < self._color[1]:
+            return self._color[0]
+        self._color = None
+        return None
+
     @property
     def testing(self):
-        return self._test is not None or self._ring_at is not None
+        return self._test is not None or self._ring_at is not None or self._color is not None
 
     # --- alerts ---------------------------------------------------------------
 
@@ -145,7 +156,7 @@ class Ring:
 
     def stop(self):
         """Stop Ringing on the page: the alarm, any test, and the speaker."""
-        self._test = self._test_sun = self._ring_at = None
+        self._test = self._test_sun = self._ring_at = self._color = None
         self.ringing_until = None
         self._repeat = []
         self.player.stop()

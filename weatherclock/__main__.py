@@ -229,6 +229,9 @@ def main():
                     # The wake light gives way to an alert's color, never the other way.
                     if sun and getattr(frame[2], 'tier', None) is None:
                         frame = frame[:2] + (light.sunrise(now, *sun),)
+        showing = bell.color_test()                # Show on Clock, from the Look tab
+        if showing:
+            frame = frame[:2] + (light.make(showing, dict(now, change_effect='instant')),)
         # The 8 custom characters hold the big digits' pieces or the weather
         # pictures, never both: which one goes by the layout.
         style = now.get('digit_style') if now.get('layout') == 'big' else 'icons'

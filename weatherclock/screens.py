@@ -44,6 +44,7 @@ DEFAULTS = {
     'calm_color': 'white',
     'page_seconds': 4,       # how long each reading stays on line 2
     'scroll_step': 0.35,     # seconds per character when long text scrolls (Speed)
+    'balance_red': 100, 'balance_green': 100, 'balance_blue': 100,
     'alert_hold': 'once',    # an alert screen: 'once' or 'twice' through, or at least this many seconds
     'help_text': 'hint',     # the settings page's (?): 'hint', 'always' or 'off'
     'long_text': 'scroll',   # 'scroll', or 'pages': a line's worth at a time, word by word

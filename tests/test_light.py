@@ -239,3 +239,35 @@ class Saving(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ColorBalance(unittest.TestCase):
+    def test_turning_one_led_down_tints_every_color_including_cycle_and_sunrise(self):
+        c = cfg(balance_green=80, change_effect='instant')
+        self.assertEqual(glow.wave(light.make('white', c).spec, 0, 0), (1.0, 0.8, 1.0))
+        warm = glow.wave(light.make('warm', c).spec, 0, 0)
+        self.assertAlmostEqual(warm[1], 0.55 * 0.8)
+        cyc = glow.wave(light.make('cycle', c).spec, 10, 0)              # a third of the way: green
+        self.assertAlmostEqual(cyc[1], 0.8)
+        sun = glow.wave(light.sunrise(c, 0, 100).spec, 0, 100)
+        self.assertAlmostEqual(sun[1], 0.75 * 0.8)
+
+    def test_all_at_100_changes_nothing(self):
+        self.assertNotIn('balance', light.make('white', cfg()).spec)
+
+    def test_balance_saves(self):
+        self.assertEqual(settings.clean({'balance_red': '85', 'balance_blue': '7'}), {'balance_red': 85})
+
+    def test_show_on_clock_holds_one_color_then_lets_go(self):
+        class Quiet:
+            def stop(self):
+                pass
+        t = [0.0]
+        bell = ring.Ring(Quiet(), clock=lambda: t[0])
+        bell.test_color('warm')
+        self.assertEqual(bell.color_test(), 'warm')
+        t[0] = 31
+        self.assertIsNone(bell.color_test())
+        bell.test_color('purple')
+        bell.stop()                                                      # Stop on the page ends it too
+        self.assertIsNone(bell.color_test())

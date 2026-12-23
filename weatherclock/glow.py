@@ -75,7 +75,8 @@ def wave(spec, t, wall):
                 r, g, b = _mix(c0, c1, (k - k0) / (k1 - k0))
                 break
         level = 0.02 + 0.98 * k ** 1.6
-    return (r * level, g * level, b * level)
+    kr, kg, kb = spec.get('balance') or (1, 1, 1)                  # Color Balance
+    return (r * level * kr, g * level * kg, b * level * kb)
 
 
 def moving(spec):

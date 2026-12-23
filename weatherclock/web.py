@@ -140,6 +140,11 @@ ROW = {
     'color_forecast': ('look', '', ''),
     'color_lights': ('look', '', ''),
     'help_text': ('eye', 'The (?) explanations on this page', ''),
+    'balance_red': ('look', 'How hard the red LED is driven',
+                    'Most backlights have one LED brighter than the others, which tints white and every '
+                    'mixed color. Show a color on the clock below, then turn down whichever is too strong.'),
+    'balance_green': ('look', '', ''),
+    'balance_blue': ('look', '', ''),
     'brightness': ('sun', '', 'Watches, warnings and emergencies always show at full brightness.'),
     'night_level': ('moon', 'Between the night hours', 'Off turns the light off; a percentage dims it instead.'),
     'change_effect': ('look', 'From one color or brightness to the next', ''),
@@ -210,6 +215,7 @@ CARDS = [
     ('screen', 'What It Shows', 'screen', ['layout', 'time_format', 'date_format']),
     ('screen', 'Timing', 'clock', ['time_seconds', 'weather_seconds', 'alert_hold', 'long_text', 'scroll_step']),
     ('look', 'Colors', 'look', ['calm_color', 'color_weather', 'color_forecast', 'color_lights']),
+    ('look', 'Color Balance', 'look', ['balance_red', 'balance_green', 'balance_blue']),
     ('look', 'Alert Colors', 'alert', ['color_emergency', 'color_warning', 'color_watch', 'color_advisory',
                                        'color_unknown']),
     ('look', 'Brightness', 'sun', ['brightness', 'night_off', 'night_on', 'night_level']),
@@ -477,6 +483,7 @@ button.play { position: relative; z-index: 2; width: 32px; height: 32px; padding
 button.play .i { width: 14px; height: 14px; fill: currentColor; stroke: none; }
 button.play.onclock .i { width: 16px; height: 16px; fill: none; stroke: currentColor; }
 .pad { padding: 0 16px 14px; }
+.chip { width: 12px; height: 12px; border-radius: 4px; flex: none; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
 .maker[hidden] { display: none; }
 .maker { display: grid; gap: 10px; margin: 0 16px 14px; padding: 12px; border: 1px solid var(--line);
          border-radius: 11px; background: var(--bg); }
@@ -845,6 +852,8 @@ document.querySelectorAll('[data-test-alert]').forEach(b => b.addEventListener('
   testOnClock('/test/alert', [['tier', b.dataset.testAlert]], 'Test ' + b.textContent.trim().toLowerCase() + ' on the clock')));
 document.querySelectorAll('[data-test-stop]').forEach(b => b.addEventListener('click', () =>
   testOnClock('/sound/stop', [], 'Stopped')));
+document.querySelectorAll('[data-test-color]').forEach(b => b.addEventListener('click', () =>
+  testOnClock('/test/color', [['name', b.dataset.testColor]], b.textContent.trim() + ' on the clock for 30 seconds')));
 const testAlarm = document.getElementById('test-alarm');
 if (testAlarm) testAlarm.addEventListener('click', () => testOnClock('/test/alarm', [], 'Test alarm on the clock'));
 const stopRing = document.getElementById('stop-ringing');
@@ -1178,6 +1187,25 @@ def test_row(current=None):
                icon('stop')))
 
 
+SHOW_TIP = ('Puts the color on the clock\'s backlight for 30 seconds. If it does not match this page, turn '
+            'down whichever of Red, Green and Blue is too strong; the change shows on the clock at once.')
+SHOWN = (('white', 'White'), ('warm', 'Warm White'), ('green', 'Green'), ('blue', 'Blue'), ('purple', 'Purple'),
+         ('red', 'Red'), ('orange', 'Orange'), ('yellow', 'Yellow'), ('cyan', 'Cyan'), ('magenta', 'Magenta'))
+
+
+def show_row(current=None):
+    """Show on Clock: one backlight color on the real screen, to compare."""
+    q, tipbox = _q('show_color', SHOW_TIP, help_mode(current), 'Show on Clock')
+    look = LOOKS['positive']
+    return ('<div class="row"><span class="ic">%s</span><div class="t"><div>Show on Clock%s</div>'
+            '<small>Compare the screen with this page</small></div></div>%s'
+            '<div class="buttons pad">%s<button type="button" data-test-stop>%sStop</button></div>'
+            % (icon('eye'), q, tipbox,
+               ''.join('<button type="button" data-test-color="%s"><span class="chip" style="background:%s"></span>%s'
+                       '</button>' % (k, look[k]['bg'], e(name)) for k, name in SHOWN),
+               icon('stop')))
+
+
 def cards(tab, current):
     out = []
     for t, heading, ic, keys in CARDS:
@@ -1187,6 +1215,8 @@ def cards(tab, current):
         body = ''.join(field(k, current) for k in keys) + '<button class="save" type="submit">Save</button>'
         if heading in ('Alert Colors', 'Alerts'):
             body += test_row(current)
+        if heading == 'Color Balance':
+            body += show_row(current)
         out.append(card(heading, ic, body))
     return auto(''.join(out))
 
@@ -1733,7 +1763,7 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
         def do_POST(self):
             where = urllib.parse.urlparse(self.path).path
             known = {'/', '/place', '/update', '/davis/find', '/davis/cloud', '/sound/play', '/sound/stop',
-                     '/test/alert', '/test/alarm'} | \
+                     '/test/alert', '/test/alarm', '/test/color'} | \
                     ({'/wifi'} if wifi else set()) | ({'/restart'} if restart else set())
             if where not in known:
                 return self._send(404, 'Not found', 'text/plain; charset=utf-8')
@@ -1758,11 +1788,15 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
                 why = player.play(form.get('id') or '', settings.current(), steps=steps)
                 return self._send(400 if why else 200, json.dumps({'error': why} if why else {'ok': True}),
                                   'application/json')
-            if where in ('/test/alert', '/test/alarm'):
+            if where in ('/test/alert', '/test/alarm', '/test/color'):
                 if ring is None:
                     return self._send(400, json.dumps({'error': 'Tests run on the clock itself'}), 'application/json')
                 if where == '/test/alarm':
                     ring.test_alarm(settings.current())
+                elif where == '/test/color':
+                    if form.get('name') not in dict(SHOWN):
+                        return self._send(400, json.dumps({'error': 'No such color'}), 'application/json')
+                    ring.test_color(form['name'])
                 else:
                     try:
                         ring.test_alert(form.get('tier') or '')

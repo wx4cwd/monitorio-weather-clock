@@ -57,8 +57,19 @@ def make(name, cfg, level=1.0, effect='steady', **extra):
         spec['period'] = float(cfg.get('breathe_seconds') or 3)
     elif effect == 'cycle':
         spec['period'] = float(cfg.get('cycle_seconds') or 30)
+    bal = balance(cfg)
+    if bal:
+        spec['balance'] = bal
     spec.update(extra)
     return Light(name, spec)
+
+
+def balance(cfg):
+    """Color Balance: how hard to drive each LED, as [r, g, b] 0-1, or None
+    when all three are at 100%. On a backlight whose LEDs are not equally
+    bright, white comes out tinted and every mixed color with it."""
+    bal = [max(10, min(100, int(cfg.get('balance_' + c) or 100))) / 100 for c in ('red', 'green', 'blue')]
+    return None if bal == [1.0, 1.0, 1.0] else bal
 
 
 def calm_name(kind, cfg):
@@ -94,5 +105,8 @@ def sunrise(cfg, start, end):
     """The wake light: from `start` to `end` (seconds since 1970), dark red
     brightening to warm white. The backlight process works out where it is
     from the clock, so it moves smoothly between frames."""
-    return Light('warm', {'rgb': list(RGB['warm']), 'level': 1.0, 'effect': 'sunrise',
-                          'from': float(start), 'to': float(end), 'fade': 0.0})
+    spec = {'rgb': list(RGB['warm']), 'level': 1.0, 'effect': 'sunrise', 'from': float(start),
+            'to': float(end), 'fade': 0.0}
+    if balance(cfg):
+        spec['balance'] = balance(cfg)
+    return Light('warm', spec)
