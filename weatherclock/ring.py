@@ -14,6 +14,7 @@ minute-day, so a restart inside its minute does not ring it twice.
 """
 
 import time
+from datetime import timedelta
 
 from . import screens
 
@@ -73,6 +74,21 @@ class Ring:
         self._rung = key
         self.ringing_until = self._clock() + 60 * (cfg.get('alarm_minutes') or 3)
         return True
+
+    def sunrise(self, cfg, now):
+        """(start, end) in seconds since 1970 while the wake light should be
+        brightening toward the next alarm, else None. Only with the alarm on,
+        on its days, and Wake Light set to Sunrise."""
+        if not cfg.get('alarm_on') or cfg.get('alarm_light') != 'sunrise' or not cfg.get('alarm_time'):
+            return None
+        h, m = (int(x) for x in cfg['alarm_time'].split(':'))
+        lead = timedelta(minutes=int(cfg.get('sunrise_minutes') or 10))
+        days = DAYS.get(cfg.get('alarm_days') or 'every', ())
+        for ahead in (0, 1):                       # an alarm just after midnight starts the evening before
+            ring_at = (now + timedelta(days=ahead)).replace(hour=h, minute=m, second=0, microsecond=0)
+            if ring_at.weekday() in days and ring_at - lead <= now < ring_at:
+                return (ring_at - lead).timestamp(), ring_at.timestamp()
+        return None
 
     def stop(self):
         self.ringing_until = None

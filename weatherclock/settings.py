@@ -37,6 +37,11 @@ def _seconds(*ns):
     return [(n, '%d seconds' % n) for n in ns]
 
 
+# Calm colors only: red, yellow, cyan and magenta mean alerts.
+PALETTE = [('white', 'White'), ('warm', 'Warm White'), ('green', 'Green'), ('blue', 'Blue'),
+           ('purple', 'Purple')]
+EFFECTS = [('steady', 'Steady'), ('flash', 'Flash'), ('breathe', 'Breathe')]
+
 CHOICES = {
     'layout': [
         ('time_date', 'Time and date, then weather screens'),
@@ -50,8 +55,22 @@ CHOICES = {
     'long_text': [('scroll', 'Scroll'), ('pages', 'Page by Page')],
     'scroll_step': [(0.5, 'Slow'), (0.35, 'Normal'), (0.22, 'Fast'), (0.15, 'Faster')],
     # Calm colors only: red, yellow, cyan and magenta mean alerts.
-    'calm_color': [('white', 'White'), ('green', 'Green'), ('blue', 'Blue'),
-                   ('off', 'Off (lights only for alerts)')],
+    'calm_color': PALETTE + [('cycle', 'Color Cycle'), ('off', 'Off (Lights Only for Alerts)')],
+    'color_weather': [('same', 'Same as Clock')] + PALETTE + [('cycle', 'Color Cycle'), ('off', 'Off')],
+    'color_forecast': [('same', 'Same as Clock')] + PALETTE + [('cycle', 'Color Cycle'), ('off', 'Off')],
+    'color_lights': [('same', 'Same as Clock')] + PALETTE + [('cycle', 'Color Cycle'), ('off', 'Off')],
+    'brightness': [(100, '100%'), (75, '75%'), (50, '50%'), (25, '25%'), (10, '10%')],
+    'night_level': [(0, 'Off'), (10, '10%'), (25, '25%'), (50, '50%')],
+    'change_effect': [('instant', 'Instant'), ('fade', 'Fade')],
+    'fade_seconds': [(0.3, 'Fast'), (0.8, 'Medium'), (2, 'Slow')],
+    'effect_emergency': EFFECTS, 'effect_warning': EFFECTS, 'effect_watch': EFFECTS,
+    'effect_advisory': EFFECTS,
+    'flash_on': [(0.1, '0.1 s'), (0.25, '0.25 s'), (0.5, '0.5 s'), (1, '1 s')],
+    'flash_off': [(0.1, '0.1 s'), (0.25, '0.25 s'), (0.5, '0.5 s'), (1, '1 s')],
+    'breathe_seconds': [(1, '1 s'), (2, '2 s'), (3, '3 s'), (5, '5 s')],
+    'cycle_seconds': [(10, '10 s'), (30, '30 s'), (60, '1 min'), (300, '5 min')],
+    'alarm_light': [('none', 'None'), ('flash', 'Flash'), ('sunrise', 'Sunrise')],
+    'sunrise_minutes': [(5, '5 min'), (10, '10 min'), (15, '15 min'), (30, '30 min')],
     'night_off': [(None, 'Never')] + [('%d:00' % h, '%d:00 PM' % (h - 12)) for h in (19, 20, 21, 22, 23)]
                  + [('0:00', 'Midnight')],
     'night_on': [(None, 'Never')] + [('%d:00' % h, '%d:00 AM' % h) for h in (4, 5, 6, 7, 8, 9)],
@@ -122,9 +141,26 @@ LABELS = {
     'weather_seconds': 'Each Weather Screen',
     'long_text': 'Long Text',
     'scroll_step': 'Speed',
-    'calm_color': 'Color When All Is Clear',
-    'night_off': 'Light Off at Night From',
-    'night_on': 'Light Back On At',
+    'calm_color': 'Clock',
+    'color_weather': 'Weather',
+    'color_forecast': 'Forecast, Sun and Moon',
+    'color_lights': 'Lights',
+    'brightness': 'Brightness',
+    'night_level': 'At Night',
+    'change_effect': 'Color Changes',
+    'fade_seconds': 'Fade Speed',
+    'effect_emergency': 'Emergency',
+    'effect_warning': 'Warning',
+    'effect_watch': 'Watch',
+    'effect_advisory': 'Advisory',
+    'flash_on': 'Flash On For',
+    'flash_off': 'Flash Off For',
+    'breathe_seconds': 'One Breath Every',
+    'cycle_seconds': 'Full Color Cycle',
+    'alarm_light': 'Wake Light',
+    'sunrise_minutes': 'Sunrise Starts',
+    'night_off': 'Night Starts',
+    'night_on': 'Night Ends',
     'show_forecast': 'Forecast',
     'show_sun': 'Sunrise and Sunset',
     'show_icons': 'Weather Pictures',
@@ -142,7 +178,6 @@ LABELS = {
     'rain_chance_min': 'Rain Chance',
     'show_moon': 'Moon Phase',
     'show_alerts': 'Weather Alerts',
-    'flash_emergency': 'Flash for Emergencies',
     'station_warnings': 'Station Warnings',
     'lights_hide_off': 'Hide When All Off',
     'lights_names': 'Names to Show',

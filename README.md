@@ -185,6 +185,31 @@ The address must answer the way
 [Dickson Weather's](https://dicksonweather.com/api/v1/conditions) does; that
 shape is in `weatherclock/sources.py`.
 
+## Backlight
+
+The Look tab sets the backlight:
+
+- **Colors**: one for the clock, and one each for weather, forecast (with sun
+  and moon) and Home Lights screens, or Same as Clock. White, Warm White,
+  Green, Blue, Purple, Color Cycle or Off. Red, yellow, cyan and magenta are
+  kept for alerts.
+- **Brightness**: 10% to 100%, and At Night (between Night Starts and Night
+  Ends) either off or dimmed. Watches, warnings and emergencies always show
+  at full brightness.
+- **Light Effects**: colors change instantly or fade (Fast, Medium, Slow).
+  Flash has its on and off times, Breathe its length, Color Cycle its speed.
+
+The Weather tab's Alerts card picks Steady, Flash or Breathe for each alert
+level, and the Sound tab's Wake Light can flash the alarm or bring the light
+up like a sunrise for 5 to 30 minutes before it.
+
+The backlight pins are only on or off, so dimming switches them 200 times a
+second from a process of their own (`weatherclock/glow.py`). On an Orange
+Pi One that takes about 10% of one core while the light is partly on, and
+nothing at full or off. To turn it off, set `"dimming": false` in the
+`backlight` part of `/etc/weather-clock.json`: colors then show at full
+brightness, Warm White as white and Purple as blue, and Flash still flashes.
+
 ## Sound
 
 The Sound tab plays a sound for weather alerts (warnings, watches or every

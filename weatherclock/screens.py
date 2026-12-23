@@ -26,6 +26,7 @@ import math
 from datetime import datetime, timedelta
 
 from . import bigdigits, icons, readings
+from . import light as lit
 
 WIDTH = 16
 
@@ -43,6 +44,15 @@ DEFAULTS = {
     'page_seconds': 4,       # how long each reading stays on line 2
     'scroll_step': 0.35,     # seconds per character when long text scrolls (Speed)
     'long_text': 'scroll',   # 'scroll', or 'pages': a line's worth at a time, word by word
+    # The backlight (light.py, glow.py): a color per kind of screen ('same'
+    # is the clock's), brightness, night dimming, effects and their timing.
+    'color_weather': 'same', 'color_forecast': 'same', 'color_lights': 'same',
+    'brightness': 100, 'night_level': 0,
+    'change_effect': 'fade', 'fade_seconds': 0.8,
+    'effect_emergency': 'flash', 'effect_warning': 'steady', 'effect_watch': 'steady',
+    'effect_advisory': 'steady',
+    'flash_on': 0.5, 'flash_off': 0.5, 'breathe_seconds': 3, 'cycle_seconds': 30,
+    'alarm_light': 'none', 'sunrise_minutes': 10,
     'clock_24h': False,
     'night_off': None,       # "22:00": backlight off from here...
     'night_on': None,        # "06:00": ...until here, unless there is a watch or worse
@@ -577,23 +587,26 @@ def moon_screen(now):
     return (name.capitalize() if len(name) <= WIDTH else name, 'Moon %d%% lit' % lit)
 
 
-def extra_screens(now, cfg, outlook, lights):
+def extra_screens(now, cfg, outlook, lights, kinds=False):
+    """The forecast, sun, moon and lights screens; with `kinds`, each with
+    which it is ('forecast' or 'lights'), for its backlight color."""
     pictures = cfg['show_icons'] and cfg['layout'] != 'big'
     days = cfg.get('forecast_days')
     if days is None:
         days = 2 if cfg['show_forecast'] else 0
     out = []
     if days:
-        out += forecast_screens(outlook, now, pictures, days, cfg.get('rain_chance_min') or 0)
+        out += [(sc, 'forecast') for sc in
+                forecast_screens(outlook, now, pictures, days, cfg.get('rain_chance_min') or 0)]
     if cfg['show_sun']:
         sc = sun_screen(outlook, now, cfg['time_format'])
         if sc:
-            out.append(sc)
+            out.append((sc, 'forecast'))
     if cfg.get('show_moon'):
-        out.append(moon_screen(now))
+        out.append((moon_screen(now), 'forecast'))
     if cfg['show_lights']:
-        out += lights_screens(lights, now, cfg)
-    return out
+        out += [(sc, 'lights') for sc in lights_screens(lights, now, cfg)]
+    return out if kinds else [sc for sc, _ in out]
 
 
 def _long_enough(screen, seconds, cfg):
@@ -602,39 +615,73 @@ def _long_enough(screen, seconds, cfg):
 
 
 def time_date_frame(now, w, cfg, t, tier, outlook=None, lights=None):
+    return _time_date(now, w, cfg, t, tier, outlook, lights)[:2]
+
+
+def _time_date(now, w, cfg, t, tier, outlook=None, lights=None):
+    """(line1, line2, kind): kind is which sort of screen is up ('clock',
+    'weather', 'forecast' or 'lights'), for its backlight color."""
     clock = center(time_text(now, cfg['time_format']))
     alert = alert_text(w, now, cfg['time_format']) if tier not in ('unknown', 'none') else None
     if alert and TIER_RANK[tier] >= TIER_RANK['warning']:
-        return clock, long_line(alert, t, cfg)   # the time stays up
+        return clock, long_line(alert, t, cfg), 'clock'   # the time stays up
 
     pic = icons.char((outlook or {}).get('sky')) if cfg['show_icons'] else ''
-    weather = weather_screens(w, pic if w and w.get('status') == 'live' else '', cfg)
-    screens = [None] + weather + extra_screens(now, cfg, outlook, lights)
+    weather = [(sc, 'weather') for sc in weather_screens(w, pic if w and w.get('status') == 'live' else '', cfg)]
+    screens = [(None, 'clock')] + weather + extra_screens(now, cfg, outlook, lights, kinds=True)
     if tier == 'unknown' and w is not None:
-        screens.insert(1, ("Can't check", 'for alerts'))
+        screens.insert(1, (("Can't check", 'for alerts'), 'weather'))
     if alert:
-        screens.insert(1, ('Alert', alert))
+        screens.insert(1, (('Alert', alert), 'weather'))
     lengths = [cfg['time_seconds'] if s is None else _long_enough(s, cfg['weather_seconds'], cfg)
-               for s in screens]
+               for s, _ in screens]
     at = t % sum(lengths)
-    for sc, n in zip(screens, lengths):
+    for (sc, kind), n in zip(screens, lengths):
         if at < n:
             break
         at -= n
     if sc is None:
-        return clock, center(date_text(now, cfg['date_format']))
+        return clock, center(date_text(now, cfg['date_format'])), kind
     top, bottom = sc
     if top is None:                      # with_time: the time stays on line 1
-        return clock, long_line(bottom, at, cfg)
-    return long_line(top, at, cfg), long_line(bottom, at, cfg)
+        return clock, long_line(bottom, at, cfg), kind
+    return long_line(top, at, cfg), long_line(bottom, at, cfg), kind
 
 
 def alarm_frame(now, cfg, t):
     """The alarm clock ringing: the time on top, "Alarm" flashing below, in
-    the calm color (never an alert's)."""
+    the calm color (never an alert's) at full brightness, flashing or warm
+    white as the Wake Light setting says."""
     calm = cfg.get('calm_color') or 'white'
+    calm = 'white' if calm == 'off' else calm
+    how = cfg.get('alarm_light') or 'none'
+    color = (lit.make('warm', cfg) if how == 'sunrise'
+             else lit.make(calm, cfg, 1.0, 'flash' if how == 'flash' else 'steady'))
     return (center(time_text(now, cfg.get('time_format', '12h_seconds'))),
-            center('Alarm' if int(t * 2) % 2 == 0 else ''), 'white' if calm == 'off' else calm)
+            center('Alarm' if int(t * 2) % 2 == 0 else ''), color)
+
+
+def pick_light(now, tier, kind, cfg, lights=None):
+    """The backlight for this moment: an alert's color and effect, always at
+    full brightness when it is a watch or louder; otherwise the color for
+    this kind of screen at the Brightness setting, or the night level."""
+    night = in_night(now, cfg['night_off'], cfg['night_on'])
+    night_level = (cfg.get('night_level') or 0) / 100
+    if tier in lit.ALERT_TIERS:
+        name = color_for(tier, None)
+        if tier in lit.LOUD:
+            return lit.make(name, cfg, 1.0, lit.effect_for(tier, cfg))
+        # An advisory is no emergency: it keeps the Brightness and the night setting.
+        level = min(lit.brightness(cfg), night_level) if night else lit.brightness(cfg)
+        return lit.make(name, cfg, level, lit.effect_for(tier, cfg) if level else 'steady')
+    # Lights left on late win over the night setting: the point is to be seen.
+    if tier == 'none' and cfg['show_lights'] and lights_late(lights, now, cfg):
+        return lit.make(cfg['lights_late_color'], cfg, lit.brightness(cfg))
+    name = 'magenta' if tier == 'unknown' else lit.calm_name(kind, cfg)
+    level = lit.brightness(cfg)
+    if night:
+        level = min(level, night_level)
+    return lit.make(name, cfg, level)
 
 
 SETUP = (('Weather clock', 'needs your town'), ('Open in browser:', None))
@@ -698,22 +745,17 @@ def frame(now, w, settings=None, t=None, time_known=True, outlook=None, lights=N
         w = dict(w, alerts=list(w.get('alerts') or []) + local, highest_tier=top,
                  alerts_status='ok' if w.get('alerts_status') == 'not_offered' else w.get('alerts_status'))
     tier = tier_of(w)
-    flash = int(t * 2) % 2 == 0 or not cfg['flash_emergency']
-    color = color_for(tier, cfg['calm_color'], flash_on=flash)
-    loud = tier in ('watch', 'warning', 'emergency')
+    loud = tier in lit.LOUD
     if not time_known:
-        if not loud:
-            color = 'magenta'        # something is not right; never the calm color
+        # Something is not right: never the calm color.
+        color = (lit.make(color_for(tier, None), cfg, 1.0, lit.effect_for(tier, cfg)) if loud
+                 else lit.make('magenta', cfg))
         return unset_frame(w, cfg, t, tier) + (color,)
-    if not loud and in_night(now, cfg['night_off'], cfg['night_on']):
-        color = 'off'
-    # Lights left on late win over the dark night setting: the point is to be
-    # seen. Never over an alert's color.
-    if tier == 'none' and cfg['show_lights'] and lights_late(lights, now, cfg):
-        color = cfg['lights_late_color']
 
     if cfg['layout'] == 'time_date':
-        return time_date_frame(now, w, cfg, t, tier, outlook, lights) + (color,)
+        line1, line2, kind = _time_date(now, w, cfg, t, tier, outlook, lights)
+        return line1, line2, pick_light(now, tier, kind, cfg, lights)
+    color = pick_light(now, tier, 'clock', cfg, lights)
 
     face = 'classic'
     if cfg['layout'] == 'big' and TIER_RANK.get(tier, 0) < TIER_RANK['warning']:

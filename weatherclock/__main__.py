@@ -18,7 +18,7 @@ import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import alarms, bigdigits, history, livewind, readings, ring, sound, lcd, screens, settings, sources, timesync, weather, web, wifi
+from . import alarms, bigdigits, glow, history, light, livewind, readings, ring, sound, lcd, screens, settings, sources, timesync, weather, web, wifi
 
 CONFIG = '/etc/weather-clock.json'
 
@@ -51,9 +51,12 @@ class Display:
             raise SystemExit('screen must be preview, gpio or i2c, not %r' % kind)
         self.screen = lcd.Hd44780(bus, glyphs=bigdigits.glyphs(self.style))
         b = cfg.get('backlight')
-        self.light = (lcd.RgbBacklight(b['red'], b['green'], b['blue'],
-                                       b.get('active_low', False))
-                      if b else lcd.NoBacklight())
+        if not b:
+            self.light = lcd.NoBacklight()
+        elif b.get('dimming', True):               # its own process: dims, fades, animates
+            self.light = glow.GlowBacklight(b['red'], b['green'], b['blue'], b.get('active_low', False))
+        else:
+            self.light = lcd.RgbBacklight(b['red'], b['green'], b['blue'], b.get('active_low', False))
 
     def draw(self, line1, line2, color, style=None):
         if style and style != self.style:          # chosen on the settings page
@@ -220,6 +223,11 @@ def main():
                     print('sound: %s' % e, flush=True)
                 if bell.ringing:
                     frame = screens.alarm_frame(local, now, t)
+                else:
+                    sun = bell.sunrise(now, local)
+                    # The wake light gives way to an alert's color, never the other way.
+                    if sun and str(frame[2]) not in ('red', 'yellow', 'cyan', 'magenta'):
+                        frame = frame[:2] + (light.sunrise(now, *sun),)
         # The 8 custom characters hold the big digits' pieces or the weather
         # pictures, never both: which one goes by the layout.
         style = now.get('digit_style') if now.get('layout') == 'big' else 'icons'

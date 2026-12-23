@@ -61,7 +61,8 @@ class Frames(unittest.TestCase):
         self.assertEqual({c for _, c in self.all_lines(feed('advisory'))}, {'cyan'})
         self.assertEqual({c for _, c in self.all_lines(feed('watch'))}, {'yellow'})
         self.assertEqual({c for _, c in self.all_lines(feed('warning'))}, {'red'})
-        self.assertEqual({c for _, c in self.all_lines(feed('emergency'))}, {'red', 'off'})
+        emergency = {(c, c.effect) for _, c in self.all_lines(feed('emergency'))}
+        self.assertEqual(emergency, {('red', 'flash')})          # the backlight flashes it
 
     def test_not_asking_is_never_the_calm_color(self):
         # The point of the whole box: "nothing on the screen" must only ever

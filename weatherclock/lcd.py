@@ -25,6 +25,9 @@ RGB = {
 }
 
 
+# What the colors only a dimming backlight can mix become on plain on/off pins.
+ON_OFF = {'warm': 'white', 'purple': 'blue', 'cycle': 'white'}
+
 FULL_BLOCK = 0xFF
 MIDDLE_DOT = 0xA5      # the ROM's centered dot (a katakana middle dot on A00)
 
@@ -248,18 +251,36 @@ class Hd44780:
 
 
 class RgbBacklight:
-    def __init__(self, red, green, blue, active_low=False, out=None):
+    """The backlight with each pin only on or off, for when its own process
+    (glow.py, which dims and fades) cannot run: dim colors round to the
+    nearest of the eight, a flash still flashes, other effects hold still."""
+
+    def __init__(self, red, green, blue, active_low=False, out=None, clock=time.monotonic):
         self.pins = (red, green, blue)
         self.low = active_low
         self.out = out or GpioOut(list(self.pins))
         self.color = None
+        self._clock = clock
+        self._spec, self._since = None, 0.0
 
     def set(self, color):
-        if color == self.color:
+        from . import glow
+        spec = glow.spec_of(color)
+        if spec != self._spec:
+            self._spec, self._since = spec, self._clock()
+        # A mixed calm color must never round to an alert's: warm white would
+        # be yellow (a watch) and purple magenta (no alert check).
+        plain = dict(spec, rgb=list(RGB[ON_OFF.get(str(color), str(color))])) if str(color) in ON_OFF else spec
+        if plain.get('effect') == 'flash':
+            rgb = glow.wave(plain, self._clock() - self._since, time.time())
+        else:
+            rgb = [c * plain.get('level', 1.0) for c in plain.get('rgb') or (1, 1, 1)]
+        state = tuple(c >= 0.3 for c in rgb)
+        if state == self.color:
             return
-        for pin, on in zip(self.pins, RGB[color]):
+        for pin, on in zip(self.pins, state):
             self.out.set(pin, (not on) if self.low else on)
-        self.color = color
+        self.color = state
 
 
 class NoBacklight:
@@ -270,7 +291,8 @@ class NoBacklight:
 # --- the Mac preview -----------------------------------------------------------
 
 ANSI = {'off': '40;90', 'red': '41;97', 'green': '42;30', 'blue': '44;97',
-        'yellow': '43;30', 'cyan': '46;30', 'magenta': '45;97', 'white': '47;30'}
+        'yellow': '43;30', 'cyan': '46;30', 'magenta': '45;97', 'white': '47;30',
+        'warm': '43;30', 'purple': '45;97', 'cycle': '47;30'}
 
 
 def as_text(line, pieces=None):
@@ -310,7 +332,7 @@ class Preview:
         if state == self.last:
             return
         self.last = state
-        a = ANSI[color]
+        a = ANSI.get(str(color), ANSI['white'])
         if self.s.isatty():
             self.s.write('\x1b[H\x1b[2J')
             self.s.write('+%s+\n' % ('-' * 18))

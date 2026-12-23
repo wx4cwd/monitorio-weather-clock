@@ -67,7 +67,7 @@ class Page(unittest.TestCase):
         body = urllib.request.urlopen(self.base + '/').read().decode()
         self.assertIn('12:56:07 PM', body)                     # the picture's description
         for key, label in settings.LABELS.items():
-            if key == 'show_lights' or key.startswith('lights_'):
+            if key in ('show_lights', 'color_lights') or key.startswith('lights_'):
                 continue                                       # only where a Home Lights is named
             self.assertIn(label, body)
         now = json.loads(urllib.request.urlopen(self.base + '/now').read())

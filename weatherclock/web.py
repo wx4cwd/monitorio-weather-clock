@@ -123,7 +123,27 @@ ROW = {
     'weather_seconds': ('clock', '', ''),
     'long_text': ('screen', 'Alerts and anything too long for a line', 'Scroll slides the text across. Page by Page shows a line\'s worth at a time, then the next part.'),
     'scroll_step': ('clock', 'How fast long text goes by', ''),
-    'calm_color': ('look', '', 'Red, yellow, cyan and magenta are kept for alerts.'),
+    'calm_color': ('look', 'And anything set to Same as Clock',
+                   'Red, yellow, cyan and magenta are kept for alerts. Color Cycle passes through them too.'),
+    'color_weather': ('look', 'Readings and alert screens', ''),
+    'color_forecast': ('look', '', ''),
+    'color_lights': ('look', '', ''),
+    'brightness': ('sun', '', 'Watches, warnings and emergencies always show at full brightness.'),
+    'night_level': ('moon', 'Between the night hours', 'Off turns the light off; a percentage dims it instead.'),
+    'change_effect': ('look', 'From one color or brightness to the next', ''),
+    'fade_seconds': ('clock', '', ''),
+    'effect_emergency': ('alert', 'Tornado and flash flood emergencies', ''),
+    'effect_warning': ('alert', '', ''),
+    'effect_watch': ('alert', '', ''),
+    'effect_advisory': ('alert', 'Including your own alerts', ''),
+    'flash_on': ('clock', 'For anything set to Flash', ''),
+    'flash_off': ('clock', '', ''),
+    'breathe_seconds': ('clock', 'For anything set to Breathe', ''),
+    'cycle_seconds': ('clock', 'For anything set to Color Cycle', ''),
+    'alarm_light': ('look', 'How the backlight wakes you',
+                    'Sunrise starts dark red before the alarm and brightens to warm white by the alarm time, '
+                    'even during the night hours.'),
+    'sunrise_minutes': ('clock', 'Before the alarm', ''),
     'night_off': ('moon', '', 'A watch, warning or emergency still lights the screen.'),
     'night_on': ('sun', '', ''),
     'show_icons': ('sun', 'Sun, cloud and rain symbols', ''),
@@ -137,7 +157,6 @@ ROW = {
     'show_moon': ('moon', 'Worked out on the clock', ''),
     'show_alerts': ('alert', 'Warnings red, watches yellow, advisories cyan',
                     'With alerts off the backlight stays your calm color, even for a tornado warning.'),
-    'flash_emergency': ('eye', 'Tornado and flash flood emergencies', ''),
     'show_lights': ('lights', 'How many are on, and the next event', ''),
     'lights_hide_off': ('eye', '', ''),
     'lights_names': ('list', '', ''),
@@ -168,7 +187,9 @@ ROW = {
 
 SWITCH = {'sound_quiet_night', 'alarm_on', 'davis_live', 'alarm_rain', 'alarm_pressure', 'show_icons', 'station_warnings', 'show_sun', 'show_moon', 'show_alerts', 'flash_emergency',
           'show_lights', 'lights_hide_off', 'lights_away'}
-SEGMENT = {'long_text', 'scroll_step', 'sound_volume', 'alert_sound_for', 'alarm_days', 'temp_unit', 'temp_decimals', 'rain_unit', 'pressure_unit', 'forecast_days',
+SEGMENT = {'brightness', 'night_level', 'change_effect', 'fade_seconds', 'effect_emergency', 'effect_warning',
+           'effect_watch', 'effect_advisory', 'flash_on', 'flash_off', 'breathe_seconds', 'cycle_seconds',
+           'alarm_light', 'sunrise_minutes', 'long_text', 'scroll_step', 'sound_volume', 'alert_sound_for', 'alarm_days', 'temp_unit', 'temp_decimals', 'rain_unit', 'pressure_unit', 'forecast_days',
            'lights_next'}
 SWATCH = {'lights_late_color': {'blue': '#4f7fe6', 'green': '#46c46c', 'white': '#e4ecef'}}
 
@@ -176,10 +197,14 @@ SWATCH = {'lights_late_color': {'blue': '#4f7fe6', 'green': '#46c46c', 'white': 
 CARDS = [
     ('screen', 'What It Shows', 'screen', ['layout', 'time_format', 'date_format']),
     ('screen', 'Timing', 'clock', ['time_seconds', 'weather_seconds', 'long_text', 'scroll_step']),
-    ('look', 'Backlight', 'look', ['calm_color', 'night_off', 'night_on']),
+    ('look', 'Colors', 'look', ['calm_color', 'color_weather', 'color_forecast', 'color_lights']),
+    ('look', 'Brightness', 'sun', ['brightness', 'night_off', 'night_on', 'night_level']),
+    ('look', 'Light Effects', 'eye', ['change_effect', 'fade_seconds', 'flash_on', 'flash_off',
+                                      'breathe_seconds', 'cycle_seconds']),
     ('look', 'Characters', 'tag', ['show_icons', 'digit_style']),
     ('weather', 'Forecast and Sun', 'calendar', ['forecast_days', 'rain_chance_min', 'show_sun', 'show_moon']),
-    ('weather', 'Alerts', 'alert', ['show_alerts', 'flash_emergency']),
+    ('weather', 'Alerts', 'alert', ['show_alerts', 'effect_emergency', 'effect_warning', 'effect_watch',
+                                    'effect_advisory']),
     ('weather', 'Your Alerts', 'alert', ['alarm_cold', 'alarm_heat', 'alarm_wind', 'alarm_rain', 'alarm_pressure']),
     ('lights', 'Lights Screen', 'lights', ['show_lights', 'lights_hide_off', 'lights_names', 'lights_next',
                                            'lights_away']),
@@ -501,7 +526,15 @@ const LOOK = %%LOOK%%;
 let state = %%STATE%%;
 const COLORS = {off: 'Backlight off', red: 'Red backlight', green: 'Green backlight', blue: 'Blue backlight',
                 yellow: 'Yellow backlight', cyan: 'Cyan backlight', magenta: 'Magenta backlight',
-                white: 'White backlight'};
+                white: 'White backlight', warm: 'Warm white backlight', purple: 'Purple backlight',
+                cycle: 'Color cycle'};
+const MOTION = {flash: 'flashing', breathe: 'breathing', sunrise: 'sunrise'};
+function caption(s) {
+  let t = COLORS[s.color] || '';
+  if (s.color !== 'off' && s.level != null && s.level < 1) t += ', ' + Math.round(s.level * 100) + '%';
+  if (MOTION[s.effect]) t += ', ' + MOTION[s.effect];
+  return t;
+}
 const DOT = 4, PITCH = 5, PAD = 10, CW = 5 * PITCH, CH = 8 * PITCH, GAP = PITCH;
 function paint(cv, codes, glyphs, color) {
   const g = cv.getContext('2d');
@@ -523,8 +556,13 @@ let shownColor = null;
 function draw() {
   const cv = document.getElementById('glass');
   paint(cv, state.codes, state.glyphs, state.color);
+  if (state.color !== 'off' && state.level != null && state.level < 1) {   // dimmed: as the glass looks
+    const g = cv.getContext('2d');
+    g.fillStyle = 'rgba(0,0,0,' + ((1 - state.level) * 0.7).toFixed(2) + ')';
+    g.fillRect(0, 0, cv.width, cv.height);
+  }
   cv.setAttribute('aria-label', state.text);
-  document.getElementById('lcd-color').textContent = COLORS[state.color] || '';
+  document.getElementById('lcd-color').textContent = caption(state);
   if (state.color !== shownColor) {
     shownColor = state.color;
     minis.forEach(([m, codes]) => paint(m, codes, state.glyphs, state.color));
@@ -906,6 +944,9 @@ LOOKS = {
         'cyan': {'bg': '#45cbd3', 'on': '#08363a', 'off': '#40c2ca'},
         'magenta': {'bg': '#d354d6', 'on': '#3b0a3c', 'off': '#ca4ecd'},
         'white': {'bg': '#e4ecef', 'on': '#16202a', 'off': '#d9e2e6'},
+        'warm': {'bg': '#f3c98a', 'on': '#3d2a0c', 'off': '#ebc083'},
+        'purple': {'bg': '#8d63ee', 'on': '#1d0e45', 'off': '#865ce6'},
+        'cycle': {'bg': '#e4ecef', 'on': '#16202a', 'off': '#d9e2e6'},
     },
     'negative': {
         'off': {'bg': '#0b0d0f', 'on': '#1d2124', 'off': '#101315'},
@@ -916,6 +957,9 @@ LOOKS = {
         'cyan': {'bg': '#0b0d0f', 'on': '#5fe8f0', 'off': '#0f191a'},
         'magenta': {'bg': '#0b0d0f', 'on': '#f070f3', 'off': '#1a101a'},
         'white': {'bg': '#0b0d0f', 'on': '#f2f6f8', 'off': '#16191c'},
+        'warm': {'bg': '#0b0d0f', 'on': '#ffc884', 'off': '#1a1610'},
+        'purple': {'bg': '#0b0d0f', 'on': '#a985ff', 'off': '#14101c'},
+        'cycle': {'bg': '#0b0d0f', 'on': '#f2f6f8', 'off': '#16191c'},
     },
 }
 
@@ -1058,6 +1102,7 @@ def cards(tab, current):
     for t, heading, ic, keys in CARDS:
         if t != tab:
             continue
+        keys = [k for k in keys if k != 'color_lights' or current.get('lights_url')]   # only with Home Lights
         body = ''.join(field(k, current) for k in keys) + '<button class="save" type="submit">Save</button>'
         out.append(card(heading, ic, body))
     return auto(''.join(out))
@@ -1331,6 +1376,7 @@ def sound_tab(current):
                         '<span class="ctl"><input type="time" name="alarm_time" value="%02d:%02d" '
                         'aria-label="Alarm time" required></span></div>' % (icon('clock'), e(LABELS['alarm_time']), h, m)
                       + field('alarm_days', current) + field('alarm_minutes', current)
+                      + field('alarm_light', current) + field('sunrise_minutes', current)
                       + sound_picker('alarm_sound', current)
                       + '<div class="buttons pad"><button type="button" id="stop-ringing">%sStop Ringing</button></div>'
                         '<button class="save" type="submit">Save</button>' % icon('stop')))
@@ -1421,7 +1467,9 @@ class Shown:
     def set(self, line1, line2, color, style):
         state = {'codes': [list(lcd.encode(line1)), list(lcd.encode(line2))],
                  'glyphs': bigdigits.glyphs(style or 'rounded'),
-                 'color': color,
+                 'color': str(color),
+                 'level': getattr(color, 'level', 1.0) if str(color) != 'off' else 0.0,
+                 'effect': getattr(color, 'effect', 'steady'),
                  'text': (lcd.as_text(line1, bigdigits.preview_map(style or 'rounded')).strip() + ' / '
                           + lcd.as_text(line2, bigdigits.preview_map(style or 'rounded')).strip())}
         with self._lock:

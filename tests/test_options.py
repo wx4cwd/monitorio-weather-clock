@@ -138,9 +138,10 @@ class Alerts(unittest.TestCase):
     def test_an_emergency_holds_red_when_flashing_is_off(self):
         w = dict(live(), alerts=[{'event': 'Tornado Emergency', 'tier': 'emergency', 'ends': None}],
                  highest_tier='emergency')
-        flashing = {screens.frame(NOW, w, screens.DEFAULTS, t=t / 2)[2] for t in range(4)}
-        steady = {screens.frame(NOW, w, dict(screens.DEFAULTS, flash_emergency=False), t=t / 2)[2] for t in range(4)}
-        self.assertEqual((flashing, steady), ({'red', 'off'}, {'red'}))
+        flashing = {(c, c.effect) for c in (screens.frame(NOW, w, screens.DEFAULTS, t=t / 2)[2] for t in range(4))}
+        steady = {(c, c.effect) for c in (screens.frame(NOW, w, dict(screens.DEFAULTS, flash_emergency=False),
+                                                         t=t / 2)[2] for t in range(4))}
+        self.assertEqual((flashing, steady), ({('red', 'flash')}, {('red', 'steady')}))
 
 
 class Lights(unittest.TestCase):
