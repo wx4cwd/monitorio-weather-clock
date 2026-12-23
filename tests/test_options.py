@@ -412,6 +412,15 @@ class LongText(unittest.TestCase):
         for p in parts:
             self.assertLessEqual(len(p), 16)
 
+    def test_a_time_is_never_split_from_its_am_pm_or_day(self):
+        # Word by word each of these would fill a page and push AM, PM or the
+        # time itself onto the next one.
+        self.assertEqual(screens.text_pages('Fog until 12:30 AM tonight'), ['Fog until', '12:30 AM tonight'])
+        self.assertEqual(screens.text_pages('Watch ends Thu 12:00 AM'), ['Watch ends', 'Thu 12:00 AM'])
+        self.assertEqual(screens.text_pages('Ends at 12:00:05 PM'), ['Ends at', '12:00:05 PM'])
+        for page in screens.text_pages('Tornado Warning until 10:45 PM, Sat 9:15 AM'):
+            self.assertLessEqual(len(page), 16)
+
     def test_page_by_page_shows_each_part_in_turn_then_starts_over(self):
         cfg = dict(screens.DEFAULTS, long_text='pages', scroll_step=0.35)
         hold = 0.35 * screens.PAGE_HOLD
@@ -436,6 +445,46 @@ class LongText(unittest.TestCase):
         cfg = dict(screens.DEFAULTS, long_text='pages')
         lines = {screens.frame(NOW, w, cfg, t=i * 0.5)[1].strip() for i in range(40)}
         self.assertEqual(lines, {'Severe', 'Thunderstorm', 'Warning'})
+
+    def test_a_screen_stays_up_its_full_time_when_another_changes_length(self):
+        # Screens: time 8 s, alert 6 s, a reading 4 s, on a clock up for a day
+        # (t is seconds since it started). Two seconds into the alert the
+        # reading grows to 9 s. Worked out as t modulo the round, the round
+        # is now 23 s instead of 18 and the alert vanishes at once; held from
+        # frame to frame, it finishes its 6 s.
+        day = 86400.0
+        rot = screens.Rotation()
+        rot.place([8, 6, 4], day)
+        self.assertEqual(rot.place([8, 6, 4], day + 10), (1, 2))
+        self.assertEqual(rot.place([8, 6, 9], day + 13.9)[0], 1)        # still the alert
+        self.assertEqual(rot.place([8, 6, 9], day + 14.1)[0], 2)        # then the reading
+        self.assertEqual(rot.place([8, 6, 9], day + 23.1)[0], 0)        # its full 9 s, then round again
+
+        def old_way(lengths, t):
+            at = t % sum(lengths)
+            for k, n in enumerate(lengths):
+                if at < n:
+                    return k
+                at -= n
+        start = day - day % 18                                           # a round began here
+        self.assertEqual(old_way([8, 6, 4], start + 10), 1)
+        self.assertNotEqual(old_way([8, 6, 9], start + 10.1), 1)         # the alert was cut off
+
+    def test_a_screen_that_goes_away_starts_the_round_again(self):
+        rot = screens.Rotation()
+        rot.place([8, 6, 4], 0)
+        rot.place([8, 6, 4], 15)                                        # on the reading
+        self.assertEqual(rot.place([8, 4], 15.5), (0, 0))
+
+    def test_each_alert_screen_can_stay_longer_but_never_ends_partway(self):
+        text = 'Wind Advisory until Thu 12:00 AM'
+        cfg = dict(screens.DEFAULTS, long_text='pages', scroll_step=0.22)
+        once = screens.alert_seconds(text, cfg)
+        self.assertAlmostEqual(once, 3 * 0.22 * screens.PAGE_HOLD)
+        self.assertAlmostEqual(screens.alert_seconds(text, dict(cfg, alert_hold='twice')), 2 * once)
+        thirty = screens.alert_seconds(text, dict(cfg, alert_hold=30))
+        self.assertGreaterEqual(thirty, 30)
+        self.assertAlmostEqual(thirty / once, round(thirty / once))     # whole times through
 
     def test_both_settings_save(self):
         self.assertEqual(settings.clean({'long_text': 'pages', 'scroll_step': '0.22'}),

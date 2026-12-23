@@ -194,6 +194,7 @@ def main():
             print('settings page not started on port %d: %s' % (port, e), flush=True)
 
     clock = timesync.TimeCheck(check=cfg.get('time_check'))
+    rotation = screens.Rotation()                  # which screen is up, held for its full time
     here, here_at = address(), time.monotonic()
     while True:
         now = live.current()
@@ -215,7 +216,7 @@ def main():
                          local_alerts=mine.check(st, now, time.time(), past) if clock.known() else [])
             frame = screens.frame(local, w, now, t=t,
                                   time_known=clock.known(), outlook=outlook.current(),
-                                  lights=lights.current())
+                                  lights=lights.current(), rotation=rotation)
             if clock.known():
                 try:
                     bell.tick(w, now, local)

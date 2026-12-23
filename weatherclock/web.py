@@ -121,6 +121,9 @@ ROW = {
     'date_format': ('calendar', '', ''),
     'time_seconds': ('clock', '', ''),
     'weather_seconds': ('clock', '', ''),
+    'alert_hold': ('alert', 'Watches and advisories', 'An alert is never cut off partway: one that takes longer '
+                   'than the time picked stays until it has finished. Warnings and emergencies stay under the time '
+                   'the whole time they are in force.'),
     'long_text': ('screen', 'Alerts and anything too long for a line', 'Scroll slides the text across. Page by Page shows a line\'s worth at a time, then the next part.'),
     'scroll_step': ('clock', 'How fast long text goes by', ''),
     'calm_color': ('look', 'And anything set to Same as Clock',
@@ -205,7 +208,7 @@ SWATCH = {'lights_late_color': {'blue': '#4f7fe6', 'green': '#46c46c', 'white': 
 # Which settings go where: (tab, card heading, card icon, keys)
 CARDS = [
     ('screen', 'What It Shows', 'screen', ['layout', 'time_format', 'date_format']),
-    ('screen', 'Timing', 'clock', ['time_seconds', 'weather_seconds', 'long_text', 'scroll_step']),
+    ('screen', 'Timing', 'clock', ['time_seconds', 'weather_seconds', 'alert_hold', 'long_text', 'scroll_step']),
     ('look', 'Colors', 'look', ['calm_color', 'color_weather', 'color_forecast', 'color_lights']),
     ('look', 'Alert Colors', 'alert', ['color_emergency', 'color_warning', 'color_watch', 'color_advisory',
                                        'color_unknown']),

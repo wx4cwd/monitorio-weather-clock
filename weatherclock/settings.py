@@ -54,6 +54,8 @@ CHOICES = {
     'time_seconds': _seconds(4, 6, 8, 10, 15, 20, 30),
     'weather_seconds': _seconds(3, 4, 5, 6, 8, 10),
     'long_text': [('scroll', 'Scroll'), ('pages', 'Page by Page')],
+    'alert_hold': [('once', 'Shown Once'), ('twice', 'Shown Twice'), (15, '15 seconds'), (30, '30 seconds'),
+                   (60, '1 minute')],
     'help_text': [('hint', 'Hint'), ('always', 'Always'), ('off', 'Off')],
     'scroll_step': [(0.5, 'Slow'), (0.35, 'Normal'), (0.22, 'Fast'), (0.15, 'Faster')],
     # Calm colors only: red, yellow, cyan and magenta mean alerts.
@@ -144,6 +146,7 @@ LABELS = {
     'time_seconds': 'Time Screen',
     'weather_seconds': 'Each Weather Screen',
     'long_text': 'Long Text',
+    'alert_hold': 'Each Alert Screen',
     'help_text': 'Help Text',
     'scroll_step': 'Speed',
     'calm_color': 'Clock',

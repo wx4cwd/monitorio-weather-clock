@@ -23,6 +23,7 @@ off. The colors mean, in order of what wins:
 """
 
 import math
+import re
 from datetime import datetime, timedelta
 
 from . import bigdigits, icons, readings
@@ -43,6 +44,7 @@ DEFAULTS = {
     'calm_color': 'white',
     'page_seconds': 4,       # how long each reading stays on line 2
     'scroll_step': 0.35,     # seconds per character when long text scrolls (Speed)
+    'alert_hold': 'once',    # an alert screen: 'once' or 'twice' through, or at least this many seconds
     'help_text': 'hint',     # the settings page's (?): 'hint', 'always' or 'off'
     'long_text': 'scroll',   # 'scroll', or 'pages': a line's worth at a time, word by word
     # The backlight (light.py, glow.py): a color per kind of screen ('same'
@@ -299,11 +301,35 @@ def marquee(text, t, step):
 PAGE_HOLD = 8
 
 
+_CLOCK = re.compile(r'\d{1,2}:\d{2}(:\d{2})?$')
+_AMPM = {'AM', 'PM', 'A.M.', 'P.M.', 'am', 'pm'}
+_DAYS = {'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Today', 'Tomorrow'}
+
+
+def _units(text):
+    """The words of `text`, with each time kept as one: "12:30 AM",
+    "Thu 12:00 AM", "Tomorrow 6:00 PM", so a page never splits one."""
+    words = text.split()
+    out, i = [], 0
+    while i < len(words):
+        unit, j = [words[i]], i + 1
+        if words[i] in _DAYS and j < len(words) and _CLOCK.match(words[j]):
+            unit.append(words[j])
+            j += 1
+        if _CLOCK.match(unit[-1]) and j < len(words) and words[j].rstrip('.,;') in _AMPM:
+            unit.append(words[j])
+            j += 1
+        out.append(' '.join(unit))
+        i = j
+    return out
+
+
 def text_pages(text):
     """Text cut into lines of up to 16 characters, whole words kept together
-    (a word longer than a line is cut where it has to be)."""
+    and a time never split from its AM, PM or day (a word longer than a line
+    is cut where it has to be)."""
     out, cur = [], ''
-    for word in text.split():
+    for word in _units(text):
         while len(word) > WIDTH:
             if cur:
                 out.append(cur)
@@ -612,16 +638,58 @@ def extra_screens(now, cfg, outlook, lights, kinds=False):
     return out if kinds else [sc for sc, _ in out]
 
 
+def alert_seconds(text, cfg):
+    """How long an alert's screen stays up: until it has gone by once, twice,
+    or at least the seconds picked, and never cut off partway: a text that
+    takes longer than the seconds picked stays until it has finished."""
+    once = max(long_seconds(text, cfg), cfg.get('weather_seconds') or 4)
+    hold = cfg.get('alert_hold') or 'once'
+    if hold == 'twice':
+        return 2 * once if long_seconds(text, cfg) else once
+    if isinstance(hold, (int, float)):
+        whole = long_seconds(text, cfg)
+        if not whole:
+            return max(once, hold)
+        return max(once, math.ceil(hold / whole) * whole)       # a whole number of times through
+    return once
+
+
 def _long_enough(screen, seconds, cfg):
     """A screen with a long line stays up until it has gone by once."""
     return max([seconds] + [long_seconds(x, cfg) for x in screen])
 
 
-def time_date_frame(now, w, cfg, t, tier, outlook=None, lights=None):
-    return _time_date(now, w, cfg, t, tier, outlook, lights)[:2]
+class Rotation:
+    """Which screen is up, kept from frame to frame. Worked out from the time
+    alone (time modulo the whole round), a screen that changes length moves
+    every screen after it: live wind lengthening a reading cut an alert off
+    partway. This holds the screen up for its full time, then moves on."""
+
+    def __init__(self):
+        self.idx, self.since, self.n = 0, None, 0
+
+    def place(self, lengths, t):
+        """(index of the screen up, seconds it has been up)."""
+        n = len(lengths)
+        if self.since is None or t < self.since:       # first frame, or the clock went back
+            self.idx, self.since = 0, t
+        if n != self.n:                                # a screen came or went (an alert, say)
+            self.n = n
+            if self.idx >= n:
+                self.idx, self.since = 0, t
+        if t - self.since > sum(lengths):              # asleep or stalled: start the round again
+            self.idx, self.since = 0, t
+        while t - self.since >= lengths[self.idx]:
+            self.since += lengths[self.idx]
+            self.idx = (self.idx + 1) % n
+        return self.idx, t - self.since
 
 
-def _time_date(now, w, cfg, t, tier, outlook=None, lights=None):
+def time_date_frame(now, w, cfg, t, tier, outlook=None, lights=None, rotation=None):
+    return _time_date(now, w, cfg, t, tier, outlook, lights, rotation)[:2]
+
+
+def _time_date(now, w, cfg, t, tier, outlook=None, lights=None, rotation=None):
     """(line1, line2, kind): kind is which sort of screen is up ('clock',
     'weather', 'forecast' or 'lights'), for its backlight color."""
     clock = center(time_text(now, cfg['time_format']))
@@ -634,15 +702,22 @@ def _time_date(now, w, cfg, t, tier, outlook=None, lights=None):
     screens = [(None, 'clock')] + weather + extra_screens(now, cfg, outlook, lights, kinds=True)
     if tier == 'unknown' and w is not None:
         screens.insert(1, (("Can't check", 'for alerts'), 'weather'))
+    shown = ('Alert', alert)
     if alert:
-        screens.insert(1, (('Alert', alert), 'weather'))
-    lengths = [cfg['time_seconds'] if s is None else _long_enough(s, cfg['weather_seconds'], cfg)
+        screens.insert(1, (shown, 'weather'))
+    lengths = [cfg['time_seconds'] if s is None
+               else alert_seconds(alert, cfg) if s is shown
+               else _long_enough(s, cfg['weather_seconds'], cfg)
                for s, _ in screens]
-    at = t % sum(lengths)
-    for (sc, kind), n in zip(screens, lengths):
-        if at < n:
-            break
-        at -= n
+    if rotation is not None:
+        i, at = rotation.place(lengths, t)
+        sc, kind = screens[i]
+    else:
+        at = t % sum(lengths)
+        for (sc, kind), n in zip(screens, lengths):
+            if at < n:
+                break
+            at -= n
     if sc is None:
         return clock, center(date_text(now, cfg['date_format'])), kind
     top, bottom = sc
@@ -728,7 +803,7 @@ def unset_frame(w, cfg, t, tier):
     return center(top), long_line(bottom, at, cfg)
 
 
-def frame(now, w, settings=None, t=None, time_known=True, outlook=None, lights=None):
+def frame(now, w, settings=None, t=None, time_known=True, outlook=None, lights=None, rotation=None):
     """(line1, line2, color) for this moment.
 
     With `time_known` False the box booted after a power cut and has not had
@@ -761,7 +836,7 @@ def frame(now, w, settings=None, t=None, time_known=True, outlook=None, lights=N
         return unset_frame(w, cfg, t, tier) + (color,)
 
     if cfg['layout'] == 'time_date':
-        line1, line2, kind = _time_date(now, w, cfg, t, tier, outlook, lights)
+        line1, line2, kind = _time_date(now, w, cfg, t, tier, outlook, lights, rotation)
         return line1, line2, pick_light(now, tier, kind, cfg, lights)
     color = pick_light(now, tier, 'clock', cfg, lights)
 
@@ -788,12 +863,14 @@ def frame(now, w, settings=None, t=None, time_known=True, outlook=None, lights=N
     for top, bottom in extra_screens(now, dict(cfg, show_icons=False), outlook, lights):
         pages += [p for p in (top, bottom) if p and len(p) <= WIDTH]
 
-    slot = int(t // cfg['page_seconds'])
     if alert and TIER_RANK[tier] >= TIER_RANK['warning']:
-        line2 = long_line(alert, t, cfg)          # it owns line 2
-    elif alert and slot % 2 == 0:
-        line2 = long_line(alert, t, cfg)          # every other turn
-    else:
-        n = slot // 2 if alert else slot
-        line2 = fit(pages[n % len(pages)])
-    return line1, line2, color
+        return line1, long_line(alert, t, cfg), color          # it owns line 2
+    if alert:
+        # Turn about with the readings: the alert for as long as Each Alert
+        # Screen says (never less than once through), then one reading.
+        hold, page = alert_seconds(alert, cfg), cfg['page_seconds']
+        at = t % (hold + page)
+        if at < hold:
+            return line1, long_line(alert, at, cfg), color
+        return line1, fit(pages[int(t // (hold + page)) % len(pages)]), color
+    return line1, fit(pages[int(t // cfg['page_seconds']) % len(pages)]), color
