@@ -126,28 +126,48 @@ class WakeLight(unittest.TestCase):
         self.assertEqual(str(screens.alarm_frame(NOON, cfg(alarm_light='sunrise'), 0)[2]), 'warm')
 
 
-class Pins:
+class FakeTime:
+    """A clock that moves only when slept on or read, so pin timing is exact
+    however busy the computer running the test is."""
+
     def __init__(self):
-        self.log = []
+        self.t = 0.0
+
+    def clock(self):
+        self.t += 0.000002
+        return self.t
+
+    def sleep(self, d):
+        self.t += max(0.0, d)
+
+
+class Pins:
+    def __init__(self, clock=time.perf_counter):
+        self.log, self.clock = [], clock
 
     def set(self, on):
-        self.log.append((time.perf_counter(), tuple(on)))
+        self.log.append((self.clock(), tuple(on)))
 
 
 class Dimming(unittest.TestCase):
+    def setUp(self):
+        self.fake = FakeTime()
+        real, glow.time.sleep = glow.time.sleep, self.fake.sleep
+        self.addCleanup(setattr, glow.time, 'sleep', real)
+
     def test_half_brightness_lights_each_pin_its_gamma_share_of_the_time(self):
-        pins, g = Pins(), glow.Glow()
+        pins, g = Pins(self.fake.clock), glow.Glow()
         spec = light.make('white', cfg(change_effect='instant'), level=0.5).spec
-        glow.run(pins, g, [spec], cycles=60)
+        glow.run(pins, g, [spec], cycles=60, clock=self.fake.clock)
         on = sum(b - a for (a, s), (b, _) in zip(pins.log, pins.log[1:]) if s[0])
         total = pins.log[-1][0] - pins.log[0][0]
-        self.assertAlmostEqual(on / total, 0.5 ** glow.GAMMA, delta=0.05)
+        self.assertAlmostEqual(on / total, 0.5 ** glow.GAMMA, delta=0.01)
 
     def test_full_and_off_are_held_without_pulsing(self):
         for level, want in ((1.0, (True,) * 3), (0.0, (False,) * 3)):
-            pins = Pins()
+            pins = Pins(self.fake.clock)
             glow.run(pins, glow.Glow(), [light.make('white', cfg(change_effect='instant'), level=level).spec],
-                     cycles=3)
+                     cycles=3, clock=self.fake.clock)
             self.assertEqual({s for _, s in pins.log}, {want})
 
 

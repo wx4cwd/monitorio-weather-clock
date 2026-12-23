@@ -16,7 +16,7 @@ included; that is the person's choice and the settings page says so.
 RGB = {
     'off': (0, 0, 0), 'red': (1, 0, 0), 'green': (0, 1, 0), 'blue': (0, 0, 1),
     'yellow': (1, 1, 0), 'cyan': (0, 1, 1), 'magenta': (1, 0, 1), 'white': (1, 1, 1),
-    'warm': (1, 0.55, 0.22), 'purple': (0.45, 0, 1), 'cycle': (1, 1, 1),
+    'warm': (1, 0.55, 0.22), 'purple': (0.45, 0, 1), 'cycle': (1, 1, 1), 'orange': (1, 0.3, 0),
 }
 
 EFFECTS = ('steady', 'flash', 'breathe')
@@ -29,6 +29,7 @@ class Light(str):
 
     def __new__(cls, name, spec=None):
         self = str.__new__(cls, name)
+        self.tier = None           # the alert it shows ('unknown' for no alert check), or None for calm
         self.spec = spec or {'rgb': list(RGB.get(name, RGB['white'])), 'level': 1.0, 'effect': 'steady'}
         return self
 
@@ -65,6 +66,15 @@ def calm_name(kind, cfg):
     setting, or the clock's when it says Same as Clock."""
     own = cfg.get('color_' + kind) if kind != 'clock' else None
     return own if own and own != 'same' else (cfg.get('calm_color') or 'white')
+
+
+# Each alert's color unless the Look tab says otherwise; 'unknown' is the
+# clock not being able to check for alerts at all.
+ALERT_COLORS = {'emergency': 'red', 'warning': 'red', 'watch': 'yellow', 'advisory': 'cyan', 'unknown': 'magenta'}
+
+
+def alert_color(tier, cfg):
+    return cfg.get('color_' + tier) or ALERT_COLORS[tier]
 
 
 def effect_for(tier, cfg):

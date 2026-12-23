@@ -53,6 +53,8 @@ DEFAULTS = {
     'effect_advisory': 'steady',
     'flash_on': 0.5, 'flash_off': 0.5, 'breathe_seconds': 3, 'cycle_seconds': 30,
     'alarm_light': 'none', 'sunrise_minutes': 10,
+    'color_emergency': 'red', 'color_warning': 'red', 'color_watch': 'yellow', 'color_advisory': 'cyan',
+    'color_unknown': 'magenta',
     'clock_24h': False,
     'night_off': None,       # "22:00": backlight off from here...
     'night_on': None,        # "06:00": ...until here, unless there is a watch or worse
@@ -668,20 +670,25 @@ def pick_light(now, tier, kind, cfg, lights=None):
     night = in_night(now, cfg['night_off'], cfg['night_on'])
     night_level = (cfg.get('night_level') or 0) / 100
     if tier in lit.ALERT_TIERS:
-        name = color_for(tier, None)
+        name = lit.alert_color(tier, cfg)
         if tier in lit.LOUD:
-            return lit.make(name, cfg, 1.0, lit.effect_for(tier, cfg))
+            return _alert(lit.make(name, cfg, 1.0, lit.effect_for(tier, cfg)), tier)
         # An advisory is no emergency: it keeps the Brightness and the night setting.
         level = min(lit.brightness(cfg), night_level) if night else lit.brightness(cfg)
-        return lit.make(name, cfg, level, lit.effect_for(tier, cfg) if level else 'steady')
+        return _alert(lit.make(name, cfg, level, lit.effect_for(tier, cfg) if level else 'steady'), tier)
     # Lights left on late win over the night setting: the point is to be seen.
     if tier == 'none' and cfg['show_lights'] and lights_late(lights, now, cfg):
         return lit.make(cfg['lights_late_color'], cfg, lit.brightness(cfg))
-    name = 'magenta' if tier == 'unknown' else lit.calm_name(kind, cfg)
+    name = lit.alert_color('unknown', cfg) if tier == 'unknown' else lit.calm_name(kind, cfg)
     level = lit.brightness(cfg)
     if night:
         level = min(level, night_level)
-    return lit.make(name, cfg, level)
+    return _alert(lit.make(name, cfg, level), tier) if tier == 'unknown' else lit.make(name, cfg, level)
+
+
+def _alert(light, tier):
+    light.tier = tier
+    return light
 
 
 SETUP = (('Weather clock', 'needs your town'), ('Open in browser:', None))
@@ -748,8 +755,8 @@ def frame(now, w, settings=None, t=None, time_known=True, outlook=None, lights=N
     loud = tier in lit.LOUD
     if not time_known:
         # Something is not right: never the calm color.
-        color = (lit.make(color_for(tier, None), cfg, 1.0, lit.effect_for(tier, cfg)) if loud
-                 else lit.make('magenta', cfg))
+        color = (_alert(lit.make(lit.alert_color(tier, cfg), cfg, 1.0, lit.effect_for(tier, cfg)), tier) if loud
+                 else _alert(lit.make(lit.alert_color('unknown', cfg), cfg), 'unknown'))
         return unset_frame(w, cfg, t, tier) + (color,)
 
     if cfg['layout'] == 'time_date':

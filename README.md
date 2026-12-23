@@ -199,6 +199,14 @@ The Look tab sets the backlight:
 - **Light Effects**: colors change instantly or fade (Fast, Medium, Slow).
   Flash has its on and off times, Breathe its length, Color Cycle its speed.
 
+**Alert Colors** sets the color for each alert level and for the clock not
+being able to check for alerts (red, red, yellow, cyan and magenta to begin
+with). **Test on the Clock** shows a pretend alert of any level on the real
+screen for 45 seconds, marked Test, with its color, effect and sound as the
+real one would have; Stop ends it. Each sound has a button to play it here in
+the browser and one to play it on the clock, and Test Alarm rings the alarm
+now (after a 20-second sunrise when that is the Wake Light).
+
 The Weather tab's Alerts card picks Steady, Flash or Breathe for each alert
 level, and the Sound tab's Wake Light can flash the alarm or bring the light
 up like a sunrise for 5 to 30 minutes before it.

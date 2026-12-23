@@ -14,7 +14,7 @@ minute-day, so a restart inside its minute does not ring it twice.
 """
 
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 from . import screens
 
@@ -23,6 +23,14 @@ LOUD = {'warning': ('warning', 'emergency'),
         'advisory': ('advisory', 'watch', 'warning', 'emergency')}
 DAYS = {'every': range(7), 'weekdays': range(5), 'weekends': (5, 6)}
 GAP = 1.0
+
+# Test on the Clock: a pretend alert of each level, named as a test on the
+# screen itself, for long enough to scroll by twice.
+TEST_EVENTS = {'advisory': 'Wind Advisory', 'watch': 'Severe Thunderstorm Watch',
+               'warning': 'Tornado Warning', 'emergency': 'Tornado Emergency'}
+TEST_SECONDS = 45
+TEST_SUNRISE = 20          # a wake light test brightens over 20 seconds, then rings
+TEST_RING = 30
 
 
 class Ring:
@@ -33,6 +41,48 @@ class Ring:
         self.ringing_until = None
         self._repeat = []
         self._next_at = 0
+        self._test = None              # (tier, until on our clock, until in seconds since 1970)
+        self._test_sun = None
+        self._ring_at = None
+
+    # --- tests from the settings page -----------------------------------------
+
+    def test_alert(self, tier, seconds=TEST_SECONDS):
+        if tier not in TEST_EVENTS:
+            raise ValueError(tier)
+        self._test = (tier, self._clock() + seconds, time.time() + seconds)
+
+    def with_test(self, w):
+        """The weather with the test alert in it, while one is running. It
+        goes through everything a real alert does: screen, color, effect and
+        sound, so the test shows exactly what the real thing would."""
+        if self._test is None:
+            return w
+        tier, until, ends = self._test
+        if self._clock() >= until:
+            self._test = None
+            return w
+        test = {'event': 'Test ' + TEST_EVENTS[tier], 'tier': tier, 'test': True,
+                'ends': datetime.fromtimestamp(ends, timezone.utc).isoformat()}
+        base = dict(w) if w else {'status': 'offline'}
+        top = max([base.get('highest_tier') or 'none', tier], key=lambda x: screens.TIER_RANK.get(x, 0))
+        display = dict(base.get('display') or {}, banner=None)    # the feed's own banner would hide it
+        return dict(base, alerts=[test] + list(base.get('alerts') or []), highest_tier=top,
+                    alerts_status='ok', display=display)
+
+    def test_alarm(self, cfg):
+        """Ring the alarm now: after a short sunrise when the Wake Light is
+        one, for TEST_RING seconds."""
+        if cfg.get('alarm_light') == 'sunrise':
+            now = time.time()
+            self._test_sun = (now, now + TEST_SUNRISE)
+            self._ring_at = self._clock() + TEST_SUNRISE
+        else:
+            self.ringing_until = self._clock() + TEST_RING
+
+    @property
+    def testing(self):
+        return self._test is not None or self._ring_at is not None
 
     # --- alerts ---------------------------------------------------------------
 
@@ -79,6 +129,9 @@ class Ring:
         """(start, end) in seconds since 1970 while the wake light should be
         brightening toward the next alarm, else None. Only with the alarm on,
         on its days, and Wake Light set to Sunrise."""
+        if self._test_sun and time.time() < self._test_sun[1]:
+            return self._test_sun
+        self._test_sun = None
         if not cfg.get('alarm_on') or cfg.get('alarm_light') != 'sunrise' or not cfg.get('alarm_time'):
             return None
         h, m = (int(x) for x in cfg['alarm_time'].split(':'))
@@ -91,6 +144,8 @@ class Ring:
         return None
 
     def stop(self):
+        """Stop Ringing on the page: the alarm, any test, and the speaker."""
+        self._test = self._test_sun = self._ring_at = None
         self.ringing_until = None
         self._repeat = []
         self.player.stop()
@@ -109,6 +164,9 @@ class Ring:
         self.check_alerts(w, cfg, now)
         self.check_alarm(cfg, now)
         t = self._clock()
+        if self._ring_at is not None and t >= self._ring_at:          # a wake light test's ring
+            self._ring_at = None
+            self.ringing_until = t + TEST_RING
         if self.ringing_until is not None and t >= self.ringing_until:
             self.ringing_until = None
         if self.player.playing():

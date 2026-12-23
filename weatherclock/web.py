@@ -124,7 +124,15 @@ ROW = {
     'long_text': ('screen', 'Alerts and anything too long for a line', 'Scroll slides the text across. Page by Page shows a line\'s worth at a time, then the next part.'),
     'scroll_step': ('clock', 'How fast long text goes by', ''),
     'calm_color': ('look', 'And anything set to Same as Clock',
-                   'Red, yellow, cyan and magenta are kept for alerts. Color Cycle passes through them too.'),
+                   'Pick colors your alerts do not use, so a glance tells them apart. Color Cycle passes '
+                   'through every color.'),
+    'color_emergency': ('alert', 'Tornado and flash flood emergencies', ''),
+    'color_warning': ('alert', '', ''),
+    'color_watch': ('alert', '', ''),
+    'color_advisory': ('alert', 'Including your own alerts', ''),
+    'color_unknown': ('alert', 'No answer from the weather service',
+                      'Shown when the clock could not ask whether there are alerts, so a dark or calm screen '
+                      'never stands for an answer nobody got.'),
     'color_weather': ('look', 'Readings and alert screens', ''),
     'color_forecast': ('look', '', ''),
     'color_lights': ('look', '', ''),
@@ -198,6 +206,8 @@ CARDS = [
     ('screen', 'What It Shows', 'screen', ['layout', 'time_format', 'date_format']),
     ('screen', 'Timing', 'clock', ['time_seconds', 'weather_seconds', 'long_text', 'scroll_step']),
     ('look', 'Colors', 'look', ['calm_color', 'color_weather', 'color_forecast', 'color_lights']),
+    ('look', 'Alert Colors', 'alert', ['color_emergency', 'color_warning', 'color_watch', 'color_advisory',
+                                       'color_unknown']),
     ('look', 'Brightness', 'sun', ['brightness', 'night_off', 'night_on', 'night_level']),
     ('look', 'Light Effects', 'eye', ['change_effect', 'fade_seconds', 'flash_on', 'flash_off',
                                       'breathe_seconds', 'cycle_seconds']),
@@ -445,6 +455,7 @@ button[disabled] { opacity: .5; cursor: default; }
 button.play { position: relative; z-index: 2; width: 32px; height: 32px; padding: 0; justify-content: center;
               border-radius: 50%; }
 button.play .i { width: 14px; height: 14px; fill: currentColor; stroke: none; }
+button.play.onclock .i { width: 16px; height: 16px; fill: none; stroke: currentColor; }
 .pad { padding: 0 16px 14px; }
 .maker[hidden] { display: none; }
 .maker { display: grid; gap: 10px; margin: 0 16px 14px; padding: 12px; border: 1px solid var(--line);
@@ -527,7 +538,7 @@ let state = %%STATE%%;
 const COLORS = {off: 'Backlight off', red: 'Red backlight', green: 'Green backlight', blue: 'Blue backlight',
                 yellow: 'Yellow backlight', cyan: 'Cyan backlight', magenta: 'Magenta backlight',
                 white: 'White backlight', warm: 'Warm white backlight', purple: 'Purple backlight',
-                cycle: 'Color cycle'};
+                cycle: 'Color cycle', orange: 'Orange backlight'};
 const MOTION = {flash: 'flashing', breathe: 'breathing', sunrise: 'sunrise'};
 function caption(s) {
   let t = COLORS[s.color] || '';
@@ -793,6 +804,19 @@ async function onClock(pairs) {
   } catch (e) { toast(false, 'Not sent'); }
 }
 document.querySelectorAll('[data-clock]').forEach(b => b.addEventListener('click', () => onClock([['id', b.dataset.clock]])));
+async function testOnClock(path, pairs, said) {
+  try {
+    const r = await fetch(path, {method: 'POST', body: new URLSearchParams(pairs)});
+    const t = await r.json();
+    toast(r.ok, r.ok ? said : t.error);
+  } catch (e) { toast(false, 'Not sent'); }
+}
+document.querySelectorAll('[data-test-alert]').forEach(b => b.addEventListener('click', () =>
+  testOnClock('/test/alert', [['tier', b.dataset.testAlert]], 'Test ' + b.textContent.trim().toLowerCase() + ' on the clock')));
+document.querySelectorAll('[data-test-stop]').forEach(b => b.addEventListener('click', () =>
+  testOnClock('/sound/stop', [], 'Stopped')));
+const testAlarm = document.getElementById('test-alarm');
+if (testAlarm) testAlarm.addEventListener('click', () => testOnClock('/test/alarm', [], 'Test alarm on the clock'));
 const stopRing = document.getElementById('stop-ringing');
 if (stopRing) stopRing.addEventListener('click', async () => {
   try { await fetch('/sound/stop', {method: 'POST'}); toast(true, 'Stopped'); } catch (e) { toast(false, 'Not sent'); }
@@ -945,6 +969,7 @@ LOOKS = {
         'magenta': {'bg': '#d354d6', 'on': '#3b0a3c', 'off': '#ca4ecd'},
         'white': {'bg': '#e4ecef', 'on': '#16202a', 'off': '#d9e2e6'},
         'warm': {'bg': '#f3c98a', 'on': '#3d2a0c', 'off': '#ebc083'},
+        'orange': {'bg': '#f2893a', 'on': '#3d1a05', 'off': '#ea8135'},
         'purple': {'bg': '#8d63ee', 'on': '#1d0e45', 'off': '#865ce6'},
         'cycle': {'bg': '#e4ecef', 'on': '#16202a', 'off': '#d9e2e6'},
     },
@@ -958,6 +983,7 @@ LOOKS = {
         'magenta': {'bg': '#0b0d0f', 'on': '#f070f3', 'off': '#1a101a'},
         'white': {'bg': '#0b0d0f', 'on': '#f2f6f8', 'off': '#16191c'},
         'warm': {'bg': '#0b0d0f', 'on': '#ffc884', 'off': '#1a1610'},
+        'orange': {'bg': '#0b0d0f', 'on': '#ff9a4a', 'off': '#1a130e'},
         'purple': {'bg': '#0b0d0f', 'on': '#a985ff', 'off': '#14101c'},
         'cycle': {'bg': '#0b0d0f', 'on': '#f2f6f8', 'off': '#16191c'},
     },
@@ -1097,6 +1123,22 @@ def auto(inner):
     return '<form method="post" action="/" class="auto">%s</form>' % inner
 
 
+TEST_TIP = ('Each button shows a pretend alert on the screen for 45 seconds, marked Test, with its color, '
+            'effect and sound exactly as the real one would. Stop ends it.')
+
+
+def test_row():
+    """Test on the Clock: a pretend alert of each level on the real screen."""
+    q, tipbox = _q('test_alert', TEST_TIP)
+    tiers = (('advisory', 'Advisory'), ('watch', 'Watch'), ('warning', 'Warning'), ('emergency', 'Emergency'))
+    return ('<div class="row"><span class="ic">%s</span><div class="t"><div>Test on the Clock%s</div>'
+            '<small>Shows as if it were real, for 45 seconds</small></div></div>%s'
+            '<div class="buttons pad">%s<button type="button" data-test-stop>%sStop</button></div>'
+            % (icon('eye'), q, tipbox,
+               ''.join('<button type="button" data-test-alert="%s">%s</button>' % (t, e(name)) for t, name in tiers),
+               icon('stop')))
+
+
 def cards(tab, current):
     out = []
     for t, heading, ic, keys in CARDS:
@@ -1104,6 +1146,8 @@ def cards(tab, current):
             continue
         keys = [k for k in keys if k != 'color_lights' or current.get('lights_url')]   # only with Home Lights
         body = ''.join(field(k, current) for k in keys) + '<button class="save" type="submit">Save</button>'
+        if heading in ('Alert Colors', 'Alerts'):
+            body += test_row()
         out.append(card(heading, ic, body))
     return auto(''.join(out))
 
@@ -1344,15 +1388,19 @@ def system_tab(current, status, facts, can_restart):
 
 
 def sound_picker(key, current):
-    """A sound for `key`: every sound, each with a play button that plays it
-    here in the browser as the clock's speaker would."""
+    """A sound for `key`: every sound, each with a button that plays it here
+    in the browser as the clock's speaker would, and one that plays it on the
+    clock."""
     have = current.get(key)
     rows = []
     for sid, name in sound.choices(current.get('custom_sounds')):
         rows.append('<label class="snd"><input type="radio" name="%s" value="%s"%s>'
                     '<span class="rd"></span><span class="nm">%s</span>'
-                    '<button type="button" class="play" data-sound="%s" aria-label="Play %s">%s</button></label>'
-                    % (key, e(sid), ' checked' if have == sid else '', e(name), e(sid), e(name), icon('play')))
+                    '<button type="button" class="play" data-sound="%s" aria-label="Play %s here" title="Play Here">%s'
+                    '</button><button type="button" class="play onclock" data-clock="%s" '
+                    'aria-label="Play %s on the clock" title="Play on the Clock">%s</button></label>'
+                    % (key, e(sid), ' checked' if have == sid else '', e(name), e(sid), e(name), icon('play'),
+                       e(sid), e(name), icon('sound')))
     return '<div class="sounds" role="radiogroup" aria-label="%s">%s</div>' % (e(LABELS[key]), ''.join(rows))
 
 
@@ -1367,7 +1415,8 @@ def sound_tab(current):
                           '</button></div><button class="save" type="submit">Save</button>' % icon('sound')))
     alerts = auto(card('Weather Alert Sound', 'alert',
                        field('alert_sound_for', current) + field('sound_quiet_night', current)
-                       + sound_picker('alert_sound', current) + '<button class="save" type="submit">Save</button>'))
+                       + sound_picker('alert_sound', current) + '<button class="save" type="submit">Save</button>'
+                       + test_row()))
     time_value = current.get('alarm_time') or '6:30'
     h, m = (int(x) for x in time_value.split(':'))
     alarm = auto(card('Alarm Clock', 'alarm',
@@ -1378,8 +1427,9 @@ def sound_tab(current):
                       + field('alarm_days', current) + field('alarm_minutes', current)
                       + field('alarm_light', current) + field('sunrise_minutes', current)
                       + sound_picker('alarm_sound', current)
-                      + '<div class="buttons pad"><button type="button" id="stop-ringing">%sStop Ringing</button></div>'
-                        '<button class="save" type="submit">Save</button>' % icon('stop')))
+                      + '<div class="buttons pad"><button type="button" id="test-alarm">%sTest Alarm</button>'
+                        '<button type="button" id="stop-ringing">%sStop Ringing</button></div>'
+                        '<button class="save" type="submit">Save</button>' % (icon('alarm'), icon('stop'))))
     maker = card('Sound Maker', 'note',
                  '<div id="my-sounds" data-sounds="%s" data-wave="%s"></div>'
                  '<div class="maker" id="maker" hidden>'
@@ -1641,7 +1691,8 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
 
         def do_POST(self):
             where = urllib.parse.urlparse(self.path).path
-            known = {'/', '/place', '/update', '/davis/find', '/davis/cloud', '/sound/play', '/sound/stop'} | \
+            known = {'/', '/place', '/update', '/davis/find', '/davis/cloud', '/sound/play', '/sound/stop',
+                     '/test/alert', '/test/alarm'} | \
                     ({'/wifi'} if wifi else set()) | ({'/restart'} if restart else set())
             if where not in known:
                 return self._send(404, 'Not found', 'text/plain; charset=utf-8')
@@ -1666,6 +1717,17 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
                 why = player.play(form.get('id') or '', settings.current(), steps=steps)
                 return self._send(400 if why else 200, json.dumps({'error': why} if why else {'ok': True}),
                                   'application/json')
+            if where in ('/test/alert', '/test/alarm'):
+                if ring is None:
+                    return self._send(400, json.dumps({'error': 'Tests run on the clock itself'}), 'application/json')
+                if where == '/test/alarm':
+                    ring.test_alarm(settings.current())
+                else:
+                    try:
+                        ring.test_alert(form.get('tier') or '')
+                    except ValueError:
+                        return self._send(400, json.dumps({'error': 'No such alert level'}), 'application/json')
+                return self._send(200, json.dumps({'ok': True}), 'application/json')
             if where == '/sound/stop':
                 if ring is not None:
                     ring.stop()

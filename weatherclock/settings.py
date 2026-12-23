@@ -41,6 +41,7 @@ def _seconds(*ns):
 PALETTE = [('white', 'White'), ('warm', 'Warm White'), ('green', 'Green'), ('blue', 'Blue'),
            ('purple', 'Purple')]
 EFFECTS = [('steady', 'Steady'), ('flash', 'Flash'), ('breathe', 'Breathe')]
+ALERT_PALETTE = [('red', 'Red'), ('orange', 'Orange'), ('yellow', 'Yellow'), ('green', 'Green'), ('cyan', 'Cyan'), ('blue', 'Blue'), ('purple', 'Purple'), ('magenta', 'Magenta'), ('white', 'White')]
 
 CHOICES = {
     'layout': [
@@ -70,6 +71,8 @@ CHOICES = {
     'breathe_seconds': [(1, '1 s'), (2, '2 s'), (3, '3 s'), (5, '5 s')],
     'cycle_seconds': [(10, '10 s'), (30, '30 s'), (60, '1 min'), (300, '5 min')],
     'alarm_light': [('none', 'None'), ('flash', 'Flash'), ('sunrise', 'Sunrise')],
+    'color_emergency': ALERT_PALETTE, 'color_warning': ALERT_PALETTE, 'color_watch': ALERT_PALETTE,
+    'color_advisory': ALERT_PALETTE, 'color_unknown': ALERT_PALETTE,
     'sunrise_minutes': [(5, '5 min'), (10, '10 min'), (15, '15 min'), (30, '30 min')],
     'night_off': [(None, 'Never')] + [('%d:00' % h, '%d:00 PM' % (h - 12)) for h in (19, 20, 21, 22, 23)]
                  + [('0:00', 'Midnight')],
@@ -158,6 +161,8 @@ LABELS = {
     'breathe_seconds': 'One Breath Every',
     'cycle_seconds': 'Full Color Cycle',
     'alarm_light': 'Wake Light',
+    'color_emergency': 'Emergency', 'color_warning': 'Warning', 'color_watch': 'Watch',
+    'color_advisory': 'Advisory', 'color_unknown': 'Cannot Check for Alerts',
     'sunrise_minutes': 'Sunrise Starts',
     'night_off': 'Night Starts',
     'night_on': 'Night Ends',

@@ -204,7 +204,7 @@ def main():
             frame = screens.setup_frame(here, t, now.get('calm_color'))
         else:
             local = datetime.now(zone(now))
-            w = feed.shown()
+            w = bell.with_test(feed.shown())          # a test alert from the settings page
             if live_host():
                 w = livewind.overlay(w, wind_now.latest(), time.monotonic())
             st = (w or {}).get('station') or {}
@@ -226,7 +226,7 @@ def main():
                 else:
                     sun = bell.sunrise(now, local)
                     # The wake light gives way to an alert's color, never the other way.
-                    if sun and str(frame[2]) not in ('red', 'yellow', 'cyan', 'magenta'):
+                    if sun and getattr(frame[2], 'tier', None) is None:
                         frame = frame[:2] + (light.sunrise(now, *sun),)
         # The 8 custom characters hold the big digits' pieces or the weather
         # pictures, never both: which one goes by the layout.
