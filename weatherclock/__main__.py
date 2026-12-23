@@ -18,7 +18,7 @@ import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import alarms, bigdigits, glow, history, light, livewind, readings, ring, sound, lcd, screens, settings, sources, timesync, weather, web, wifi
+from . import alarms, bigdigits, buttons, glow, history, light, livewind, readings, ring, sound, lcd, screens, settings, sources, timesync, weather, web, wifi
 
 CONFIG = '/etc/weather-clock.json'
 
@@ -196,9 +196,23 @@ def main():
     clock = timesync.TimeCheck(check=cfg.get('time_check'))
     rotation = screens.Rotation()                  # which screen is up, held for its full time
     here, here_at = address(), time.monotonic()
+    keys = None if args.preview else buttons.Buttons().start(live.current())
+    dark, note = False, None                       # Backlight Off/On from a button; a moment's message
     while True:
         now = live.current()
         t = time.monotonic()
+        if keys:
+            keys.update(now)
+            for who, what in keys.take():
+                try:
+                    dark, said, changes = buttons.answer(who, what, now, bell, rotation, t,
+                                                         datetime.now(zone(now)), dark)
+                    note = said or note
+                    if changes:
+                        live.update(changes)
+                        now = live.current()
+                except Exception as e:             # a button never stops the clock
+                    print('button: %s' % e, flush=True)
         if sources.which(now) is None and clock.known():
             if t - here_at > 30:                   # the address can arrive late
                 here, here_at = address(), t
@@ -229,6 +243,11 @@ def main():
                     # The wake light gives way to an alert's color, never the other way.
                     if sun and getattr(frame[2], 'tier', None) is None:
                         frame = frame[:2] + (light.sunrise(now, *sun),)
+        if note and t < note[2]:
+            frame = (screens.center(note[0]), screens.center(note[1])) + frame[2:]
+        else:
+            note = None
+        frame = buttons.lit(frame, dark, bell.ringing, now)
         showing = bell.color_test()                # Show on Clock, from the Look tab
         if showing:
             look = dict(now, change_effect='instant')

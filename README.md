@@ -244,6 +244,17 @@ choices above on its own pin, or No Sound for a wake light alone. A passive
 piezo by the bed on PA13 (header pin 8), say, while alerts play on a louder
 speaker. Volume is shared.
 
+**Buttons.** The Sound tab's Buttons card maps the board's own button (the
+one beside the power jack) and an optional extra push button wired between a
+free pin and ground (PC0 on header pin 19 sits beside a ground on pin 20).
+Each can be Next Screen, Backlight Off/On, Alarm On/Off or Nothing; the
+extra button has a press and a two-second hold. While the alarm rings any
+button snoozes it for 9 minutes (or stops it, by the card), the next press
+while snoozed stops it, and holding the extra button always stops it.
+Backlight Off never hides a warning or the ringing alarm. Holding the board's
+button for five seconds still shuts the clock down safely: install.sh hands
+the short press to the clock in `/etc/systemd/logind.conf.d/`.
+
 **Hardware Tone** uses the H3's own PWM, which comes out on PA5, the serial
 console's input. To use it, turn the console off and the PWM add-on on in
 `/boot/armbianEnv.txt` (`console=display`, and add `pwm` to `overlays=`),

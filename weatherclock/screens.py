@@ -94,6 +94,8 @@ DEFAULTS = {
     # Sound (sound.py, ring.py): off until a speaker is picked
     'sound_out': 'off', 'sound_pin': 'PA6', 'sound_volume': 75,
     'alarm_out': 'same', 'alarm_pin': 'PA13',
+    'button_board': 'next', 'button_pin': 'off', 'button_press': 'next', 'button_hold': 'alarm',
+    'button_ringing': 'snooze',
     'alert_sound_for': 'warning', 'alert_sound': 'weather-radio', 'sound_quiet_night': False,
     'alarm_on': False, 'alarm_time': '6:30', 'alarm_days': 'weekdays', 'alarm_sound': 'alarm-clock',
     'alarm_minutes': 3, 'custom_sounds': [],
@@ -685,6 +687,11 @@ class Rotation:
             self.since += lengths[self.idx]
             self.idx = (self.idx + 1) % n
         return self.idx, t - self.since
+
+    def skip(self, t):
+        """Next Screen, from a button: the next screen, from its start."""
+        self.idx = (self.idx + 1) % self.n if self.n else 0
+        self.since = t
 
 
 def time_date_frame(now, w, cfg, t, tier, outlook=None, lights=None, rotation=None):

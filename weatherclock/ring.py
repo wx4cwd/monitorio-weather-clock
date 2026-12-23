@@ -45,6 +45,8 @@ class Ring:
         self._test_sun = None
         self._ring_at = None
         self._color = None             # (color, until on our clock): Show on Clock
+        self._snooze_at = None         # when a snoozed alarm rings again, on our clock
+        self._ring_len = 180           # how long the alarm rings, for a snooze to ring as long
         self.test_mix = None           # the mix being tuned, or None
 
     # --- tests from the settings page -----------------------------------------
@@ -136,8 +138,22 @@ class Ring:
         if self._rung == key:
             return False
         self._rung = key
-        self.ringing_until = self._clock() + 60 * (cfg.get('alarm_minutes') or 3)
+        self._ring_len = 60 * (cfg.get('alarm_minutes') or 3)
+        self.ringing_until = self._clock() + self._ring_len
         return True
+
+    def snooze(self, minutes=9):
+        """Quiet the ringing alarm and ring it again in `minutes`, for as long
+        as it rang the first time. Answers the wall time it will ring."""
+        self.ringing_until = None
+        self._repeat = []
+        self.player.stop()
+        self._snooze_at = self._clock() + 60 * minutes
+        return time.time() + 60 * minutes
+
+    @property
+    def snoozed(self):
+        return self._snooze_at is not None
 
     def sunrise(self, cfg, now):
         """(start, end) in seconds since 1970 while the wake light should be
@@ -158,8 +174,9 @@ class Ring:
         return None
 
     def stop(self):
-        """Stop Ringing on the page: the alarm, any test, and the speaker."""
-        self._test = self._test_sun = self._ring_at = self._color = None
+        """Stop Ringing on the page or a button: the alarm (snoozed or not),
+        any test, and the speaker."""
+        self._test = self._test_sun = self._ring_at = self._color = self._snooze_at = None
         self.ringing_until = None
         self._repeat = []
         self.player.stop()
@@ -181,6 +198,9 @@ class Ring:
         if self._ring_at is not None and t >= self._ring_at:          # a wake light test's ring
             self._ring_at = None
             self.ringing_until = t + TEST_RING
+        if self._snooze_at is not None and t >= self._snooze_at:      # a snooze is over
+            self._snooze_at = None
+            self.ringing_until = t + self._ring_len
         if self.ringing_until is not None and t >= self.ringing_until:
             self.ringing_until = None
         if self.player.playing():

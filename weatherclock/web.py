@@ -193,6 +193,14 @@ ROW = {
                               'weather alerts play on the louder speaker. Same as Weather Alerts uses the '
                               'Speaker card above.'),
     'alarm_pin': ('cable', 'Where the alarm\'s buzzer is wired', ''),
+    'button_board': ('grip', 'The button beside the power jack',
+                     'A short press does this. Hold it for five seconds to shut the clock down safely.'),
+    'button_pin': ('cable', 'Wired between this pin and ground',
+                   'Any push button works. PC0 on header pin 19 sits beside a ground on pin 20.'),
+    'button_press': ('grip', '', ''),
+    'button_hold': ('grip', 'Held for two seconds', ''),
+    'button_ringing': ('alarm', 'Any button', 'Snooze rings again in 9 minutes; press again while snoozed to '
+                                             'stop it. Holding the extra button always stops it.'),
     'sound_volume': ('sound', '', ''),
     'alert_sound_for': ('alert', '', 'Each alert sounds once, when it starts. An emergency sounds three times.'),
     'sound_quiet_night': ('moon', 'Only warnings during the night hours', ''),
@@ -940,6 +948,10 @@ const pinRow = document.querySelector('[data-when-pin]');
 document.querySelectorAll('select[name=sound_out]').forEach(sel => sel.addEventListener('change', () => {
   if (pinRow) pinRow.hidden = !['pin', 'active'].includes(sel.value);
 }));
+const buttonRows = document.querySelector('[data-when-button]');
+document.querySelectorAll('select[name=button_pin]').forEach(sel => sel.addEventListener('change', () => {
+  if (buttonRows) buttonRows.hidden = sel.value === 'off';
+}));
 const alarmPinRow = document.querySelector('[data-when-alarm-pin]');
 document.querySelectorAll('select[name=alarm_out]').forEach(sel => sel.addEventListener('change', () => {
   if (alarmPinRow) alarmPinRow.hidden = !['pin', 'active'].includes(sel.value);
@@ -1599,6 +1611,13 @@ def sound_tab(current):
                       + '<div class="buttons pad"><button type="button" id="test-alarm">%sTest Alarm</button>'
                         '<button type="button" id="stop-ringing">%sStop Ringing</button></div>'
                         '<button class="save" type="submit">Save</button>' % (icon('alarm'), icon('stop'))))
+    extra = current.get('button_pin') or 'off'
+    keys = auto(card('Buttons', 'grip',
+                     field('button_board', current) + field('button_ringing', current)
+                     + field('button_pin', current)
+                     + '<div data-when-button%s>%s</div>' % ('' if extra != 'off' else ' hidden',
+                                                            field('button_press', current) + field('button_hold', current))
+                     + '<button class="save" type="submit">Save</button>'))
     maker = card('Sound Maker', 'note',
                  '<div id="my-sounds" data-sounds="%s" data-wave="%s"></div>'
                  '<div class="maker" id="maker" hidden>'
@@ -1619,7 +1638,7 @@ def sound_tab(current):
                     ''.join('<option value="%s">%s</option>' % (e(i), e(n)) for i, n, _ in sound.BUILTIN),
                     icon('plus'), icon('plus'), icon('play'), icon('sound'), icon('plus')),
                  'Plays on every speaker')
-    return speaker + alerts + alarm + maker
+    return speaker + alerts + alarm + keys + maker
 
 
 def nav_html(tabs):

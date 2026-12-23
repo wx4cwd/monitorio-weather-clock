@@ -71,6 +71,13 @@ systemctl enable --now avahi-daemon 2>/dev/null || true
 mkdir -p /etc/systemd/network
 install -m 0644 deploy/40-weather-clock-wifi.network /etc/systemd/network/
 [ "$(was /etc/systemd/network/40-weather-clock-wifi.network)" = "$net_was" ] || networkctl reload 2>/dev/null || true
+# The board's button: a short press is the clock's, a long one still shuts
+# down. logind reads this on reload; only when it changed.
+logind_was=$(was /etc/systemd/logind.conf.d/50-weather-clock-logind.conf)
+mkdir -p /etc/systemd/logind.conf.d
+install -m 0644 deploy/50-weather-clock-logind.conf /etc/systemd/logind.conf.d/
+[ "$(was /etc/systemd/logind.conf.d/50-weather-clock-logind.conf)" = "$logind_was" ] \
+  || systemctl reload systemd-logind 2>/dev/null || systemctl kill -s HUP systemd-logind 2>/dev/null || true
 systemctl daemon-reload
 systemctl enable weather-clock weather-clock-update.timer weather-clock-update.path \
   weather-clock-rtc.service weather-clock-rtc-save.timer weather-clock-link.service \
