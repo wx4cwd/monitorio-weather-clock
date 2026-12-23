@@ -225,11 +225,27 @@ SOURCES = [
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="light dark">
+<script>
+// Light unless this browser picked dark; set before the page draws, so it never flashes.
+try { if (localStorage.getItem('wxclock-theme') === 'dark') document.documentElement.dataset.theme = 'dark'; }
+catch (err) {}
+</script>
 <title>Weather Clock</title>
 <style>
-:root { --bg:#0f1216; --bar:#12161b; --card:#171b21; --card2:#1f252e; --line:#262c35; --ink:#e8ecf1;
-        --dim:#8f99a8; --faint:#5d6674; --acc:#4fa3ff; --ok:#3ecf8e; --warn:#f5b84a; --bad:#ff6b6b; }
+:root { --bg:#f4f6f9; --bar:#ffffff; --card:#ffffff; --card2:#eef1f5; --line:#e0e4ea; --ink:#141a21;
+        --dim:#5a6472; --faint:#8b95a3; --acc:#1f6fe0; --ok:#12925e; --warn:#a86a0a; --bad:#d23b3b;
+        --on-acc:#ffffff; --track:#cdd3dc; --knob:#ffffff; --pop:#ffffff; --shadow:rgba(16,24,40,.12);
+        --soft:rgba(31,111,224,.07); color-scheme: light; }
+[data-theme=dark] { --bg:#0f1216; --bar:#12161b; --card:#171b21; --card2:#1f252e; --line:#262c35; --ink:#e8ecf1;
+        --dim:#8f99a8; --faint:#5d6674; --acc:#4fa3ff; --ok:#3ecf8e; --warn:#f5b84a; --bad:#ff6b6b;
+        --on-acc:#04101f; --track:#353d49; --knob:#cfd6df; --pop:#232a33; --shadow:rgba(0,0,0,.45);
+        --soft:rgba(79,163,255,.07); color-scheme: dark; }
+.theme { background: none; border: 1px solid var(--line); width: 34px; height: 34px; padding: 0;
+         justify-content: center; border-radius: 9px; color: var(--dim); flex: none; }
+.theme:hover { color: var(--ink); }
+.theme .moon, [data-theme=dark] .theme .sun { display: none; }
+[data-theme=dark] .theme .moon { display: block; }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--ink);
              font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
@@ -283,7 +299,7 @@ h2 { display: none; margin: 0; font-size: 22px; font-weight: 650; letter-spacing
                 white-space: nowrap; }
 .ctl { display: flex; align-items: center; gap: 10px; flex: none; }
 .grip { color: var(--faint); cursor: grab; touch-action: none; padding: 6px 2px; flex: none; }
-.dragging { background: var(--card2); box-shadow: 0 6px 18px rgba(0,0,0,.45); position: relative; z-index: 2; }
+.dragging { background: var(--card2); box-shadow: 0 6px 18px var(--shadow); position: relative; z-index: 2; }
 .q { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--faint); color: var(--dim);
      font: 700 10.5px/1 inherit; display: inline-grid; place-items: center; margin-left: 6px; vertical-align: 1px;
      background: none; padding: 0; cursor: pointer; }
@@ -300,9 +316,10 @@ select { padding-right: 28px; appearance: none; -webkit-appearance: none; cursor
 input::placeholder { color: var(--faint); }
 .sw { position: relative; width: 44px; height: 26px; flex: none; }
 .sw input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
-.sw span { position: absolute; inset: 0; border-radius: 13px; background: #353d49; transition: .15s; }
+.sw span { position: absolute; inset: 0; border-radius: 13px; background: var(--track); transition: .15s; }
 .sw span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px;
-                  border-radius: 50%; background: #cfd6df; transition: .15s; }
+                  border-radius: 50%; background: var(--knob); transition: .15s;
+                  box-shadow: 0 1px 2px rgba(0,0,0,.2); }
 .sw input:checked + span { background: var(--acc); }
 .sw input:checked + span::after { left: 21px; background: #fff; }
 .sw input:focus-visible + span { outline: 2px solid var(--acc); outline-offset: 2px; }
@@ -312,7 +329,8 @@ input::placeholder { color: var(--faint); }
 .seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .seg span { display: block; padding: 5px 10px; border-radius: 7px; color: var(--dim); font-weight: 500;
             font-size: 13px; white-space: nowrap; }
-.seg input:checked + span { background: var(--card2); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.4); }
+.seg input:checked + span { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px var(--shadow); }
+[data-theme=dark] .seg input:checked + span { background: var(--card2); }
 .seg input:focus-visible + span { outline: 2px solid var(--acc); }
 .swatch { display: flex; gap: 10px; }
 .swatch label { position: relative; width: 24px; height: 24px; }
@@ -322,7 +340,7 @@ input::placeholder { color: var(--faint); }
 .btn, button { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 9px;
                background: var(--card2); border: 1px solid var(--line); color: var(--ink); font: inherit;
                font-weight: 500; font-size: 14px; cursor: pointer; white-space: nowrap; }
-button.pri { background: var(--acc); border-color: var(--acc); color: #04101f; font-weight: 600; }
+button.pri { background: var(--acc); border-color: var(--acc); color: var(--on-acc); font-weight: 600; }
 button.danger { color: var(--bad); }
 button[disabled] { opacity: .5; cursor: default; }
 .save { margin: 0 16px 14px; }
@@ -334,7 +352,7 @@ button[disabled] { opacity: .5; cursor: default; }
 .opt .rd { width: 16px; height: 16px; border-radius: 50%; border: 1.6px solid var(--faint); margin-top: 2px; flex: none; }
 .opt b { display: block; font-weight: 600; font-size: 13.5px; }
 .opt small { display: block; color: var(--dim); font-size: 12px; }
-.opt:has(input:checked) { border-color: var(--acc); background: rgba(79,163,255,.07); }
+.opt:has(input:checked) { border-color: var(--acc); background: var(--soft); }
 .opt:has(input:checked) .rd { border: 5px solid var(--acc); }
 .opt:has(input:focus-visible) { outline: 2px solid var(--acc); }
 .styles .opt { flex-direction: column; align-items: stretch; gap: 8px; }
@@ -376,7 +394,7 @@ button[disabled] { opacity: .5; cursor: default; }
 .net form { padding: 0 16px 14px 44px; display: grid; gap: 10px; }
 .other summary .name { color: var(--acc); }
 .bars { display: inline-flex; gap: 2px; align-items: flex-end; height: 14px; flex: none; }
-.bars i { display: block; width: 3px; background: #3a424e; border-radius: 1px; }
+.bars i { display: block; width: 3px; background: var(--track); border-radius: 1px; }
 .bars i.f { background: var(--ink); }
 .lock { font-size: 12px; flex: none; width: 14px; text-align: center; }
 .charts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 0 16px 12px; }
@@ -393,7 +411,7 @@ button[disabled] { opacity: .5; cursor: default; }
        border: 1px solid var(--line); border-radius: 10px; background: var(--bg); min-width: 0; }
 .snd input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .snd .rd { width: 16px; height: 16px; border-radius: 50%; border: 1.6px solid var(--faint); flex: none; }
-.snd:has(input:checked) { border-color: var(--acc); background: rgba(79,163,255,.07); }
+.snd:has(input:checked) { border-color: var(--acc); background: var(--soft); }
 .snd:has(input:checked) .rd { border: 5px solid var(--acc); }
 .snd:has(input:focus-visible) { outline: 2px solid var(--acc); }
 .snd .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
@@ -415,13 +433,14 @@ button.play .i { width: 14px; height: 14px; fill: currentColor; stroke: none; }
 .mk-note { color: var(--dim); font-size: 13px; }
 .mine { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--line); }
 .mine span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-input[type=time] { color-scheme: dark; background: var(--bg); color: var(--ink); border: 1px solid var(--line);
+input[type=time] { background: var(--bg); color: var(--ink); border: 1px solid var(--line);
                    border-radius: 9px; padding: 7px 10px; font: inherit; font-size: 14.5px; }
 @media (max-width: 520px) { .sounds { grid-template-columns: minmax(0, 1fr); }
+  .row .ctl select { max-width: 150px; }
   .step { grid-template-columns: 18px minmax(0, 1fr) 76px 70px 32px; gap: 6px; } }
-.toast { position: fixed; left: 50%; top: 14px; transform: translate(-50%, -80px); background: #232a33;
+.toast { position: fixed; left: 50%; top: 14px; transform: translate(-50%, -80px); background: var(--pop);
          border: 1px solid var(--line); padding: 9px 14px; border-radius: 10px; display: flex; gap: 8px;
-         align-items: center; font-weight: 500; box-shadow: 0 8px 24px rgba(0,0,0,.45); transition: .2s; z-index: 20; }
+         align-items: center; font-weight: 500; box-shadow: 0 8px 24px var(--shadow); transition: .2s; z-index: 20; }
 .toast.on { transform: translate(-50%, 0); }
 .toast .i { color: var(--ok); }
 .toast.bad .i { color: var(--bad); }
@@ -445,7 +464,8 @@ input[type=time] { color-scheme: dark; background: var(--bg); color: var(--ink);
 </style></head><body>
 <script>document.body.className = 'js';</script>
 <div class="top">%%LOGO%%<div><b>Weather Clock</b><small>%%NAME%%</small></div>
-<div class="pill"><span class="dot %%WXSTATE%%" id="wx-dot"></span><span id="wx-pill">%%WXPILL%%</span></div></div>
+<div class="pill"><span class="dot %%WXSTATE%%" id="wx-dot"></span><span id="wx-pill">%%WXPILL%%</span></div>
+<button type="button" class="theme" id="theme" title="Dark Theme" aria-label="Dark Theme">%%SUN%%%%MOON%%</button></div>
 <div class="shell">
 <aside class="side">
 <div class="lcd"><canvas id="glass" width="%%CW%%" height="%%CH%%" role="img" aria-label="%%ALT%%"></canvas></div>
@@ -459,6 +479,19 @@ input[type=time] { color-scheme: dark; background: var(--bg); color: var(--ink);
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite">%%CHECK%%<span>Saved</span></div>
 <script>
+(function () {
+  const b = document.getElementById('theme'), root = document.documentElement;
+  function label() {
+    const t = root.dataset.theme === 'dark' ? 'Light Theme' : 'Dark Theme';
+    b.title = t; b.setAttribute('aria-label', t);
+  }
+  label();
+  b.addEventListener('click', () => {
+    if (root.dataset.theme === 'dark') delete root.dataset.theme; else root.dataset.theme = 'dark';
+    try { localStorage.setItem('wxclock-theme', root.dataset.theme || 'light'); } catch (err) {}
+    label();
+  });
+})();
 // Draws the screen dot for dot: the same character codes the box sends it,
 // the chip's own font for codes 32-255, the box's custom shapes for 0-7.
 const FONT = %%FONT%%;
@@ -668,7 +701,7 @@ function chart(name, unit, t, series, colors) {
     let d = '', pen = false;
     s.forEach((v, i) => { if (v == null) { pen = false; return; }
       d += (pen ? 'L' : 'M') + x(t[i]).toFixed(1) + ' ' + y(v).toFixed(1); pen = true; });
-    return '<path d="' + d + '" fill="none" stroke="' + colors[k] + '" stroke-width="2" stroke-linejoin="round" ' +
+    return '<path d="' + d + '" fill="none" style="stroke:' + colors[k] + '" stroke-width="2" stroke-linejoin="round" ' +
            'stroke-linecap="round" vector-effect="non-scaling-stroke"' + (k ? ' stroke-dasharray="3 3"' : '') + '/>';
   }).join('');
   const now = series[0].filter(v => v != null).pop();
@@ -684,9 +717,9 @@ async function today() {
   if (!charts) return;
   try {
     const h = await (await fetch('/history', {cache: 'no-store'})).json();
-    const html = chart('Temperature', h.units.temp, h.t, [h.temp], ['#4fa3ff']) +
-                 chart('Wind and Gusts', h.units.wind, h.t, [h.wind, h.gust], ['#3ecf8e', '#8f99a8']) +
-                 chart('Pressure', h.units.pressure, h.t, [h.pressure], ['#f5b84a']);
+    const html = chart('Temperature', h.units.temp, h.t, [h.temp], ['var(--acc)']) +
+                 chart('Wind and Gusts', h.units.wind, h.t, [h.wind, h.gust], ['var(--ok)', 'var(--dim)']) +
+                 chart('Pressure', h.units.pressure, h.t, [h.pressure], ['var(--warn)']);
     charts.innerHTML = html || '';
     charts.hidden = !html;
     const rec = document.getElementById('records');
@@ -1348,6 +1381,8 @@ def page(current, state, saved=False, find='', results=None, error=None, status=
     look = LOOKS.get(current.get('lcd_look'), LOOKS['positive'])
     fill = {
         'LOGO': icon('weather'),
+        'SUN': icon('moon', 'i sun'),     # shown in light: press for dark
+        'MOON': icon('sun', 'i moon'),    # shown in dark: press for light
         'CHECK': icon('check'),
         'NAME': e(facts.get('name') or ''),
         'WXSTATE': e(wx.get('state', '')),

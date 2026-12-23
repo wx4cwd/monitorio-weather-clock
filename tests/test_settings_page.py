@@ -185,3 +185,16 @@ class Page(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Theme(unittest.TestCase):
+    def test_the_page_opens_light_and_offers_dark(self):
+        from weatherclock import web
+        page = web.PAGE
+        light, dark = page.index(':root {'), page.index('[data-theme=dark] {')
+        self.assertIn('--bg:#f4f6f9', page[light:dark])                 # light is the plain default
+        self.assertIn('--bg:#0f1216', page[dark:])
+        # Dark only when this browser chose it, applied before the page draws.
+        self.assertLess(page.index("localStorage.getItem('wxclock-theme') === 'dark'"), page.index('<style>'))
+        self.assertIn('id="theme"', page)
+        self.assertIn('aria-label="Dark Theme"', page)
