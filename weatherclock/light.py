@@ -13,10 +13,17 @@ included; that is the person's choice and the settings page says so.
 # Each color as how hard to drive the red, green and blue pins, 0-1, before
 # gamma. Warm white and purple only look right on a dimming backlight; on
 # plain on/off pins they come out as the nearest of the eight.
+#
+# The mixed colors are the ones tuned by eye on a monitor-io backlight with
+# the Color Tuner until the glass matched the settings page (Dec 2026). Its
+# green LED is the strongest of the three, so every color with green in it
+# drives green below full, and blue takes a little green to read as the
+# page's blue rather than a deep violet. Full red, green and blue alone are
+# left as they are: there is nothing to balance in one LED.
 RGB = {
-    'off': (0, 0, 0), 'red': (1, 0, 0), 'green': (0, 1, 0), 'blue': (0, 0, 1),
-    'yellow': (1, 1, 0), 'cyan': (0, 1, 1), 'magenta': (1, 0, 1), 'white': (1, 1, 1),
-    'warm': (1, 0.55, 0.22), 'purple': (0.45, 0, 1), 'cycle': (1, 1, 1), 'orange': (1, 0.3, 0),
+    'off': (0, 0, 0), 'red': (1, 0, 0), 'green': (0, 1, 0), 'blue': (0, 0.65, 1),
+    'yellow': (1, 0.65, 0), 'cyan': (0, 0.72, 1), 'magenta': (1, 0, 1), 'white': (1, 0.8, 1),
+    'warm': (1, 0.75, 0.65), 'purple': (0.65, 0, 1), 'cycle': (1, 1, 1), 'orange': (1, 0.35, 0),
 }
 
 EFFECTS = ('steady', 'flash', 'breathe')

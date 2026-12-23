@@ -95,7 +95,7 @@ class Effects(unittest.TestCase):
         g.take(light.make('white', cfg(change_effect='instant')).spec, 0)
         g.at(0, 0)
         g.take(light.make('off', cfg(change_effect='fade', fade_seconds=1)).spec, 10)
-        self.assertEqual(g.at(10, 0), (1, 1, 1))
+        self.assertEqual(g.at(10, 0), tuple(light.RGB['white']))
         mid = g.at(10.5, 0)[0]
         self.assertTrue(0.3 < mid < 0.7, mid)
         self.assertEqual(g.at(11.1, 0), (0, 0, 0))
@@ -177,7 +177,8 @@ class Dimming(unittest.TestCase):
     def test_full_and_off_are_held_without_pulsing(self):
         for level, want in ((1.0, (True,) * 3), (0.0, (False,) * 3)):
             pins = Pins(self.fake.clock)
-            glow.run(pins, glow.Glow(), [light.make('white', cfg(change_effect='instant'), level=level).spec],
+            full = dict(light.make('white', cfg(change_effect='instant'), level=level).spec, rgb=[1, 1, 1])
+            glow.run(pins, glow.Glow(), [full],
                      cycles=3, clock=self.fake.clock)
             self.assertEqual({s for _, s in pins.log}, {want})
 
@@ -244,9 +245,9 @@ if __name__ == '__main__':
 class ColorBalance(unittest.TestCase):
     def test_turning_one_led_down_tints_every_color_including_cycle_and_sunrise(self):
         c = cfg(balance_green=80, change_effect='instant')
-        self.assertEqual(glow.wave(light.make('white', c).spec, 0, 0), (1.0, 0.8, 1.0))
+        self.assertAlmostEqual(glow.wave(light.make('white', c).spec, 0, 0)[1], light.RGB['white'][1] * 0.8)
         warm = glow.wave(light.make('warm', c).spec, 0, 0)
-        self.assertAlmostEqual(warm[1], 0.55 * 0.8)
+        self.assertAlmostEqual(warm[1], light.RGB['warm'][1] * 0.8)
         cyc = glow.wave(light.make('cycle', c).spec, 10, 0)              # a third of the way: green
         self.assertAlmostEqual(cyc[1], 0.8)
         sun = glow.wave(light.sunrise(c, 0, 100).spec, 0, 100)
@@ -274,6 +275,17 @@ class ColorBalance(unittest.TestCase):
 
 
 class ColorTuner(unittest.TestCase):
+    def test_a_fresh_clock_starts_with_the_mixes_tuned_on_the_real_backlight(self):
+        tuned = {'white': [100, 80, 100], 'warm': [100, 75, 65], 'blue': [0, 65, 100],
+                 'purple': [65, 0, 100], 'orange': [100, 35, 0], 'yellow': [100, 65, 0],
+                 'cyan': [0, 72, 100]}
+        fresh = cfg(change_effect='instant')
+        for name, rgb in tuned.items():
+            self.assertEqual(light.make(name, fresh).spec['rgb'], [v / 100 for v in rgb], name)
+            # and a clock that saved the same mix looks exactly the same
+            self.assertEqual(light.make(name, cfg(color_mix={name: rgb})).spec['rgb'],
+                             light.make(name, fresh).spec['rgb'], name)
+
     def test_each_color_keeps_its_own_mix(self):
         c = cfg(color_mix={'purple': [60, 0, 90]}, change_effect='instant')
         self.assertEqual(light.make('purple', c).spec['rgb'], [0.6, 0.0, 0.9])
