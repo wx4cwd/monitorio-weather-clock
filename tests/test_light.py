@@ -84,9 +84,11 @@ class Effects(unittest.TestCase):
 
     def test_breathe_goes_dim_and_bright_once_a_period(self):
         spec = light.make('white', cfg(breathe_seconds=2), effect='breathe').spec
-        self.assertLess(glow.wave(spec, 0, 0)[0], 0.1)
+        self.assertAlmostEqual(glow.wave(spec, 0, 0)[0], 0.10)          # down to 10%, never dark
         self.assertGreater(glow.wave(spec, 1, 0)[0], 0.99)
-        self.assertLess(glow.wave(spec, 2, 0)[0], 0.1)
+        self.assertAlmostEqual(glow.wave(spec, 2, 0)[0], 0.10)
+        lowest = min(glow.wave(spec, t / 100, 0)[0] for t in range(400))
+        self.assertGreaterEqual(lowest, 0.0999)
 
     def test_a_change_fades_from_what_was_showing(self):
         g = glow.Glow()
@@ -161,7 +163,16 @@ class Dimming(unittest.TestCase):
         glow.run(pins, g, [spec], cycles=60, clock=self.fake.clock)
         on = sum(b - a for (a, s), (b, _) in zip(pins.log, pins.log[1:]) if s[0])
         total = pins.log[-1][0] - pins.log[0][0]
-        self.assertAlmostEqual(on / total, 0.5 ** glow.GAMMA, delta=0.01)
+        want = glow.MIN_DUTY + (1 - glow.MIN_DUTY) * 0.5 ** glow.GAMMA
+        self.assertAlmostEqual(on / total, want, delta=0.01)
+
+    def test_a_dim_light_never_pulses_shorter_than_the_pins_can_keep_steady(self):
+        # 10% after gamma is a 30 us pulse, about one pin write: it flickered.
+        for level in (0.01, 0.1, 0.2):
+            d = glow.duties((level, level, level))[0]
+            self.assertGreaterEqual(d * (1 / glow.HZ), 0.0001)            # 100 us
+        self.assertEqual(glow.duties((0, 0, 0)), [0.0, 0.0, 0.0])        # off stays off
+        self.assertLess(glow.duties((0.1,) * 3)[0], glow.duties((0.2,) * 3)[0])   # and still in order
 
     def test_full_and_off_are_held_without_pulsing(self):
         for level, want in ((1.0, (True,) * 3), (0.0, (False,) * 3)):

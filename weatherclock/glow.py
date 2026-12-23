@@ -13,7 +13,7 @@ should change (light.py's spec); it animates from there by itself.
 
   steady   the color at its level
   flash    on for `on` seconds, off for `off`
-  breathe  dim to bright and back, once every `period` seconds
+  breathe  10% to full and back, once every `period` seconds
   cycle    every hue in turn, once every `period` seconds
   sunrise  dark red to warm white between `from` and `to` (wall-clock time)
 
@@ -37,6 +37,11 @@ HZ = 200
 GAMMA = 2.2           # eyes see light on a curve: half the time on looks far brighter than half
 SPIN = 0.00015        # wait the last 150 us out on the clock rather than trusting sleep
 LOWEST = 0.003        # below this a pin is off, above 1 - this it is on: no pulses
+# The shortest pulse, as a share of the 5 ms: 100 us. A pin write takes about
+# 35 us and wobbles by a few, so a 30 us pulse (10% brightness after gamma)
+# came out as visible flicker; anything lit is at least this much on.
+MIN_DUTY = 0.02
+BREATHE_LOW = 0.10    # a breath bottoms out at 10% and never goes dark
 
 SUNRISE = ((0.0, (1.0, 0.05, 0.0)), (0.5, (1.0, 0.35, 0.05)), (0.8, (1.0, 0.55, 0.22)), (1.0, (1.0, 0.75, 0.5)))
 
@@ -58,7 +63,7 @@ def wave(spec, t, wall):
         level *= 1.0 if t % (on + off) < on else 0.0
     elif effect == 'breathe':
         p = max(0.3, float(spec.get('period', 3)))
-        level *= 0.08 + 0.92 * (0.5 - 0.5 * math.cos(2 * math.pi * t / p))
+        level *= BREATHE_LOW + (1 - BREATHE_LOW) * (0.5 - 0.5 * math.cos(2 * math.pi * t / p))
     elif effect == 'cycle':
         p = max(1.0, float(spec.get('period', 30)))
         r, g, b = colorsys.hsv_to_rgb((t / p) % 1.0, 1.0, 1.0)
@@ -110,7 +115,13 @@ class Glow:
 
 
 def duties(rgb):
-    return [min(1.0, max(0.0, c)) ** GAMMA for c in rgb]
+    """Each pin's share of the 5 ms: gamma, then lifted so anything lit gets
+    at least MIN_DUTY. Off stays off."""
+    out = []
+    for c in rgb:
+        c = min(1.0, max(0.0, c))
+        out.append(0.0 if c < 0.005 else MIN_DUTY + (1 - MIN_DUTY) * c ** GAMMA)
+    return out
 
 
 class Pins:
@@ -132,22 +143,35 @@ class Pins:
                 from gpiod.line import Direction, Value
                 req = gpiod.request_lines(chip, consumer='weather-clock-light', config={
                     tuple(offs): gpiod.LineSettings(direction=Direction.OUTPUT)})
-                def write(vals, req=req, offs=offs, Value=Value):
-                    req.set_values({o: Value.ACTIVE if v else Value.INACTIVE for o, v in zip(offs, vals)})
+                prepare = (lambda offs, Value: lambda vals: {o: Value.ACTIVE if v else Value.INACTIVE
+                                                             for o, v in zip(offs, vals)})(offs, Value)
+                write = req.set_values
             else:                                                    # libgpiod 1.x
                 lines = gpiod.Chip(chip).get_lines(offs)
                 lines.request(consumer='weather-clock-light', type=gpiod.LINE_REQ_DIR_OUT)
-                def write(vals, lines=lines):
-                    lines.set_values([1 if v else 0 for v in vals])
-            self.groups.append((write, idx))
+                prepare = lambda vals: [1 if v else 0 for v in vals]
+                write = lines.set_values
+            self.groups.append((write, prepare, idx))
         self.last = None
+        self._ready = {}
+
+    def ready(self, on):
+        """Everything a switch to `on` needs, worked out ahead: the switch
+        itself is then one call per chip, so the pulse it ends is the length
+        it was timed to be."""
+        on = tuple(bool(x) for x in on)
+        got = self._ready.get(on)
+        if got is None:
+            got = self._ready[on] = (on, [(write, prepare([(not on[i]) if self.low else on[i] for i in idx]))
+                                          for write, prepare, idx in self.groups])
+        return got
 
     def set(self, on):
-        on = tuple(bool(x) for x in on)
+        on, calls = on if isinstance(on, tuple) and len(on) == 2 and isinstance(on[1], list) else self.ready(on)
         if on == self.last:
             return
-        for write, idx in self.groups:
-            write([(not on[i]) if self.low else on[i] for i in idx])
+        for write, arg in calls:
+            write(arg)
         self.last = on
 
 
@@ -176,10 +200,14 @@ def run(pins, glow, inbox, clock=time.perf_counter, wall=time.time, cycles=None)
             pins.set([x >= 1 - LOWEST for x in d])
             time.sleep(0.02 if not glow.still(now) else 0.05)
             continue
-        pins.set([x > LOWEST for x in d])
-        for edge in sorted({round(x, 4) for x, p in zip(d, partial) if p}):
-            _wait_until(now + edge * period, clock)
-            pins.set([x > LOWEST and (x >= 1 - LOWEST or round(x, 4) > edge) for x in d])
+        ready = getattr(pins, 'ready', lambda on: on)
+        edges = [(edge, ready([x > LOWEST and (x >= 1 - LOWEST or round(x, 4) > edge) for x in d]))
+                 for edge in sorted({round(x, 4) for x, p in zip(d, partial) if p})]
+        pins.set(ready([x > LOWEST for x in d]))
+        lit = clock()               # timed from when the pins went on, not from when asked
+        for edge, state in edges:
+            _wait_until(lit + edge * period, clock)
+            pins.set(state)
         _wait_until(now + period, clock)
 
 
