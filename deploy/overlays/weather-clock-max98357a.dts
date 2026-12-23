@@ -1,0 +1,54 @@
+/*
+ * A MAX98357A I2S amp on the Orange Pi One's header (H3 I2S0):
+ *   BCLK  header 27 (PA19)    LRC  header 28 (PA18)    DIN  header 37 (PA20)
+ *   VIN   header 4  (5 V)     GND  header 39
+ * PA21 (header 26) is the I2S input and is claimed with the group, unused.
+ * PA20 is also where the monitor-io screen's D4 is wired: move that wire to
+ * header 32 (PG8) and set "d4": "PG8" in /etc/weather-clock.json first.
+ *
+ * Install: armbian-add-overlay weather-clock-max98357a.dts, then reboot.
+ * The amp then shows as an ALSA card named max98357a, which the clock's
+ * "USB Sound Adapter" output plays through (it takes the first card that
+ * is not HDMI).
+ */
+/dts-v1/;
+/plugin/;
+
+/ {
+	compatible = "allwinner,sun8i-h3";
+
+	fragment@0 {
+		target-path = "/";
+		__overlay__ {
+			max98357a: max98357a {
+				compatible = "maxim,max98357a";
+				#sound-dai-cells = <0>;
+				status = "okay";
+			};
+
+			sound-max98357a {
+				compatible = "simple-audio-card";
+				simple-audio-card,name = "max98357a";
+				simple-audio-card,format = "i2s";
+				status = "okay";
+
+				simple-audio-card,cpu {
+					sound-dai = <&i2s0>;
+				};
+
+				simple-audio-card,codec {
+					sound-dai = <&max98357a>;
+				};
+			};
+		};
+	};
+
+	fragment@1 {
+		target = <&i2s0>;
+		__overlay__ {
+			pinctrl-names = "default";
+			pinctrl-0 = <&i2s0_pins>;
+			status = "okay";
+		};
+	};
+};
