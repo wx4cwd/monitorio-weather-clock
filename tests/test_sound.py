@@ -354,3 +354,12 @@ class SoundCard(unittest.TestCase):
             time.sleep(0.01)
         capped = sent[0].stdin.getvalue()
         self.assertEqual(capped, sound.wav_for('double-burst', [], 75))
+
+
+class Volume(unittest.TestCase):
+    def test_volume_goes_in_five_percent_steps(self):
+        self.assertEqual(settings.clean({'sound_volume': 85}), {'sound_volume': 85})
+        self.assertEqual(settings.clean({'sound_volume': 5}), {'sound_volume': 5})
+        self.assertEqual(settings.clean({'sound_volume': 75}), {'sound_volume': 75})   # what was saved before
+        self.assertEqual(settings.clean({'sound_volume': 7}), {})
+        self.assertEqual(settings.clean({'sound_volume': 0}), {})

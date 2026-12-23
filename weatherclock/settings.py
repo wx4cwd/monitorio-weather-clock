@@ -137,7 +137,7 @@ CHOICES = {
     'button_press': [('next', 'Next Screen'), ('light', 'Backlight Off/On'), ('alarm', 'Alarm On/Off'), ('nothing', 'Nothing')],
     'button_hold': [('next', 'Next Screen'), ('light', 'Backlight Off/On'), ('alarm', 'Alarm On/Off'), ('nothing', 'Nothing')],
     'button_ringing': [('snooze', 'Snooze 9 Minutes'), ('stop', 'Stop')],
-    'sound_volume': [(25, '25%'), (50, '50%'), (75, '75%'), (100, '100%')],
+    'sound_volume': [(v, '%d%%' % v) for v in range(5, 101, 5)],
     'alert_sound_for': [('off', 'Off'), ('warning', 'Warnings'), ('watch', 'Watches'), ('advisory', 'All')],
     'sound_quiet_night': [(True, 'On'), (False, 'Off')],
     'alarm_on': [(True, 'On'), (False, 'Off')],

@@ -202,7 +202,8 @@ ROW = {
     'button_hold': ('grip', 'Held for two seconds', ''),
     'button_ringing': ('alarm', 'Any button', 'Snooze rings again in 9 minutes; press again while snoozed to '
                                              'stop it. Holding the extra button always stops it.'),
-    'sound_volume': ('sound', '', ''),
+    'sound_volume': ('sound', '', 'A MAX98357A amp on the header never plays above 75%, whatever this '
+                                             'says: full volume through it can knock the board\'s power over.'),
     'alert_sound_for': ('alert', '', 'Each alert sounds once, when it starts. An emergency sounds three times.'),
     'sound_quiet_night': ('moon', 'Only warnings during the night hours', ''),
     'alarm_on': ('alarm', '', ''),
@@ -220,7 +221,7 @@ SWITCH = {'sound_quiet_night', 'alarm_on', 'davis_live', 'alarm_rain', 'alarm_pr
           'show_lights', 'lights_hide_off', 'lights_away'}
 SEGMENT = {'help_text', 'brightness', 'night_level', 'change_effect', 'fade_seconds', 'effect_emergency', 'effect_warning',
            'effect_watch', 'effect_advisory', 'flash_on', 'flash_off', 'breathe_seconds', 'cycle_seconds',
-           'alarm_light', 'sunrise_minutes', 'long_text', 'scroll_step', 'sound_volume', 'alert_sound_for', 'alarm_days', 'temp_unit', 'temp_decimals', 'rain_unit', 'pressure_unit', 'forecast_days',
+           'alarm_light', 'sunrise_minutes', 'long_text', 'scroll_step', 'alert_sound_for', 'alarm_days', 'temp_unit', 'temp_decimals', 'rain_unit', 'pressure_unit', 'forecast_days',
            'lights_next'}
 SWATCH = {'lights_late_color': {'blue': '#4f7fe6', 'green': '#46c46c', 'white': '#e4ecef'}}
 
