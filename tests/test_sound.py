@@ -110,19 +110,36 @@ class Player(unittest.TestCase):
         self.assertTrue(self.started[0].done)
         self.assertTrue(self.player.playing())
 
+    def test_the_alarm_can_ring_on_a_piezo_of_its_own_while_alerts_play_on_usb(self):
+        cfg = {'sound_out': 'usb', 'sound_volume': 50, 'alarm_out': 'pin', 'alarm_pin': 'PA13'}
+        self.assertIsNone(self.player.play('alarm-clock', cfg, use='alarm'))
+        self.assertEqual(self.started[0].args[1:6], ['-m', 'weatherclock.sound', 'pin', 'PA13', '50'])
+
+    def test_same_as_weather_alerts_rings_the_alarm_on_the_alerts_speaker(self):
+        cfg = {'sound_out': 'pin', 'sound_pin': 'PA6', 'sound_volume': 50, 'alarm_out': 'same', 'alarm_pin': 'PA13'}
+        self.player.play('alarm-clock', cfg, use='alarm')
+        self.assertEqual(self.started[0].args[4], 'PA6')
+
+    def test_an_alarm_set_to_no_sound_stays_silent_whatever_the_alerts_use(self):
+        cfg = {'sound_out': 'pin', 'alarm_out': 'off'}
+        self.assertEqual(self.player.play('alarm-clock', cfg, use='alarm'), 'Pick a speaker first')
+        self.assertEqual(self.started, [])
+        self.assertIsNone(self.player.play('weather-radio', cfg))          # alerts still play
+
 
 class Ringing(unittest.TestCase):
     def setUp(self):
         self.clock = [0.0]
-        self.played = []
+        self.played, self.uses = [], []
         test = self
 
         class P:
             def playing(self):
                 return False
 
-            def play(self, sid, cfg, steps=None):
+            def play(self, sid, cfg, steps=None, use='alerts'):
                 test.played.append(sid)
+                test.uses.append(use)
 
             def stop(self):
                 test.played.append('stop')
@@ -149,6 +166,11 @@ class Ringing(unittest.TestCase):
         self.tick(self.alerts(('Tornado Watch', 'watch'), ('Tornado Warning', 'warning')))
         self.assertEqual(self.played, ['weather-radio'])
 
+    def test_an_alert_plays_on_the_alerts_speaker(self):
+        self.tick(self.alerts())
+        self.tick(self.alerts(('Tornado Warning', 'warning')))
+        self.assertEqual(self.uses, ['alerts'])
+
     def test_an_emergency_sounds_three_times(self):
         self.tick(self.alerts())
         for _ in range(5):
@@ -169,6 +191,7 @@ class Ringing(unittest.TestCase):
         self.ring.tick(None, cfg, MON_630)
         self.assertTrue(self.ring.ringing)
         self.assertEqual(self.played, ['alarm-clock'])
+        self.assertEqual(self.uses, ['alarm'])                       # on the alarm's own speaker
         self.clock[0] += 61
         self.ring.tick(None, cfg, MON_630.replace(minute=31))
         self.assertFalse(self.ring.ringing)
@@ -196,6 +219,8 @@ class Saving(unittest.TestCase):
                                          'alarm_time': '06:45'}),
                          {'alert_sound': 'weather-radio', 'alarm_sound': 'custom:2', 'alarm_time': '06:45'})
         self.assertEqual(settings.clean({'alert_sound': '../../etc/passwd', 'alarm_time': '25:00'}), {})
+        self.assertEqual(settings.clean({'alarm_out': 'pin', 'alarm_pin': 'PA13'}), {'alarm_out': 'pin', 'alarm_pin': 'PA13'})
+        self.assertEqual(settings.clean({'alarm_out': 'loud', 'alarm_pin': 'PA7'}), {})   # PA7 drives the screen
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -207,12 +232,13 @@ class Page(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         self.live = settings.Settings({}, os.path.join(self.dir.name, 'settings.json'))
-        self.asked, self.stopped = [], []
+        self.asked, self.stopped, self.uses = [], [], []
         test = self
 
         class P:
-            def play(self, sid, cfg, steps=None):
+            def play(self, sid, cfg, steps=None, use='alerts'):
                 test.asked.append((sid, steps))
+                test.uses.append(use)
                 return None
 
         class R:
@@ -253,6 +279,18 @@ class Page(unittest.TestCase):
         self.assertEqual(self.asked, [('double-burst', None), ('', [[880, 200]])])
         self.assertEqual(self.post('/sound/play', {'steps': '[[880, 99999]]'})[0], 400)
         self.assertEqual(len(self.asked), 2)
+
+    def test_the_alarm_s_play_buttons_use_the_alarm_s_speaker(self):
+        self.live.update({'sound_out': 'usb', 'alarm_out': 'pin'})
+        page = self.get('/')[1].decode()
+        self.assertIn('name="alarm_out"', page)
+        self.assertIn('data-clock="alarm-clock" data-use="alarm"', page)
+        self.assertIn('data-clock="weather-radio" data-use="alerts"', page)
+        recorded = self.get('/sounds/weather-radio.wav')[1]
+        self.assertNotEqual(self.get('/sounds/weather-radio.wav?use=alarm')[1], recorded)   # the piezo's tones
+        self.post('/sound/play', {'id': 'alarm-clock', 'use': 'alarm'})
+        self.post('/sound/play', {'id': 'weather-radio'})
+        self.assertEqual(self.uses, ['alarm', 'alerts'])
 
     def test_stop_ends_the_alarm(self):
         self.assertEqual(self.post('/sound/stop', {}), (200, {'ok': True}))

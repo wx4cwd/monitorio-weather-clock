@@ -63,6 +63,25 @@ BUILTIN_IDS = [b[0] for b in BUILTIN]
 ALARM_CLOCK = ([[2048, 90], [0, 60]] * 4)[:-1] + [[0, 500]]
 
 FREE_PINS = ['PA6', 'PA13', 'PA14', 'PA18', 'PA19', 'PA21', 'PC0', 'PC1', 'PC2', 'PC3', 'PC4', 'PD14', 'PG8']
+
+# Where each free pin is on the Orange Pi One's 40-pin header (pin 1 has the
+# arrow), so the page can say where to wire it rather than a chip name.
+HEADER_PIN = {'PA6': 7, 'PA13': 8, 'PA14': 10, 'PA18': 28, 'PA19': 27, 'PA21': 26, 'PC0': 19, 'PC1': 21,
+              'PC2': 23, 'PC3': 24, 'PC4': 16, 'PD14': 12, 'PG8': 32}
+
+OUTS = ('off', 'usb', 'pin', 'pwm', 'active')
+
+
+def output(cfg, use='alerts'):
+    """(how, pin) for weather alerts or the alarm. The alarm can have a
+    speaker of its own (a piezo by the bed, say, while alerts go to the
+    louder speaker); 'same' plays it wherever the alerts play."""
+    if use == 'alarm':
+        how = cfg.get('alarm_out') or 'same'
+        if how != 'same':
+            return (how if how in OUTS else 'off'), cfg.get('alarm_pin') or 'PA13'
+    how = cfg.get('sound_out') or 'off'
+    return (how if how in OUTS else 'off'), cfg.get('sound_pin') or 'PA6'
 MAX_STEPS = 128
 MAX_MS = 15000
 MIN_HZ, MAX_HZ = 100, 5000
@@ -235,10 +254,11 @@ class Player:
             except subprocess.TimeoutExpired:
                 p.kill()
 
-    def play(self, sound_id, cfg, steps=None):
+    def play(self, sound_id, cfg, steps=None, use='alerts'):
         """Play a sound by id (or the given steps, for the sound maker's
-        Preview). Answers why it could not, or None."""
-        how = cfg.get('sound_out') or 'off'
+        Preview), on the alerts' speaker or the alarm's. Answers why it
+        could not, or None."""
+        how, pin = output(cfg, use)
         if how == 'off':
             return 'Pick a speaker first'
         custom = cfg.get('custom_sounds') or []
@@ -258,7 +278,6 @@ class Player:
             steps = steps or steps_for(sound_id, custom)
             if not steps:
                 return 'No such sound'
-            pin = cfg.get('sound_pin') or 'PA6'
             p = self._run([sys.executable, '-m', 'weatherclock.sound', how, pin, str(volume), json.dumps(steps)],
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                           cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

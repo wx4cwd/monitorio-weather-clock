@@ -235,6 +235,15 @@ The Orange Pi One has no headphone jack, so the speaker is one of:
 | Pin PA5: Hardware Tone | The same, on PA5 | Cleaner tones |
 | Pin: Active Buzzer | An active buzzer on a free pin | The rhythm, at the buzzer's own pitch |
 
+**The pin's place on the header** shows beside its name in the Pin list
+(PA6 is header pin 7). Wire the other side to any free ground pin.
+
+**The alarm can have a speaker of its own.** Alarm Plays Through, on the
+Alarm Clock card, picks it: Same as Weather Alerts (the default), any of the
+choices above on its own pin, or No Sound for a wake light alone. A passive
+piezo by the bed on PA13 (header pin 8), say, while alerts play on a louder
+speaker. Volume is shared.
+
 **Hardware Tone** uses the H3's own PWM, which comes out on PA5, the serial
 console's input. To use it, turn the console off and the PWM add-on on in
 `/boot/armbianEnv.txt` (`console=display`, and add `pwm` to `overlays=`),

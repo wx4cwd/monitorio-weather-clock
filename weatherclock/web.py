@@ -189,6 +189,10 @@ ROW = {
                               'PA5 makes the cleanest tones, but needs the PWM add-on and the serial console '
                               'off (see the README).'),
     'sound_pin': ('cable', 'Where the buzzer or amp is wired', ''),
+    'alarm_out': ('alarm', '', 'The alarm can ring on a speaker of its own, such as a piezo by the bed, while '
+                              'weather alerts play on the louder speaker. Same as Weather Alerts uses the '
+                              'Speaker card above.'),
+    'alarm_pin': ('cable', 'Where the alarm\'s buzzer is wired', ''),
     'sound_volume': ('sound', '', ''),
     'alert_sound_for': ('alert', '', 'Each alert sounds once, when it starts. An emergency sounds three times.'),
     'sound_quiet_night': ('moon', 'Only warnings during the night hours', ''),
@@ -841,10 +845,11 @@ setInterval(today, 300000);
 
 // Sound: hear a sound here as the clock's speaker plays it, or on the clock.
 let hearing = null;
-document.querySelectorAll('button.play').forEach(b => b.addEventListener('click', ev => {
+document.querySelectorAll('button.play[data-sound]').forEach(b => b.addEventListener('click', ev => {
   ev.preventDefault();
   if (hearing) hearing.pause();
-  hearing = new Audio('/sounds/' + encodeURIComponent(b.dataset.sound) + '.wav');
+  hearing = new Audio('/sounds/' + encodeURIComponent(b.dataset.sound) + '.wav'
+                      + (b.dataset.use === 'alarm' ? '?use=alarm' : ''));
   hearing.play().catch(() => {});
 }));
 async function onClock(pairs) {
@@ -854,7 +859,8 @@ async function onClock(pairs) {
     toast(r.ok, r.ok ? 'Playing on the clock' : t.error);
   } catch (e) { toast(false, 'Not sent'); }
 }
-document.querySelectorAll('[data-clock]').forEach(b => b.addEventListener('click', () => onClock([['id', b.dataset.clock]])));
+document.querySelectorAll('[data-clock]').forEach(b => b.addEventListener('click',
+  () => onClock([['id', b.dataset.clock], ['use', b.dataset.use || 'alerts']])));
 async function testOnClock(path, pairs, said) {
   try {
     const r = await fetch(path, {method: 'POST', body: new URLSearchParams(pairs)});
@@ -933,6 +939,10 @@ if (stopRing) stopRing.addEventListener('click', async () => {
 const pinRow = document.querySelector('[data-when-pin]');
 document.querySelectorAll('select[name=sound_out]').forEach(sel => sel.addEventListener('change', () => {
   if (pinRow) pinRow.hidden = !['pin', 'active'].includes(sel.value);
+}));
+const alarmPinRow = document.querySelector('[data-when-alarm-pin]');
+document.querySelectorAll('select[name=alarm_out]').forEach(sel => sel.addEventListener('change', () => {
+  if (alarmPinRow) alarmPinRow.hidden = !['pin', 'active'].includes(sel.value);
 }));
 
 // The sound maker: notes (a pitch and a length) and pauses, kept as steps.
@@ -1541,20 +1551,21 @@ def system_tab(current, status, facts, can_restart):
     return ''.join(parts)
 
 
-def sound_picker(key, current):
+def sound_picker(key, current, use='alerts'):
     """A sound for `key`: every sound, each with a button that plays it here
     in the browser as the clock's speaker would, and one that plays it on the
-    clock."""
+    clock, both on the speaker `use` plays through (the alerts' or the
+    alarm's)."""
     have = current.get(key)
     rows = []
     for sid, name in sound.choices(current.get('custom_sounds')):
         rows.append('<label class="snd"><input type="radio" name="%s" value="%s"%s>'
                     '<span class="rd"></span><span class="nm">%s</span>'
-                    '<button type="button" class="play" data-sound="%s" aria-label="Play %s here" title="Play Here">%s'
-                    '</button><button type="button" class="play onclock" data-clock="%s" '
+                    '<button type="button" class="play" data-sound="%s" data-use="%s" aria-label="Play %s here" title="Play Here">%s'
+                    '</button><button type="button" class="play onclock" data-clock="%s" data-use="%s" '
                     'aria-label="Play %s on the clock" title="Play on the Clock">%s</button></label>'
-                    % (key, e(sid), ' checked' if have == sid else '', e(name), e(sid), e(name), icon('play'),
-                       e(sid), e(name), icon('sound')))
+                    % (key, e(sid), ' checked' if have == sid else '', e(name), e(sid), use, e(name), icon('play'),
+                       e(sid), use, e(name), icon('sound')))
     return '<div class="sounds" role="radiogroup" aria-label="%s">%s</div>' % (e(LABELS[key]), ''.join(rows))
 
 
@@ -1571,16 +1582,20 @@ def sound_tab(current):
                        field('alert_sound_for', current) + field('sound_quiet_night', current)
                        + sound_picker('alert_sound', current) + '<button class="save" type="submit">Save</button>'
                        + test_row(current)))
+    alarm_how = current.get('alarm_out') or 'same'
     time_value = current.get('alarm_time') or '6:30'
     h, m = (int(x) for x in time_value.split(':'))
     alarm = auto(card('Alarm Clock', 'alarm',
                       field('alarm_on', current)
+                      + field('alarm_out', current)
+                      + '<div data-when-alarm-pin%s>%s</div>' % ('' if alarm_how in ('pin', 'active') else ' hidden',
+                                                                  field('alarm_pin', current))
                       + '<div class="row"><span class="ic">%s</span><div class="t"><div>%s</div></div>'
                         '<span class="ctl"><input type="time" name="alarm_time" value="%02d:%02d" '
                         'aria-label="Alarm time" required></span></div>' % (icon('clock'), e(LABELS['alarm_time']), h, m)
                       + field('alarm_days', current) + field('alarm_minutes', current)
                       + field('alarm_light', current) + field('sunrise_minutes', current)
-                      + sound_picker('alarm_sound', current)
+                      + sound_picker('alarm_sound', current, use='alarm')
                       + '<div class="buttons pad"><button type="button" id="test-alarm">%sTest Alarm</button>'
                         '<button type="button" id="stop-ringing">%sStop Ringing</button></div>'
                         '<button class="save" type="submit">Save</button>' % (icon('alarm'), icon('stop'))))
@@ -1822,7 +1837,8 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
                     return self._send(200, json.dumps(steps), 'application/json')
                 # What the clock's own speaker would play: the recording on a
                 # USB speaker, the tones on a pin.
-                if cur.get('sound_out') in ('pin', 'pwm', 'active') and steps:
+                use = 'alarm' if urllib.parse.parse_qs(path.query or '').get('use') == ['alarm'] else 'alerts'
+                if sound.output(cur, use)[0] in ('pin', 'pwm', 'active') and steps:
                     data = sound.wav(sound.synth(steps, wave='square'))
                 else:
                     data = sound.wav_for(sid, cur.get('custom_sounds'))
@@ -1868,7 +1884,8 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
                     if not steps:
                         return self._send(400, json.dumps({'error': 'That sound has a step it cannot play'}),
                                           'application/json')
-                why = player.play(form.get('id') or '', settings.current(), steps=steps)
+                use = 'alarm' if form.get('use') == 'alarm' else 'alerts'
+                why = player.play(form.get('id') or '', settings.current(), steps=steps, use=use)
                 return self._send(400 if why else 200, json.dumps({'error': why} if why else {'ok': True}),
                                   'application/json')
             if where in ('/test/alert', '/test/alarm', '/test/color'):

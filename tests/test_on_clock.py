@@ -28,7 +28,7 @@ class Speaker:
     def playing(self):
         return False
 
-    def play(self, sid, cfg, steps=None):
+    def play(self, sid, cfg, steps=None, use="alerts"):
         self.played.append(sid)
 
     def stop(self):

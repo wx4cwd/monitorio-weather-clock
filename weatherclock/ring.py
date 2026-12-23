@@ -188,11 +188,11 @@ class Ring:
             return
         if t < self._next_at:
             return
-        sound = None
+        sound, use = None, 'alerts'
         if self._repeat:
             sound = self._repeat.pop(0)
         elif self.ringing:
-            sound = cfg.get('alarm_sound') or 'alarm-clock'
+            sound, use = cfg.get('alarm_sound') or 'alarm-clock', 'alarm'
         if sound:
-            self.player.play(sound, cfg)
+            self.player.play(sound, cfg, use=use)
             self._next_at = t + GAP
