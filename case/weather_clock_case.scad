@@ -56,7 +56,8 @@ cut_x = -37;       // section: where the cut is (-37 = through the clock module)
 /* [Case] */
 tilt     = 20;     // screen face, back from vertical
 H        = 47;     // overall height
-D        = 89;     // overall depth
+D        = 95;     // overall depth: room between the screen and the Pi for the amp and
+                   // the screen's jumper wires
 W_in     = 100;    // inside width: screen 80 plus room for the two front pillars
 wall     = 2.5;
 case_r   = 2.5;    // outside edge radius
@@ -112,20 +113,21 @@ hook_top  = 18;    // where the tab joins the wall: taller bends more easily
 // from its datasheet: a 26 mm body 7.5 mm tall with an 18 mm step, 12.5 mm overall.
 spk_d     = 26;
 spk_h     = 12.5;
-spk_at    = [-27, 59];   // its centre on the lid, off the panel's centre: an off-centre
+spk_at    = [-27, D - 30];   // its centre on the lid, off the panel's centre: an off-centre
                          // exciter rings less at the panel's own notes
 panel_x   = [-44, -6];   // the thin panel on the lid's left half, left of the chip vents,
-panel_y   = [22, 74];    // in front of the power button guide. No ribs: it has to flex
+panel_y   = [22, D - 15];    // in front of the power button guide. No ribs: it has to flex
 panel_t   = 1.6;         // the panel's thickness; the rest of the lid is 2.5
-amp_size  = [19.4, 17.8]; // Adafruit MAX98357A (product 3006), lying across the case: its
-                         // speaker end (terminal block and 2 holes) left, its 7-pin row right.
-                         // Adafruit's page says 19.4 x 17.8; its drawing 0.75 x 0.7 inch
+amp_size  = [17.8, 19.4]; // Adafruit MAX98357A (product 3006), across x front to back: its
+                         // speaker end (terminal block and 2 holes) at the front, its 7-pin
+                         // row at the back, nearest the Pi. Adafruit's page says 19.4 x 17.8;
+                         // its drawing 0.7 x 0.75 inch
 amp_t     = 1.6;
 amp_parts = 1.4;         // the parts on top: 3.0 overall, without the terminal block
-amp_holes = [[2.54, 2.54], [2.54, 15.24]];   // from the speaker end and the front edge,
+amp_holes = [[2.54, 2.54], [15.24, 2.54]];   // from the board's left edge and its speaker end,
                          // 0.1 inch in from each, 0.5 inch apart (Adafruit's drawing)
-amp_at    = [-14, 20];   // the board's front left corner, on the floor in front of the Pi,
-                         // under its 40-pin header
+amp_at    = [16, 21];    // the board's front left corner, on the floor in front of the Pi,
+                         // under the header's pins 27 to 39
 amp_ledge = 2;           // the standoffs' height off the floor
 
 /* [Optional button: Adafruit 1505, 16 mm panel mount momentary] */
@@ -134,7 +136,7 @@ amp_ledge = 2;           // the standoffs' height off the floor
 // through the lid at the back right, over the Pi's HDMI port, where nothing below it is
 // taller than the Ethernet jack. The nut needs a flat spot, so the chip vents there are shorter.
 button    = false;
-btn_at    = [22, 75];    // its centre on the lid
+btn_at    = [22, D - 14];    // its centre on the lid
 btn_hole  = [16.3, 15.2];   // round, and across the flat
 btn_nut   = 23;          // the nut's corner to corner, plus room to turn it
 btn_depth = 13 + 5.3 + 4;   // under the lid: body, tabs, and the wires' solder joints
@@ -376,7 +378,7 @@ module rtc_pocket() {
 amp_pcb_top = wall + amp_ledge + amp_t;
 module amp_mount() {
     for (h = amp_holes) translate([amp_at[0] + h[0], amp_at[1] + h[1], wall - eps]) cylinder(d = 5, h = amp_ledge + eps);
-    translate([amp_at[0] + amp_size[0] - 6, amp_at[1] + 2, wall - eps]) cube([1.5, amp_size[1] - 4, amp_ledge + eps]);
+    translate([amp_at[0] + 2, amp_at[1] + amp_size[1] - 6, wall - eps]) cube([amp_size[0] - 4, 1.5, amp_ledge + eps]);
 }
 module tray() {
     difference() {
@@ -472,7 +474,7 @@ assert(!button || btn_at[0] - btn_nut / 2 > panel_x[1] + 2, "button's nut sits o
 // the screen's back face, its height above the floor at depth y
 function lcd_back_z(y) = let(w = wall + lcd_depth, u = (y - w * ct) / st) u * ct - w * st;
 assert(lcd_back_z(amp_at[1]) > amp_pcb_top + amp_parts + 0.5, "amp's parts hit the screen");
-assert(lcd_back_z(amp_at[1] + 1.3) > amp_pcb_top + 5, "wires on the amp's front pin hit the screen");
+assert(lcd_back_z(amp_at[1] + 3) > amp_pcb_top + 5, "wires on the amp's speaker pads hit the screen");
 echo(str("Above the amp's front edge: ", lcd_back_z(amp_at[1]) - amp_pcb_top, " mm"));
 assert((lcd_u0 + lcd_holes[1] + 2.5 + lcd_post_d * 0.71) * ct < H - wall, "screen's top posts reach the top: raise H");
 
@@ -487,9 +489,9 @@ module amp() {
     x0 = amp_at[0]; y0 = amp_at[1];
     color("Purple") translate([x0, y0, wall + amp_ledge]) cube([amp_size[0], amp_size[1], amp_t]);
     color("Purple") translate([x0 + 1, y0 + 1, amp_pcb_top]) cube([amp_size[0] - 2, amp_size[1] - 2, amp_parts]);
-    // soldered wires: the 7-pin row at the right end, the speaker pads at the left
-    %translate([x0 + amp_size[0] - 2.54 - 1.5, y0 + 0.8, amp_pcb_top]) cube([3, amp_size[1] - 1.6, 5]);
-    %translate([x0 + 3, y0 + 3, amp_pcb_top]) cube([4, amp_size[1] - 6, 5]);
+    // soldered wires: the 7-pin row at the back, the speaker pads at the front
+    %translate([x0 + 0.8, y0 + amp_size[1] - 2.54 - 1.5, amp_pcb_top]) cube([amp_size[0] - 1.6, 3, 8]);
+    %translate([x0 + 3, y0 + 3, amp_pcb_top]) cube([amp_size[0] - 6, 4, 5]);
 }
 
 // the button under the lid: body and nut, tabs and wires

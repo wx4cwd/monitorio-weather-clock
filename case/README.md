@@ -159,13 +159,14 @@ three short curved guides. Press hard for a few seconds. For a permanent fix, it
 suggests glue instead of the tape. Keep anything else off the panel: it damps the sound.
 
 **Amp.** The MAX98357A screws to two short standoffs on the floor in front of the Pi,
-right under the 40-pin header. Its speaker end (the two holes) goes on the left and its
-row of seven pins on the right. There is only about 2 mm of room above the board's front
-edge, under the back of the screen, so leave the terminal block and the header strip off
-and solder wires straight on:
+under the right half of the 40-pin header, where pins 27 to 39 are. Its speaker end (the
+two holes) goes toward the screen and its row of seven pins toward the Pi. There is only
+about 5 mm of room above the board's front edge, under the back of the screen, so leave
+the terminal block and the header strip off and solder wires straight on:
 
 - the transducer's two wires to the **+** and **-** pads beside the holes;
-- jumper wires with a female end on the other end to the pin row, bent toward the back.
+- jumper wires with a female end on the other end to the pin row, so they go straight up
+  to the header.
 
 Then fit the two M2.5 x 5 screws. Longer screws come out through the floor.
 
