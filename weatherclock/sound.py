@@ -218,8 +218,10 @@ def wav_for(sound_id, custom=None, volume=100):
 
 # --- the speaker -------------------------------------------------------------
 
-def usb_card(cards='/proc/asound/cards'):
-    """The ALSA name of the first sound card that is not the HDMI output."""
+def sound_card(cards='/proc/asound/cards'):
+    """(ALSA device, card name) of the first sound card that is not the
+    HDMI output: a USB adapter, or the MAX98357A I2S amp on the header (its
+    boot add-on is deploy/overlays/). None when there is neither."""
     try:
         with open(cards) as f:
             text = f.read()
@@ -228,8 +230,28 @@ def usb_card(cards='/proc/asound/cards'):
     for line in text.splitlines():
         m = re.match(r'\s*(\d+)\s+\[(\S+)\s*\]:\s*(.*)', line)
         if m and 'hdmi' not in (m.group(2) + m.group(3)).lower():
-            return 'plughw:%s' % m.group(1)
+            return 'plughw:%s' % m.group(1), m.group(2)
     return None
+
+
+def usb_card(cards='/proc/asound/cards'):
+    card = sound_card(cards)
+    return card[0] if card else None
+
+
+# The MAX98357A drives about 3 W from the board's own 5 V. On the owner's
+# clock (23 Dec 2026) a full-volume steady tone through it browned the board
+# out and restarted it, and heated the transducer hard; 75% played the alert
+# sounds cleanly, again and again. So an I2S amp never gets more than 75%,
+# whatever the Volume setting says.
+I2S_MAX_VOLUME = 75
+
+
+def card_volume(volume, name):
+    """The volume to play at on the card called `name`."""
+    if name and 'max98357' in name.lower():
+        return min(volume, I2S_MAX_VOLUME)
+    return volume
 
 
 class Player:
@@ -265,9 +287,11 @@ class Player:
         volume = cfg.get('sound_volume') or 100
         self.stop()
         if how == 'usb':
-            card = usb_card()
-            if not card:
-                return 'No USB sound adapter found'
+            found = sound_card()
+            if not found:
+                return 'No sound card found'
+            card, name = found
+            volume = card_volume(volume, name)
             data = wav(synth(steps, volume=volume)) if steps else wav_for(sound_id, custom, volume)
             if not data:
                 return 'No such sound'

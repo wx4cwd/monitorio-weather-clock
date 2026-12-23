@@ -8,6 +8,7 @@ import unittest
 import urllib.error
 import urllib.parse
 import urllib.request
+import time
 import wave
 import io
 from datetime import datetime, timedelta, timezone
@@ -311,3 +312,45 @@ class Page(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class SoundCard(unittest.TestCase):
+    CARDS = (' 0 [max98357a      ]: simple-card - max98357a\n'
+             ' 1 [sun9ihdmi      ]: sun9i-hdmi - sun9i-hdmi\n')
+
+    def test_the_i2s_amp_is_found_as_the_sound_card_and_never_the_hdmi(self):
+        with tempfile.NamedTemporaryFile('w', delete=False) as f:
+            f.write(self.CARDS)
+        try:
+            self.assertEqual(sound.sound_card(f.name), ('plughw:0', 'max98357a'))
+        finally:
+            os.unlink(f.name)
+
+    def test_the_i2s_amp_never_plays_above_75_percent_and_a_usb_adapter_is_not_capped(self):
+        # a full-volume tone through it browned the owner's board out
+        self.assertEqual(sound.card_volume(100, 'max98357a'), 75)
+        self.assertEqual(sound.card_volume(50, 'max98357a'), 50)
+        self.assertEqual(sound.card_volume(100, 'Device'), 100)
+
+    def test_the_player_plays_the_amp_at_the_capped_volume(self):
+        sent = []
+
+        class P(FakeProc):
+            pass
+
+        def run(args, **kw):
+            p = P(args, **kw)
+            sent.append(p)
+            return p
+        player = sound.Player(run=run)
+        real = sound.sound_card
+        sound.sound_card = lambda cards='/proc/asound/cards': ('plughw:0', 'max98357a')
+        try:
+            self.assertIsNone(player.play('double-burst', {'sound_out': 'usb', 'sound_volume': 100}))
+        finally:
+            sound.sound_card = real
+        deadline = time.time() + 2
+        while not sent[0].stdin.getvalue() and time.time() < deadline:
+            time.sleep(0.01)
+        capped = sent[0].stdin.getvalue()
+        self.assertEqual(capped, sound.wav_for('double-burst', [], 75))

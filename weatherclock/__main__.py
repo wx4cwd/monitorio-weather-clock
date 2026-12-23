@@ -12,13 +12,15 @@ off). With --preview it is off unless --web-port names a port.
 import argparse
 import json
 import os
+import signal
 import socket
+import sys
 import threading
 import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import alarms, bigdigits, buttons, glow, history, light, livewind, readings, ring, sound, lcd, screens, settings, sources, timesync, weather, web, wifi
+from . import alarms, bigdigits, buttons, glow, stopping, history, light, livewind, readings, ring, sound, lcd, screens, settings, sources, timesync, weather, web, wifi
 
 CONFIG = '/etc/weather-clock.json'
 
@@ -117,6 +119,25 @@ def main():
     if args.test_colors:
         return test_colors(display)
 
+    def say(reason):
+        """Put what is happening on the screen (stopping.py)."""
+        a, b = stopping.LINES[reason]
+        cur = live.current()
+        display.draw(screens.center(a), screens.center(b), light.make(light.calm_name('clock', cur), cur),
+                     style='icons')
+    say('start')                                   # before the weather and the network are up
+
+    # Stopping: SIGTERM from systemd (a restart, an update, a reboot or a
+    # shutdown) or Restart on the page. Only noted here; the loop below says
+    # why on the screen and exits between two frames, never in the middle of
+    # one.
+    stop = {}
+    signal.signal(signal.SIGTERM, lambda *_: stop.setdefault('why', None))
+
+    def restart_from_page():
+        stop['why'] = 'restart'
+        web.restart_soon(delay=5)                  # in case the loop is stuck
+
     feed = weather.Feed()
     outlook = weather.Feed()      # forecast, sky and sun times (sources.Outlook)
     lights = weather.Feed()       # Home Lights, only where the install file names one
@@ -188,7 +209,7 @@ def main():
             state = None if args.preview else os.path.dirname(settings.state_path())
             web.serve(live, shown, port, state_dir=state if state and os.path.isdir(state) else None,
                       wifi=None if args.preview else wifi.Client(),
-                      restart=None if args.preview else web.restart_soon,
+                      restart=None if args.preview else restart_from_page,
                       weather=weather_status, history=past, player=player, ring=bell)
         except OSError as e:                       # the clock matters more than the page
             print('settings page not started on port %d: %s' % (port, e), flush=True)
@@ -199,6 +220,12 @@ def main():
     keys = None if args.preview else buttons.Buttons().start(live.current())
     dark, note = False, None                       # Backlight Off/On from a button; a moment's message
     while True:
+        if 'why' in stop:
+            try:
+                say(stop['why'] or stopping.why())
+                time.sleep(0.3)                    # the backlight's process catches up
+            finally:
+                sys.exit(0)
         now = live.current()
         t = time.monotonic()
         if keys:

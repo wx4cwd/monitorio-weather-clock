@@ -269,6 +269,18 @@ play as tones tracked from the recordings (`tools/make_pin_sounds.py`).
 pauses, or start from a built-in sound and change it. They play on every
 speaker, up to 12 of them, 15 seconds each.
 
+**MAX98357A I2S amp.** For the real recordings without a USB adapter: a
+MAX98357A on the header (VIN 2, GND 39, BCLK 27, LRC 28, DIN 37) and the boot
+add-on `deploy/overlays/weather-clock-max98357a.dts` (`armbian-add-overlay`,
+then reboot). Pin 37 is the monitor-io screen's D4, so that wire moves to pin
+32 and `"d4": "PG8"` goes in `/etc/weather-clock.json` first. It plays as
+Sound Card, and never above 75%: a full-volume steady tone browned out the
+board and heated the transducer.
+
+**Restarts and shutdowns say so on the screen.** Updating, Restarting, or
+Shut Down / Safe to Unplug stays up while the clock is away, and Starting Up
+shows as soon as it runs, before the network or the time.
+
 ## Updates
 
 On the settings page, under Updates:

@@ -29,6 +29,12 @@ import tempfile
 import time
 import urllib.request
 
+try:                                   # the screen's Updating note (stopping.py)
+    from .stopping import mark_update
+except ImportError:                    # run on its own, outside the package
+    def mark_update():
+        pass
+
 from . import __version__
 
 REPO = 'wx4cwd/monitorio-weather-clock'
@@ -129,6 +135,7 @@ def install(tag, url, log):
         shutil.rmtree(prev, ignore_errors=True)
         shutil.copytree(OPT, prev, symlinks=True)
         log('installing %s' % tag)
+        mark_update()                              # the screen says Updating, not a frozen reading
         subprocess.run(['sh', 'deploy/install.sh'], cwd=top, check=True, timeout=900,
                        stdout=sys.stdout, stderr=sys.stderr)
     if healthy():
@@ -136,6 +143,7 @@ def install(tag, url, log):
     log('the clock did not stay up on %s; putting the old one back' % tag)
     shutil.rmtree(OPT, ignore_errors=True)
     shutil.copytree(prev, OPT, symlinks=True)
+    mark_update()
     subprocess.run(['systemctl', 'restart', 'weather-clock'])
     return False
 

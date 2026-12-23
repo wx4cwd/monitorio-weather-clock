@@ -30,6 +30,9 @@
 				compatible = "simple-audio-card";
 				simple-audio-card,name = "max98357a";
 				simple-audio-card,format = "i2s";
+				/* sun4i-i2s refuses every rate ("Unsupported oversample
+				 * rate") until it is told its master clock. */
+				simple-audio-card,mclk-fs = <256>;
 				status = "okay";
 
 				simple-audio-card,cpu {

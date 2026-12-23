@@ -1,7 +1,9 @@
 [Unit]
 Description=Weather clock on the 16x2 screen
-Wants=network-online.target
-After=network-online.target time-sync.target
+# Up as soon as the disk and the clock module are, NOT after the network or
+# the time: the clock says Starting Up, then Setting the Time and Loading by
+# itself, and waiting for Wi-Fi left the screen blank for most of the boot.
+After=local-fs.target weather-clock-rtc.service
 
 [Service]
 User=weatherclock

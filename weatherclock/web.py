@@ -184,7 +184,8 @@ ROW = {
                     'Shown, and the backlight turns the color below, while any light is on after this time.'),
     'lights_late_color': ('look', '', ''),
     'updates': ('download', '', ''),
-    'sound_out': ('sound', '', 'USB plays the real recordings. A pin plays tones: a passive piezo or a small amp '
+    'sound_out': ('sound', '', 'A sound card plays the real recordings: a USB adapter, or a MAX98357A I2S amp '
+                              'on the header (it needs its boot add-on, and never plays above 75%). A pin plays tones: a passive piezo or a small amp '
                               'and speaker on a free pin, or an active buzzer, which beeps at its own pitch. '
                               'PA5 makes the cleanest tones, but needs the PWM add-on and the serial console '
                               'off (see the README).'),
