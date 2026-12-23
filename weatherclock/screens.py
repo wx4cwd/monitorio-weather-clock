@@ -41,7 +41,8 @@ DEFAULTS = {
     'weather_seconds': 4,    # ...then each weather screen this long
     'calm_color': 'white',
     'page_seconds': 4,       # how long each reading stays on line 2
-    'scroll_step': 0.35,     # seconds per character when an alert scrolls
+    'scroll_step': 0.35,     # seconds per character when long text scrolls (Speed)
+    'long_text': 'scroll',   # 'scroll', or 'pages': a line's worth at a time, word by word
     'clock_24h': False,
     'night_off': None,       # "22:00": backlight off from here...
     'night_on': None,        # "06:00": ...until here, unless there is a watch or worse
@@ -278,6 +279,60 @@ def marquee(text, t, step):
     loop = text + '    '
     i = int(t / step) % len(loop)
     return (loop + loop)[i:i + WIDTH]
+
+
+# Page by page, each part stays up as long as eight characters take to scroll
+# at the same Speed: about 3 s at Normal.
+PAGE_HOLD = 8
+
+
+def text_pages(text):
+    """Text cut into lines of up to 16 characters, whole words kept together
+    (a word longer than a line is cut where it has to be)."""
+    out, cur = [], ''
+    for word in text.split():
+        while len(word) > WIDTH:
+            if cur:
+                out.append(cur)
+                cur = ''
+            out.append(word[:WIDTH])
+            word = word[WIDTH:]
+        if not word:
+            continue
+        if cur and len(cur) + 1 + len(word) <= WIDTH:
+            cur += ' ' + word
+        elif cur:
+            out.append(cur)
+            cur = word
+        else:
+            cur = word
+    if cur:
+        out.append(cur)
+    return out or ['']
+
+
+def long_line(text, t, cfg):
+    """A line that may be longer than the screen: it scrolls, or, with Long
+    Text set to Page by Page, shows a line's worth at a time and moves on.
+    Text that fits stays still either way."""
+    text = text or ''
+    step = cfg.get('scroll_step') or DEFAULTS['scroll_step']
+    if len(text) <= WIDTH:
+        return center(text)
+    if cfg.get('long_text') == 'pages':
+        parts = text_pages(text)
+        return center(parts[int(t / (step * PAGE_HOLD)) % len(parts)])
+    return marquee(text, t, step)
+
+
+def long_seconds(text, cfg):
+    """How long `text` takes to go by once on line 2."""
+    step = cfg.get('scroll_step') or DEFAULTS['scroll_step']
+    if len(text or '') <= WIDTH:
+        return 0
+    if cfg.get('long_text') == 'pages':
+        return len(text_pages(text)) * step * PAGE_HOLD
+    return (len(text) + 4) * step
 
 
 def _minutes(hhmm):
@@ -541,23 +596,16 @@ def extra_screens(now, cfg, outlook, lights):
     return out
 
 
-def _line(text, at, step):
-    """A line of a two-line screen: centered, or scrolling when too long."""
-    text = text or ''
-    return marquee(text, at, step) if len(text) > WIDTH else center(text)
-
-
-def _long_enough(screen, seconds, step):
-    """A screen with a scrolling line stays up until it has scrolled through once."""
-    longest = max(len(x or '') for x in screen)
-    return max(seconds, (longest + 4) * step) if longest > WIDTH else seconds
+def _long_enough(screen, seconds, cfg):
+    """A screen with a long line stays up until it has gone by once."""
+    return max([seconds] + [long_seconds(x, cfg) for x in screen])
 
 
 def time_date_frame(now, w, cfg, t, tier, outlook=None, lights=None):
     clock = center(time_text(now, cfg['time_format']))
     alert = alert_text(w, now, cfg['time_format']) if tier not in ('unknown', 'none') else None
     if alert and TIER_RANK[tier] >= TIER_RANK['warning']:
-        return clock, marquee(alert, t, cfg['scroll_step'])   # the time stays up
+        return clock, long_line(alert, t, cfg)   # the time stays up
 
     pic = icons.char((outlook or {}).get('sky')) if cfg['show_icons'] else ''
     weather = weather_screens(w, pic if w and w.get('status') == 'live' else '', cfg)
@@ -566,8 +614,7 @@ def time_date_frame(now, w, cfg, t, tier, outlook=None, lights=None):
         screens.insert(1, ("Can't check", 'for alerts'))
     if alert:
         screens.insert(1, ('Alert', alert))
-    step = cfg['scroll_step']
-    lengths = [cfg['time_seconds'] if s is None else _long_enough(s, cfg['weather_seconds'], step)
+    lengths = [cfg['time_seconds'] if s is None else _long_enough(s, cfg['weather_seconds'], cfg)
                for s in screens]
     at = t % sum(lengths)
     for sc, n in zip(screens, lengths):
@@ -578,8 +625,8 @@ def time_date_frame(now, w, cfg, t, tier, outlook=None, lights=None):
         return clock, center(date_text(now, cfg['date_format']))
     top, bottom = sc
     if top is None:                      # with_time: the time stays on line 1
-        return clock, _line(bottom, at, step)
-    return _line(top, at, step), _line(bottom, at, step)
+        return clock, long_line(bottom, at, cfg)
+    return long_line(top, at, cfg), long_line(bottom, at, cfg)
 
 
 def alarm_frame(now, cfg, t):
@@ -609,7 +656,7 @@ def unset_frame(w, cfg, t, tier):
     screens still take turns, because an alert matters more than the hour."""
     alert = alert_text(w) if tier not in ('unknown', 'none') else None
     if alert and TIER_RANK[tier] >= TIER_RANK['warning']:
-        return center(UNSET[0]), marquee(alert, t, cfg['scroll_step'])
+        return center(UNSET[0]), long_line(alert, t, cfg)
     # No time to keep on line 1 yet, so the readings show in pairs.
     style = 'pairs' if cfg.get('weather_style') == 'with_time' else cfg.get('weather_style')
     screens = [UNSET] + weather_screens(w, '', dict(cfg, weather_style=style))
@@ -623,7 +670,7 @@ def unset_frame(w, cfg, t, tier):
             break
         at -= n
     top, bottom = sc
-    return center(top), marquee(bottom, at, cfg['scroll_step']) if len(bottom) > WIDTH else center(bottom)
+    return center(top), long_line(bottom, at, cfg)
 
 
 def frame(now, w, settings=None, t=None, time_known=True, outlook=None, lights=None):
@@ -693,9 +740,9 @@ def frame(now, w, settings=None, t=None, time_known=True, outlook=None, lights=N
 
     slot = int(t // cfg['page_seconds'])
     if alert and TIER_RANK[tier] >= TIER_RANK['warning']:
-        line2 = marquee(alert, t, cfg['scroll_step'])          # it owns line 2
+        line2 = long_line(alert, t, cfg)          # it owns line 2
     elif alert and slot % 2 == 0:
-        line2 = marquee(alert, t, cfg['scroll_step'])          # every other turn
+        line2 = long_line(alert, t, cfg)          # every other turn
     else:
         n = slot // 2 if alert else slot
         line2 = fit(pages[n % len(pages)])

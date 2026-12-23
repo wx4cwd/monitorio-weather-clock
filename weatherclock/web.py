@@ -121,6 +121,8 @@ ROW = {
     'date_format': ('calendar', '', ''),
     'time_seconds': ('clock', '', ''),
     'weather_seconds': ('clock', '', ''),
+    'long_text': ('screen', 'Alerts and anything too long for a line', 'Scroll slides the text across. Page by Page shows a line\'s worth at a time, then the next part.'),
+    'scroll_step': ('clock', 'How fast long text goes by', ''),
     'calm_color': ('look', '', 'Red, yellow, cyan and magenta are kept for alerts.'),
     'night_off': ('moon', '', 'A watch, warning or emergency still lights the screen.'),
     'night_on': ('sun', '', ''),
@@ -166,14 +168,14 @@ ROW = {
 
 SWITCH = {'sound_quiet_night', 'alarm_on', 'davis_live', 'alarm_rain', 'alarm_pressure', 'show_icons', 'station_warnings', 'show_sun', 'show_moon', 'show_alerts', 'flash_emergency',
           'show_lights', 'lights_hide_off', 'lights_away'}
-SEGMENT = {'sound_volume', 'alert_sound_for', 'alarm_days', 'temp_unit', 'temp_decimals', 'rain_unit', 'pressure_unit', 'forecast_days',
+SEGMENT = {'long_text', 'scroll_step', 'sound_volume', 'alert_sound_for', 'alarm_days', 'temp_unit', 'temp_decimals', 'rain_unit', 'pressure_unit', 'forecast_days',
            'lights_next'}
 SWATCH = {'lights_late_color': {'blue': '#4f7fe6', 'green': '#46c46c', 'white': '#e4ecef'}}
 
 # Which settings go where: (tab, card heading, card icon, keys)
 CARDS = [
     ('screen', 'What It Shows', 'screen', ['layout', 'time_format', 'date_format']),
-    ('screen', 'Timing', 'clock', ['time_seconds', 'weather_seconds']),
+    ('screen', 'Timing', 'clock', ['time_seconds', 'weather_seconds', 'long_text', 'scroll_step']),
     ('look', 'Backlight', 'look', ['calm_color', 'night_off', 'night_on']),
     ('look', 'Characters', 'tag', ['show_icons', 'digit_style']),
     ('weather', 'Forecast and Sun', 'calendar', ['forecast_days', 'rain_chance_min', 'show_sun', 'show_moon']),

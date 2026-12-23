@@ -398,3 +398,45 @@ class Upgrade(unittest.TestCase):
             self.assertEqual(past.today(NOW)['high_f'], 52.7)
             self.assertFalse(os.path.exists(os.path.join(d, 'today.json')))
             self.assertEqual(history.History(os.path.join(d, 'history.json')).today(NOW)['low_at'], '6:00 AM')
+
+
+class LongText(unittest.TestCase):
+    WARN = 'Severe Thunderstorm Warning until 4:45 PM'
+
+    def test_page_by_page_keeps_words_whole_and_every_part_fits(self):
+        parts = screens.text_pages(self.WARN)
+        self.assertEqual(parts, ['Severe', 'Thunderstorm', 'Warning until', '4:45 PM'])
+        self.assertEqual(screens.text_pages('Supercalifragilisticexpialidocious now'),
+                         ['Supercalifragili', 'sticexpialidocio', 'us now'])
+        for p in parts:
+            self.assertLessEqual(len(p), 16)
+
+    def test_page_by_page_shows_each_part_in_turn_then_starts_over(self):
+        cfg = dict(screens.DEFAULTS, long_text='pages', scroll_step=0.35)
+        hold = 0.35 * screens.PAGE_HOLD
+        seen = [screens.long_line(self.WARN, i * hold + 0.1, cfg).strip() for i in range(5)]
+        self.assertEqual(seen, ['Severe', 'Thunderstorm', 'Warning until', '4:45 PM', 'Severe'])
+        self.assertAlmostEqual(screens.long_seconds(self.WARN, cfg), 4 * hold)
+
+    def test_speed_moves_the_scroll_faster(self):
+        slow, fast = (dict(screens.DEFAULTS, scroll_step=s) for s in (0.5, 0.15))
+        self.assertEqual(screens.long_line(self.WARN, 1.0, slow), self.WARN[2:18])
+        self.assertEqual(screens.long_line(self.WARN, 1.0, fast), self.WARN[6:22])
+        self.assertLess(screens.long_seconds(self.WARN, fast), screens.long_seconds(self.WARN, slow))
+
+    def test_text_that_fits_stays_still_either_way(self):
+        for how in ('scroll', 'pages'):
+            cfg = dict(screens.DEFAULTS, long_text=how)
+            self.assertEqual(screens.long_line('Wind Advisory', 7.3, cfg), screens.center('Wind Advisory'))
+
+    def test_a_warning_under_the_time_pages_when_asked(self):
+        w = {'status': 'live', 'alerts_status': 'ok', 'highest_tier': 'warning',
+             'alerts': [{'event': 'Severe Thunderstorm Warning', 'tier': 'warning', 'ends': None}]}
+        cfg = dict(screens.DEFAULTS, long_text='pages')
+        lines = {screens.frame(NOW, w, cfg, t=i * 0.5)[1].strip() for i in range(40)}
+        self.assertEqual(lines, {'Severe', 'Thunderstorm', 'Warning'})
+
+    def test_both_settings_save(self):
+        self.assertEqual(settings.clean({'long_text': 'pages', 'scroll_step': '0.22'}),
+                         {'long_text': 'pages', 'scroll_step': 0.22})
+        self.assertEqual(settings.clean({'long_text': 'sideways', 'scroll_step': '9'}), {})

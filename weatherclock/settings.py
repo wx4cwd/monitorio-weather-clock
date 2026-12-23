@@ -47,6 +47,8 @@ CHOICES = {
     'date_format': list(screens.DATE_FORMATS.items()),
     'time_seconds': _seconds(4, 6, 8, 10, 15, 20, 30),
     'weather_seconds': _seconds(3, 4, 5, 6, 8, 10),
+    'long_text': [('scroll', 'Scroll'), ('pages', 'Page by Page')],
+    'scroll_step': [(0.5, 'Slow'), (0.35, 'Normal'), (0.22, 'Fast'), (0.15, 'Faster')],
     # Calm colors only: red, yellow, cyan and magenta mean alerts.
     'calm_color': [('white', 'White'), ('green', 'Green'), ('blue', 'Blue'),
                    ('off', 'Off (lights only for alerts)')],
@@ -118,6 +120,8 @@ LABELS = {
     'date_format': 'Date Format',
     'time_seconds': 'Time Screen',
     'weather_seconds': 'Each Weather Screen',
+    'long_text': 'Long Text',
+    'scroll_step': 'Speed',
     'calm_color': 'Color When All Is Clear',
     'night_off': 'Light Off at Night From',
     'night_on': 'Light Back On At',
