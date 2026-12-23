@@ -198,3 +198,27 @@ class Theme(unittest.TestCase):
         self.assertLess(page.index("localStorage.getItem('wxclock-theme') === 'dark'"), page.index('<style>'))
         self.assertIn('id="theme"', page)
         self.assertIn('aria-label="Dark Theme"', page)
+
+
+class HelpText(unittest.TestCase):
+    """The (?) is Gantry's: a marker opening a panel that names the setting,
+    the explanation under it (Always), or nothing (Off)."""
+
+    def test_hint_draws_gantrys_marker_and_panel(self):
+        row = web.field('night_off', {})
+        self.assertIn('class="hlpq" data-hlp-tip="hlp-night_off"', row)
+        self.assertIn('<span class="hlptip" id="hlp-night_off" hidden><b>Night Starts</b>', row)
+
+    def test_always_shows_the_text_and_off_shows_nothing(self):
+        always = web.field('night_off', {'help_text': 'always'})
+        self.assertNotIn('hlpq', always)
+        self.assertIn('class="hlp"', always)
+        off = web.field('night_off', {'help_text': 'off'})
+        self.assertNotIn('hlp', off)
+
+    def test_a_setting_with_nothing_to_explain_has_no_marker(self):
+        self.assertNotIn('hlpq', web.field('time_seconds', {}))
+
+    def test_the_page_opens_the_panel_gantrys_way(self):
+        self.assertIn("ev.target.closest('.hlpq')", web.PAGE)
+        self.assertNotIn("button.q", web.PAGE)

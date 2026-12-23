@@ -136,6 +136,7 @@ ROW = {
     'color_weather': ('look', 'Readings and alert screens', ''),
     'color_forecast': ('look', '', ''),
     'color_lights': ('look', '', ''),
+    'help_text': ('eye', 'The (?) explanations on this page', ''),
     'brightness': ('sun', '', 'Watches, warnings and emergencies always show at full brightness.'),
     'night_level': ('moon', 'Between the night hours', 'Off turns the light off; a percentage dims it instead.'),
     'change_effect': ('look', 'From one color or brightness to the next', ''),
@@ -195,7 +196,7 @@ ROW = {
 
 SWITCH = {'sound_quiet_night', 'alarm_on', 'davis_live', 'alarm_rain', 'alarm_pressure', 'show_icons', 'station_warnings', 'show_sun', 'show_moon', 'show_alerts', 'flash_emergency',
           'show_lights', 'lights_hide_off', 'lights_away'}
-SEGMENT = {'brightness', 'night_level', 'change_effect', 'fade_seconds', 'effect_emergency', 'effect_warning',
+SEGMENT = {'help_text', 'brightness', 'night_level', 'change_effect', 'fade_seconds', 'effect_emergency', 'effect_warning',
            'effect_watch', 'effect_advisory', 'flash_on', 'flash_off', 'breathe_seconds', 'cycle_seconds',
            'alarm_light', 'sunrise_minutes', 'long_text', 'scroll_step', 'sound_volume', 'alert_sound_for', 'alarm_days', 'temp_unit', 'temp_decimals', 'rain_unit', 'pressure_unit', 'forecast_days',
            'lights_next'}
@@ -322,7 +323,7 @@ form.auto > * { min-width: 0; }
 .js .tab.on { display: grid; }
 h2 { display: none; margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.2px; }
 .lead { display: none; color: var(--dim); margin: -6px 0 0; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; min-width: 0; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; min-width: 0; }
 .ch { display: flex; align-items: center; gap: 9px; padding: 13px 16px 11px; font-weight: 600; font-size: 13.5px; }
 .ch .i { color: var(--acc); }
 .ch .sp { margin-left: auto; color: var(--dim); font-weight: 500; font-size: 12.5px; }
@@ -337,11 +338,27 @@ h2 { display: none; margin: 0; font-size: 22px; font-weight: 650; letter-spacing
 .ctl { display: flex; align-items: center; gap: 10px; flex: none; }
 .grip { color: var(--faint); cursor: grab; touch-action: none; padding: 6px 2px; flex: none; }
 .dragging { background: var(--card2); box-shadow: 0 6px 18px var(--shadow); position: relative; z-index: 2; }
-.q { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--faint); color: var(--dim);
-     font: 700 10.5px/1 inherit; display: inline-grid; place-items: center; margin-left: 6px; vertical-align: 1px;
-     background: none; padding: 0; cursor: pointer; }
-.tip { margin: 0 16px 12px 58px; background: var(--card2); border-radius: 10px; padding: 9px 12px;
-       color: var(--dim); font-size: 13px; }
+/* The (?) is Gantry's (packages/ui/help.js and base.css there): a 22px
+   button with a 44px reach, filled while open, and the explanation in a
+   panel below it, its name in bold. Help Text (System tab) can show every
+   explanation under its setting instead, or none. */
+.hlp { display: block; color: var(--dim); font-size: 12.5px; font-weight: 400; line-height: 1.5;
+       margin: -4px 16px 12px 58px; max-width: 70ch; white-space: normal; }
+.hlpwrap { position: relative; display: inline-flex; align-items: center; vertical-align: middle; }
+.hlpq { width: 22px; height: 22px; flex: none; border: 1px solid var(--line); border-radius: 50%;
+        background: var(--card); color: var(--dim); font-family: inherit; font-size: 11px; font-weight: 700;
+        line-height: 1; letter-spacing: 0; cursor: pointer; padding: 0; position: relative; margin-left: 5px;
+        display: inline-grid; place-items: center; }
+.hlpq::before { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px;
+                transform: translate(-50%, -50%); }
+.hlpq:hover { border-color: var(--acc); color: var(--acc); }
+.hlpq[aria-expanded=true] { background: var(--acc); border-color: var(--acc); color: var(--on-acc); }
+.hlptip { position: absolute; left: 0; top: calc(100% + 6px); z-index: 40; width: max-content;
+          max-width: min(44ch, calc(100vw - 24px)); background: var(--card); color: var(--ink);
+          border: 1px solid var(--line); border-radius: 7px; padding: 9px 11px; font-size: 12.5px;
+          font-weight: 400; line-height: 1.5; letter-spacing: 0; text-transform: none; text-align: left;
+          box-shadow: 0 6px 20px var(--shadow); white-space: normal; }
+.hlptip b { display: block; color: var(--ink); margin-bottom: 2px; font-weight: 600; }
 select, input[type=text], input[type=password], input[type=number], input:not([type]) {
   background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 9px;
   padding: 8px 11px; font: inherit; font-size: 14.5px; min-width: 0; max-width: 100%; }
@@ -399,7 +416,7 @@ button[disabled] { opacity: .5; cursor: default; }
 .panel[hidden] { display: none; }
 .panel .l { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .panel .row { padding: 10px 0 0; min-height: 0; }
-.panel .tip { margin: 0; }
+.panel .hlp { margin: 0; }
 .panel .l input { flex: 1 1 160px; font-family: "SF Mono", Menlo, Consolas, monospace; }
 .found { display: grid; gap: 6px; }
 .found div { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; background: var(--card2); }
@@ -642,12 +659,22 @@ async function previews() {
   } catch (e) {}
 }
 
-// (?) opens its explanation under the row.
-document.querySelectorAll('button.q').forEach(b => b.addEventListener('click', () => {
-  const tip = document.getElementById(b.getAttribute('aria-controls'));
-  tip.hidden = !tip.hidden;
-  b.setAttribute('aria-expanded', String(!tip.hidden));
-}));
+// (?) opens its explanation in a panel below it, as in Gantry. A panel that
+// opened past the right edge is nudged back inside, measured against
+// clientWidth (innerWidth grows with the very overflow being measured).
+document.addEventListener('click', ev => {
+  const b = ev.target.closest ? ev.target.closest('.hlpq') : null;
+  if (!b) return;
+  const tip = document.getElementById(b.getAttribute('data-hlp-tip'));
+  if (!tip) return;
+  const open = tip.hidden;
+  tip.hidden = !open;
+  b.setAttribute('aria-expanded', String(open));
+  tip.style.marginLeft = '';
+  if (!open) return;
+  const over = tip.getBoundingClientRect().right - (document.documentElement.clientWidth - 10);
+  if (over > 0) tip.style.marginLeft = '-' + Math.ceil(over) + 'px';
+});
 
 // The source's own setup shows under the picked source.
 function panels() {
@@ -1065,13 +1092,22 @@ def system_facts():
 
 # --- the pieces of the page -------------------------------------------------
 
-def _q(key, tip):
-    """A (?) button and the explanation it opens, or nothing."""
-    if not tip:
+def _q(key, tip, mode='hint', title=None):
+    """(marker, text below): Gantry's (?) and the panel it opens, the
+    explanation shown under its setting (Help Text set to Always), or
+    nothing (Off, or no explanation)."""
+    if not tip or mode == 'off':
         return '', ''
-    return ('<button type="button" class="q" aria-label="About %s" aria-expanded="false" '
-            'aria-controls="tip-%s">?</button>' % (e(LABELS.get(key, key)), key),
-            '<div class="tip" id="tip-%s" hidden>%s</div>' % (key, e(tip)))
+    if mode == 'always':
+        return '', '<div class="hlp">%s</div>' % e(tip)
+    title = title or LABELS.get(key, key)
+    return ('<span class="hlpwrap"><button type="button" class="hlpq" data-hlp-tip="hlp-%s" aria-expanded="false" '
+            'aria-label="What is %s?">?</button><span class="hlptip" id="hlp-%s" hidden><b>%s</b> %s</span></span>'
+            % (key, e(title), key, e(title), e(tip)), '')
+
+
+def help_mode(current):
+    return (current or {}).get('help_text') or 'hint'
 
 
 def control(key, current):
@@ -1106,7 +1142,7 @@ def control(key, current):
 
 def field(key, current):
     ic, sub, tip = ROW.get(key, ('screen', '', ''))
-    q, tipbox = _q(key, tip)
+    q, tipbox = _q(key, tip, help_mode(current))
     return ('<div class="row"><span class="ic">%s</span><div class="t"><div>%s%s</div>%s</div>'
             '<span class="ctl">%s</span></div>%s'
             % (icon(ic), e(LABELS[key]), q, '<small>%s</small>' % e(sub) if sub else '',
@@ -1127,9 +1163,9 @@ TEST_TIP = ('Each button shows a pretend alert on the screen for 45 seconds, mar
             'effect and sound exactly as the real one would. Stop ends it.')
 
 
-def test_row():
+def test_row(current=None):
     """Test on the Clock: a pretend alert of each level on the real screen."""
-    q, tipbox = _q('test_alert', TEST_TIP)
+    q, tipbox = _q('test_alert', TEST_TIP, help_mode(current), 'Test on the Clock')
     tiers = (('advisory', 'Advisory'), ('watch', 'Watch'), ('warning', 'Warning'), ('emergency', 'Emergency'))
     return ('<div class="row"><span class="ic">%s</span><div class="t"><div>Test on the Clock%s</div>'
             '<small>Shows as if it were real, for 45 seconds</small></div></div>%s'
@@ -1147,7 +1183,7 @@ def cards(tab, current):
         keys = [k for k in keys if k != 'color_lights' or current.get('lights_url')]   # only with Home Lights
         body = ''.join(field(k, current) for k in keys) + '<button class="save" type="submit">Save</button>'
         if heading in ('Alert Colors', 'Alerts'):
-            body += test_row()
+            body += test_row(current)
         out.append(card(heading, ic, body))
     return auto(''.join(out))
 
@@ -1195,7 +1231,7 @@ def source_card(current, wx):
     saved_key = bool(current.get('davis_key'))
     saved_secret = bool(current.get('davis_secret'))
     q, tipbox = _q('davis_cloud', 'Make an API key at weatherlink.com, under Account. The secret is kept on '
-                                  'the clock and never shown again.')
+                                  'the clock and never shown again.', help_mode(current), 'WeatherLink.com')
     cloud = ('<div class="panel" data-for="davis_cloud"%s><form method="post" action="/davis/cloud" class="cloudf">'
              '<div class="l"><input name="davis_key" placeholder="%s" aria-label="API key" maxlength="128" '
              'autocomplete="off" spellcheck="false">%s</div>%s'
@@ -1356,7 +1392,9 @@ def system_tab(current, status, facts, can_restart):
     if facts.get('uptime') is not None:
         rows.append(('clock', 'Running for', _span(facts['uptime'])))
     parts = [card('This Clock', 'system', ''.join('<div class="kv"><span>%s%s</span><span>%s</span></div>'
-                                                   % (icon(i), e(k), e(v or '')) for i, k, v in rows))]
+                                                   % (icon(i), e(k), e(v or '')) for i, k, v in rows)),
+             auto(card('This Page', 'screen', field('help_text', current)
+                       + '<button class="save" type="submit">Save</button>'))]
     latest = (status or {}).get('latest')
     line = ''
     if status is not None:
@@ -1416,7 +1454,7 @@ def sound_tab(current):
     alerts = auto(card('Weather Alert Sound', 'alert',
                        field('alert_sound_for', current) + field('sound_quiet_night', current)
                        + sound_picker('alert_sound', current) + '<button class="save" type="submit">Save</button>'
-                       + test_row()))
+                       + test_row(current)))
     time_value = current.get('alarm_time') or '6:30'
     h, m = (int(x) for x in time_value.split(':'))
     alarm = auto(card('Alarm Clock', 'alarm',

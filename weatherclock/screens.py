@@ -43,6 +43,7 @@ DEFAULTS = {
     'calm_color': 'white',
     'page_seconds': 4,       # how long each reading stays on line 2
     'scroll_step': 0.35,     # seconds per character when long text scrolls (Speed)
+    'help_text': 'hint',     # the settings page's (?): 'hint', 'always' or 'off'
     'long_text': 'scroll',   # 'scroll', or 'pages': a line's worth at a time, word by word
     # The backlight (light.py, glow.py): a color per kind of screen ('same'
     # is the clock's), brightness, night dimming, effects and their timing.
