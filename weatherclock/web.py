@@ -34,6 +34,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import __version__, bigdigits, discover, lcd, readings, rtc, screens, sound, sources, wifi as wifimod
+from . import light as light_mod
 from .update import newer
 from .font_a00 import FONT
 from .settings import CHOICES, LABELS, TEXT
@@ -140,11 +141,11 @@ ROW = {
     'color_forecast': ('look', '', ''),
     'color_lights': ('look', '', ''),
     'help_text': ('eye', 'The (?) explanations on this page', ''),
-    'balance_red': ('look', 'How hard the red LED is driven',
-                    'Most backlights have one LED brighter than the others, which tints white and every '
-                    'mixed color. Show a color on the clock below, then turn down whichever is too strong.'),
-    'balance_green': ('look', '', ''),
-    'balance_blue': ('look', '', ''),
+    'balance_red': ('look', 'All colors',
+                    'Turns one LED down for every color at once, on top of each color\'s own mix: for a '
+                    'backlight with one LED brighter than the others.'),
+    'balance_green': ('look', 'All colors', ''),
+    'balance_blue': ('look', 'All colors', ''),
     'brightness': ('sun', '', 'Watches, warnings and emergencies always show at full brightness.'),
     'night_level': ('moon', 'Between the night hours', 'Off turns the light off; a percentage dims it instead.'),
     'change_effect': ('look', 'From one color or brightness to the next', ''),
@@ -215,7 +216,7 @@ CARDS = [
     ('screen', 'What It Shows', 'screen', ['layout', 'time_format', 'date_format']),
     ('screen', 'Timing', 'clock', ['time_seconds', 'weather_seconds', 'alert_hold', 'long_text', 'scroll_step']),
     ('look', 'Colors', 'look', ['calm_color', 'color_weather', 'color_forecast', 'color_lights']),
-    ('look', 'Color Balance', 'look', ['balance_red', 'balance_green', 'balance_blue']),
+    ('look', 'Color Tuner', 'look', ['balance_red', 'balance_green', 'balance_blue']),
     ('look', 'Alert Colors', 'alert', ['color_emergency', 'color_warning', 'color_watch', 'color_advisory',
                                        'color_unknown']),
     ('look', 'Brightness', 'sun', ['brightness', 'night_off', 'night_on', 'night_level']),
@@ -483,6 +484,19 @@ button.play { position: relative; z-index: 2; width: 32px; height: 32px; padding
 button.play .i { width: 14px; height: 14px; fill: currentColor; stroke: none; }
 button.play.onclock .i { width: 16px; height: 16px; fill: none; stroke: currentColor; }
 .pad { padding: 0 16px 14px; }
+.tuner { display: grid; gap: 10px; margin: 0 16px 14px; padding: 12px; border: 1px solid var(--line);
+         border-radius: 11px; background: var(--bg); }
+.tuner[hidden] { display: none; }
+.tn-head { display: flex; gap: 12px; align-items: center; }
+.tn-head small { display: block; color: var(--dim); font-size: 12.5px; }
+.tn-swatch { width: 52px; height: 34px; border-radius: 8px; flex: none; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+.tn { display: grid; grid-template-columns: 52px minmax(0, 1fr) 36px; gap: 10px; align-items: center; font-size: 13.5px; }
+.tn input { width: 100%; }
+.tn:nth-of-type(1) input { accent-color: #e0453f; }
+.tn:nth-of-type(2) input { accent-color: #2fb35a; }
+.tn:nth-of-type(3) input { accent-color: #4f7fe6; }
+.tn output { text-align: right; font-variant-numeric: tabular-nums; color: var(--dim); }
+#tune-chips button.on { border-color: var(--acc); }
 .chip { width: 12px; height: 12px; border-radius: 4px; flex: none; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
 .maker[hidden] { display: none; }
 .maker { display: grid; gap: 10px; margin: 0 16px 14px; padding: 12px; border: 1px solid var(--line);
@@ -852,8 +866,64 @@ document.querySelectorAll('[data-test-alert]').forEach(b => b.addEventListener('
   testOnClock('/test/alert', [['tier', b.dataset.testAlert]], 'Test ' + b.textContent.trim().toLowerCase() + ' on the clock')));
 document.querySelectorAll('[data-test-stop]').forEach(b => b.addEventListener('click', () =>
   testOnClock('/sound/stop', [], 'Stopped')));
-document.querySelectorAll('[data-test-color]').forEach(b => b.addEventListener('click', () =>
-  testOnClock('/test/color', [['name', b.dataset.testColor]], b.textContent.trim() + ' on the clock for 30 seconds')));
+// The Color Tuner: the picked color on the clock, live as its sliders move.
+const tunerBox = document.getElementById('tuner');
+if (tunerBox) {
+  const saved = JSON.parse(tunerBox.dataset.saved || '{}'), base = JSON.parse(tunerBox.dataset.default);
+  const sliders = [...tunerBox.querySelectorAll('input[type=range]')];
+  const chips = [...document.querySelectorAll('[data-tune]')];
+  let current = null, sendT = null, keepT = null;
+  const vals = () => sliders.map(s => +s.value);
+  function send() {
+    if (!current) return;
+    fetch('/test/color', {method: 'POST', body: new URLSearchParams([['name', current], ['rgb', vals().join(',')]])})
+      .catch(() => toast(false, 'Not sent'));
+  }
+  function soon() { clearTimeout(sendT); sendT = setTimeout(send, 80); }
+  function show(v) { sliders.forEach((s, i) => { s.value = v[i]; s.nextElementSibling.textContent = v[i]; }); }
+  function mark() {
+    chips.forEach(b => {
+      b.classList.toggle('on', b.dataset.tune === current);
+      const name = b.textContent.replace(' ✓', '');
+      b.lastChild.textContent = b.dataset.tune in saved ? name + ' ✓' : name;
+    });
+  }
+  chips.forEach(b => b.addEventListener('click', () => {
+    current = b.dataset.tune;
+    tunerBox.hidden = false;
+    document.getElementById('tn-name').textContent = b.textContent.replace(' ✓', '');
+    document.getElementById('tn-swatch').style.background = b.querySelector('.chip').style.background;
+    show(saved[current] || base[current]);
+    mark();
+    send();
+    clearInterval(keepT);
+    keepT = setInterval(send, 20000);              // the clock lets go after 30 s
+  }));
+  sliders.forEach(s => s.addEventListener('input', () => { s.nextElementSibling.textContent = s.value; soon(); }));
+  async function keep() {
+    if (await save([['color_mix', JSON.stringify(saved)]])) mark();
+  }
+  document.getElementById('tn-save').addEventListener('click', () => {
+    if (!current) return;
+    const v = vals();
+    if (v.every((x, i) => x === base[current][i])) delete saved[current]; else saved[current] = v;
+    keep();
+  });
+  document.getElementById('tn-reset').addEventListener('click', () => {
+    if (!current) return;
+    delete saved[current];
+    show(base[current]);
+    send();
+    keep();
+  });
+  document.getElementById('tn-done').addEventListener('click', () => {
+    clearInterval(keepT);
+    current = null;
+    tunerBox.hidden = true;
+    mark();
+    fetch('/sound/stop', {method: 'POST'}).catch(() => {});
+  });
+}
 const testAlarm = document.getElementById('test-alarm');
 if (testAlarm) testAlarm.addEventListener('click', () => testOnClock('/test/alarm', [], 'Test alarm on the clock'));
 const stopRing = document.getElementById('stop-ringing');
@@ -1187,23 +1257,36 @@ def test_row(current=None):
                icon('stop')))
 
 
-SHOW_TIP = ('Puts the color on the clock\'s backlight for 30 seconds. If it does not match this page, turn '
-            'down whichever of Red, Green and Blue is too strong; the change shows on the clock at once.')
 SHOWN = (('white', 'White'), ('warm', 'Warm White'), ('green', 'Green'), ('blue', 'Blue'), ('purple', 'Purple'),
          ('red', 'Red'), ('orange', 'Orange'), ('yellow', 'Yellow'), ('cyan', 'Cyan'), ('magenta', 'Magenta'))
 
 
-def show_row(current=None):
-    """Show on Clock: one backlight color on the real screen, to compare."""
-    q, tipbox = _q('show_color', SHOW_TIP, help_mode(current), 'Show on Clock')
+def tuner(current):
+    """The Color Tuner: pick a color, and it shows on the clock while its
+    red, green and blue are dragged until the screen matches this page's
+    swatch; Save keeps the mix for that color alone."""
     look = LOOKS['positive']
-    return ('<div class="row"><span class="ic">%s</span><div class="t"><div>Show on Clock%s</div>'
-            '<small>Compare the screen with this page</small></div></div>%s'
-            '<div class="buttons pad">%s<button type="button" data-test-stop>%sStop</button></div>'
-            % (icon('eye'), q, tipbox,
-               ''.join('<button type="button" data-test-color="%s"><span class="chip" style="background:%s"></span>%s'
-                       '</button>' % (k, look[k]['bg'], e(name)) for k, name in SHOWN),
-               icon('stop')))
+    saved = light_mod.clean_mix(current.get('color_mix') or {}) or {}
+    default = {k: [round(v * 100) for v in light_mod.RGB[k]] for k in light_mod.TUNABLE}
+    q, tipbox = _q('color_tuner', 'Pick a color: it shows on the clock. Drag Red, Green and Blue until the screen '
+                   'looks like the swatch here, then Save. Each color keeps its own mix; Reset puts the built-in '
+                   'one back. The All Colors settings below shift every color at once.', help_mode(current),
+                   'Color Tuner')
+    chips = ''.join('<button type="button" data-tune="%s"><span class="chip" style="background:%s"></span>%s%s'
+                    '</button>' % (k, look[k]['bg'], e(name), ' ✓' if k in saved else '') for k, name in SHOWN)
+    sliders = ''.join('<label class="tn"><span>%s</span><input type="range" min="0" max="100" step="1" '
+                      'data-ch="%d" aria-label="%s"><output>0</output></label>' % (n, i, n)
+                      for i, n in enumerate(('Red', 'Green', 'Blue')))
+    return ('<div class="row"><span class="ic">%s</span><div class="t"><div>Tune a Color%s</div>'
+            '<small>Shows on the clock while you adjust it</small></div></div>%s'
+            '<div class="buttons pad" id="tune-chips">%s</div>'
+            '<div class="tuner" id="tuner" hidden data-saved="%s" data-default="%s">'
+            '<div class="tn-head"><span class="tn-swatch" id="tn-swatch"></span><div><b id="tn-name"></b>'
+            '<small>Match the clock to this swatch</small></div></div>%s'
+            '<div class="buttons"><button type="button" class="pri" id="tn-save">Save Color</button>'
+            '<button type="button" id="tn-reset">Reset</button><button type="button" id="tn-done">Done</button></div>'
+            '</div>'
+            % (icon('look'), q, tipbox, chips, e(json.dumps(saved)), e(json.dumps(default)), sliders))
 
 
 def cards(tab, current):
@@ -1215,8 +1298,8 @@ def cards(tab, current):
         body = ''.join(field(k, current) for k in keys) + '<button class="save" type="submit">Save</button>'
         if heading in ('Alert Colors', 'Alerts'):
             body += test_row(current)
-        if heading == 'Color Balance':
-            body += show_row(current)
+        if heading == 'Color Tuner':
+            body = tuner(current) + body
         out.append(card(heading, ic, body))
     return auto(''.join(out))
 
@@ -1796,7 +1879,13 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
                 elif where == '/test/color':
                     if form.get('name') not in dict(SHOWN):
                         return self._send(400, json.dumps({'error': 'No such color'}), 'application/json')
-                    ring.test_color(form['name'])
+                    rgb = None
+                    if form.get('rgb'):
+                        got = (light_mod.clean_mix({form['name']: form['rgb'].split(',')}) or {})
+                        rgb = got.get(form['name'])
+                        if rgb is None:
+                            return self._send(400, json.dumps({'error': 'Not a color'}), 'application/json')
+                    ring.test_color(form['name'], rgb=rgb)
                 else:
                     try:
                         ring.test_alert(form.get('tier') or '')

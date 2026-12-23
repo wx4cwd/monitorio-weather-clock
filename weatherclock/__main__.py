@@ -231,7 +231,10 @@ def main():
                         frame = frame[:2] + (light.sunrise(now, *sun),)
         showing = bell.color_test()                # Show on Clock, from the Look tab
         if showing:
-            frame = frame[:2] + (light.make(showing, dict(now, change_effect='instant')),)
+            look = dict(now, change_effect='instant')
+            if bell.test_mix:                      # the Color Tuner, while a slider moves
+                look['color_mix'] = dict(now.get('color_mix') or {}, **{showing: bell.test_mix})
+            frame = frame[:2] + (light.make(showing, look),)
         # The 8 custom characters hold the big digits' pieces or the weather
         # pictures, never both: which one goes by the layout.
         style = now.get('digit_style') if now.get('layout') == 'big' else 'icons'

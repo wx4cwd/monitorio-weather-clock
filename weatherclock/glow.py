@@ -41,7 +41,10 @@ LOWEST = 0.003        # below this a pin is off, above 1 - this it is on: no pul
 # 35 us and wobbles by a few, so a 30 us pulse (10% brightness after gamma)
 # came out as visible flicker; anything lit is at least this much on.
 MIN_DUTY = 0.02
-BREATHE_LOW = 0.10    # a breath bottoms out at 10% and never goes dark
+# A breath bottoms out at 10% of full output and never goes dark. 10% of the
+# brightness scale (after gamma) is under 3% on, which on the glass looked
+# like the light going out; this is 10% of the time on, clearly lit.
+BREATHE_LOW = 0.1 ** (1 / 2.2)
 
 SUNRISE = ((0.0, (1.0, 0.05, 0.0)), (0.5, (1.0, 0.35, 0.05)), (0.8, (1.0, 0.55, 0.22)), (1.0, (1.0, 0.75, 0.5)))
 

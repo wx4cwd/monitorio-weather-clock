@@ -30,7 +30,7 @@ import re
 import threading
 from zoneinfo import ZoneInfo
 
-from . import bigdigits, readings, screens, sound
+from . import bigdigits, light, readings, screens, sound
 
 
 def _seconds(*ns):
@@ -277,6 +277,11 @@ def clean(changes):
                 if n in readings.READINGS and n not in kept:
                     kept.append(n)
             out['readings'] = kept
+            continue
+        if key == 'color_mix':
+            kept = light.clean_mix(value)
+            if kept is not None:
+                out['color_mix'] = kept
             continue
         if key == 'custom_sounds':
             kept = sound.clean_custom(value)

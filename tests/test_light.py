@@ -84,11 +84,11 @@ class Effects(unittest.TestCase):
 
     def test_breathe_goes_dim_and_bright_once_a_period(self):
         spec = light.make('white', cfg(breathe_seconds=2), effect='breathe').spec
-        self.assertAlmostEqual(glow.wave(spec, 0, 0)[0], 0.10)          # down to 10%, never dark
-        self.assertGreater(glow.wave(spec, 1, 0)[0], 0.99)
-        self.assertAlmostEqual(glow.wave(spec, 2, 0)[0], 0.10)
-        lowest = min(glow.wave(spec, t / 100, 0)[0] for t in range(400))
-        self.assertGreaterEqual(lowest, 0.0999)
+        on = lambda t: glow.duties(glow.wave(spec, t, 0))[0]           # the share of time the LED is on
+        self.assertGreaterEqual(on(0), 0.10)                             # down to 10% of full, never dark
+        self.assertLess(on(0), 0.15)
+        self.assertGreater(on(1), 0.99)
+        self.assertGreaterEqual(min(on(t / 100) for t in range(400)), 0.10)
 
     def test_a_change_fades_from_what_was_showing(self):
         g = glow.Glow()
@@ -271,3 +271,28 @@ class ColorBalance(unittest.TestCase):
         bell.test_color('purple')
         bell.stop()                                                      # Stop on the page ends it too
         self.assertIsNone(bell.color_test())
+
+
+class ColorTuner(unittest.TestCase):
+    def test_each_color_keeps_its_own_mix(self):
+        c = cfg(color_mix={'purple': [60, 0, 90]}, change_effect='instant')
+        self.assertEqual(light.make('purple', c).spec['rgb'], [0.6, 0.0, 0.9])
+        self.assertEqual(light.make('warm', c).spec['rgb'], list(light.RGB['warm']))   # others untouched
+
+    def test_an_alert_color_can_be_tuned_too_and_balance_still_applies_on_top(self):
+        c = cfg(color_mix={'orange': [100, 20, 0]}, balance_green=50, change_effect='instant')
+        self.assertEqual(glow.wave(light.make('orange', c).spec, 0, 0), (1.0, 0.1, 0.0))
+
+    def test_only_real_mixes_are_kept(self):
+        got = light.clean_mix({'purple': [60, 0, 90], 'plaid': [1, 2, 3], 'red': [0, 0, 0], 'blue': [0, 0, 101],
+                               'green': ['10', 90, '0']})
+        self.assertEqual(got, {'purple': [60, 0, 90], 'green': [10, 90, 0]})
+        self.assertIsNone(light.clean_mix('not json'))
+        self.assertEqual(settings.clean({'color_mix': '{"warm": [100, 60, 30]}'}), {'color_mix': {'warm': [100, 60, 30]}})
+
+    def test_the_mix_being_dragged_shows_on_the_clock(self):
+        bell = ring.Ring(None)
+        bell.test_color('purple', rgb=[50, 0, 100])
+        self.assertEqual((bell.color_test(), bell.test_mix), ('purple', [50, 0, 100]))
+        bell.test_color('white')
+        self.assertIsNone(bell.test_mix)

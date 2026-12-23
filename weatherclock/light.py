@@ -49,7 +49,7 @@ def make(name, cfg, level=1.0, effect='steady', **extra):
         name, level, effect = 'off', 0.0, 'steady'
     if name == 'cycle':
         effect = 'cycle'
-    spec = {'rgb': list(RGB.get(name, RGB['white'])), 'level': round(float(level), 3), 'effect': effect,
+    spec = {'rgb': mix(name, cfg), 'level': round(float(level), 3), 'effect': effect,
             'fade': float(cfg.get('fade_seconds') or 0) if cfg.get('change_effect') == 'fade' else 0.0}
     if effect == 'flash':
         spec['on'], spec['off'] = float(cfg.get('flash_on') or 0.5), float(cfg.get('flash_off') or 0.5)
@@ -62,6 +62,43 @@ def make(name, cfg, level=1.0, effect='steady', **extra):
         spec['balance'] = bal
     spec.update(extra)
     return Light(name, spec)
+
+
+# The colors the Color Tuner can set, each as how hard to drive red, green
+# and blue (0-100). Saved in `color_mix` only where it differs from RGB.
+TUNABLE = ('white', 'warm', 'green', 'blue', 'purple', 'red', 'orange', 'yellow', 'cyan', 'magenta')
+
+
+def mix(name, cfg):
+    """[r, g, b] 0-1 for `name`: the Color Tuner's mix for it, else the built-in."""
+    own = (cfg.get('color_mix') or {}).get(name)
+    if own and name in TUNABLE:
+        return [max(0, min(100, int(v))) / 100 for v in own]
+    return list(RGB.get(name, RGB['white']))
+
+
+def clean_mix(value):
+    """The Color Tuner's saved mixes, or None if they are not mixes at all:
+    a known color each, three whole numbers 0-100, not all zero."""
+    if isinstance(value, str):
+        import json
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return None
+    if not isinstance(value, dict):
+        return None
+    out = {}
+    for name, rgb in value.items():
+        if name not in TUNABLE or not isinstance(rgb, (list, tuple)) or len(rgb) != 3:
+            continue
+        try:
+            vals = [int(v) for v in rgb]
+        except (TypeError, ValueError):
+            continue
+        if all(0 <= v <= 100 for v in vals) and any(vals):
+            out[name] = vals
+    return out
 
 
 def balance(cfg):

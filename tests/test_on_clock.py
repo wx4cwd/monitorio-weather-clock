@@ -137,6 +137,9 @@ class Page(unittest.TestCase):
         self.assertEqual(self.post('/test/color', {'name': 'warm'}), 200)
         self.assertEqual(self.bell.color_test(), 'warm')
         self.assertEqual(self.post('/test/color', {'name': 'plaid'}), 400)
+        self.assertEqual(self.post('/test/color', {'name': 'purple', 'rgb': '55,0,95'}), 200)
+        self.assertEqual(self.bell.test_mix, [55, 0, 95])
+        self.assertEqual(self.post('/test/color', {'name': 'purple', 'rgb': '55,0'}), 400)
         self.assertEqual(self.post('/sound/stop', {}), 200)
         self.assertIsNone(self.bell.color_test())
 
@@ -145,6 +148,8 @@ class Page(unittest.TestCase):
         self.assertIn('data-clock="double-burst"', page)
         self.assertEqual(page.count('data-test-alert="warning"'), 3)    # Alert Colors, Alerts, Alert Sound
         self.assertIn('id="test-alarm"', page)
+        self.assertIn('id="tuner"', page)
+        self.assertIn('data-tune="warm"', page)
 
 
 if __name__ == '__main__':

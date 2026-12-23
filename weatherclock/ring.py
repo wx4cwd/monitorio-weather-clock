@@ -45,6 +45,7 @@ class Ring:
         self._test_sun = None
         self._ring_at = None
         self._color = None             # (color, until on our clock): Show on Clock
+        self.test_mix = None           # the mix being tuned, or None
 
     # --- tests from the settings page -----------------------------------------
 
@@ -81,9 +82,11 @@ class Ring:
         else:
             self.ringing_until = self._clock() + TEST_RING
 
-    def test_color(self, name, seconds=30):
-        """Show one backlight color for `seconds`, to compare with the page."""
+    def test_color(self, name, seconds=30, rgb=None):
+        """Show one backlight color for `seconds`, to compare with the page;
+        with `rgb` (0-100 each), as that mix, for the Color Tuner."""
         self._color = (name, self._clock() + seconds)
+        self.test_mix = list(rgb) if rgb else None
 
     def color_test(self):
         if self._color and self._clock() < self._color[1]:
