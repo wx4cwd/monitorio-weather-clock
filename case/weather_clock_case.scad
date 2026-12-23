@@ -10,11 +10,16 @@
 // Power comes in on the barrel jack, 5 V 2 A. The micro USB is OTG only: the Orange Pi One
 // user manual says it "cannot be used as power input".
 // The clock module snaps into a clip on the floor, left of the Pi, battery side up.
+// Speaker: an Adafruit 1785 surface transducer sticks under a thinner panel on the lid's
+// left half and makes the lid the speaker; its MAX98357A I2S amp screws to two short
+// standoffs on the floor in front of the Pi, under the 40-pin header. An optional 16 mm button goes through the lid at the
+// back right (button = true).
 // A 3 mm hole in the left wall lines up with the Pi's power button: push a paperclip or a
 // 2 mm hex key straight in, about 30 mm, and a ring inside guides it onto the button.
 //
 // Parts
-//   tray    Floor, the low walls, the Pi's standoffs and the clock module's clip.
+//   tray    Floor, the low walls, the Pi's standoffs, and the clips for the clock module
+//           and the amp's standoffs.
 //           Underneath: four rubber foot pockets and three countersunk screw holes.
 //   shell   Everything above the board: the walls, the top, the screen face with the
 //           screen's window and posts, and three pillars that come down to the floor and
@@ -38,12 +43,14 @@
 //   4x M2 x 6 pan or socket head     screen to its posts (self tapping)
 //   3x #4 x 3/8" flat head           shell to tray, from underneath (or M2.5 x 10)
 //   4x rubber bumpers                8 mm across, about 2 mm tall (3M SJ5302 or similar)
+//   2x M2.5 x 5 pan head              amp to its standoffs (self tapping)
+//   Adafruit 1785 transducer, MAX98357A amp, and optionally an Adafruit 1505 16 mm button
 //
 // Units mm. X across (+X = right, facing the screen), Y front to back (0 = the front
 // bottom edge), Z up (0 = the desk, not counting the feet).
 
 /* [Part] */
-part = "assembly"; // [assembly, exploded, tray, shell, fit_test, tray_print, shell_print, fit_test_print, section]
+part = "assembly"; // [assembly, exploded, lid_inside, tray, shell, fit_test, tray_print, shell_print, fit_test_print, section]
 cut_x = -37;       // section: where the cut is (-37 = through the clock module)
 
 /* [Case] */
@@ -99,6 +106,38 @@ hook_w    = 7.6;   // the springy tab on the shell's right wall, at the back cor
 hook_t    = 1.4;
 hook_lip  = 0.7;
 hook_top  = 18;    // where the tab joins the wall: taller bends more easily
+
+/* [Speaker: Adafruit 1785 surface transducer + MAX98357A amp] */
+// The transducer has no cone: stuck to the lid, it makes the lid the speaker. Its size is
+// from its datasheet: a 26 mm body 7.5 mm tall with an 18 mm step, 12.5 mm overall.
+spk_d     = 26;
+spk_h     = 12.5;
+spk_at    = [-27, 59];   // its centre on the lid, off the panel's centre: an off-centre
+                         // exciter rings less at the panel's own notes
+panel_x   = [-44, -6];   // the thin panel on the lid's left half, left of the chip vents,
+panel_y   = [22, 74];    // in front of the power button guide. No ribs: it has to flex
+panel_t   = 1.6;         // the panel's thickness; the rest of the lid is 2.5
+amp_size  = [19.4, 17.8]; // Adafruit MAX98357A (product 3006), lying across the case: its
+                         // speaker end (terminal block and 2 holes) left, its 7-pin row right.
+                         // Adafruit's page says 19.4 x 17.8; its drawing 0.75 x 0.7 inch
+amp_t     = 1.6;
+amp_parts = 1.4;         // the parts on top: 3.0 overall, without the terminal block
+amp_holes = [[2.54, 2.54], [2.54, 15.24]];   // from the speaker end and the front edge,
+                         // 0.1 inch in from each, 0.5 inch apart (Adafruit's drawing)
+amp_at    = [-14, 20];   // the board's front left corner, on the floor in front of the Pi,
+                         // under its 40-pin header
+amp_ledge = 2;           // the standoffs' height off the floor
+
+/* [Optional button: Adafruit 1505, 16 mm panel mount momentary] */
+// Off by default. Its drawing: an M16 x 1 thread with one flat (the panel hole is 16 round
+// with a flat 15 across), 13 mm of body behind the panel, then 5.3 mm solder tabs. It goes
+// through the lid at the back right, over the Pi's HDMI port, where nothing below it is
+// taller than the Ethernet jack. The nut needs a flat spot, so the chip vents there are shorter.
+button    = false;
+btn_at    = [22, 75];    // its centre on the lid
+btn_hole  = [16.3, 15.2];   // round, and across the flat
+btn_nut   = 23;          // the nut's corner to corner, plus room to turn it
+btn_depth = 13 + 5.3 + 4;   // under the lid: body, tabs, and the wires' solder joints
 
 /* [Fasteners] */
 s4_pilot = 2.3;
@@ -274,17 +313,36 @@ module shell() {
         port_cuts();
         power_cuts();
         hook_frees();
+        speaker_panel();
         lcd_window();
         lcd_post_holes();
         for (p = pillars) translate([p[0], p[1], wall]) cylinder(d = s4_pilot, h = 12);
         // vents: warm air leaves the top over the H3 and the back wall above the ports;
         // it comes in low on the left wall
         let(c = bw(h3_bx[0], h3_bx[1]))
-            for (i = [-4:4]) translate([c[0] + i * 5 - vent_w / 2, c[1] - 16, H - wall - 1]) cube([vent_w, 32, wall + 2]);
+            for (i = [-4:4]) let(x = c[0] + i * 5,
+                    y1 = button && abs(x - btn_at[0]) < btn_nut / 2 + 1 ? min(c[1] + 16, btn_at[1] - btn_nut / 2 - 1) : c[1] + 16)
+                translate([x - vent_w / 2, c[1] - 16, H - wall - 1]) cube([vent_w, y1 - c[1] + 16, wall + 2]);
+        if (button) button_hole();
         for (i = [-6:6]) translate([i * 6 - vent_w / 2, yi1 - 1, 28]) cube([vent_w, wall + 2, 12]);
         for (i = [0:9]) translate([X0 - 1, 18 + i * 6 - vent_w / 2, split + 3]) cube([wall + 2, vent_w, 14]);
     }
     hook_tab();
+    spk_guides();
+}
+module button_hole() {
+    translate([btn_at[0], btn_at[1], H - wall - 1]) linear_extrude(wall + 2)
+        intersection() { circle(d = btn_hole[0]); square([btn_hole[1], btn_hole[0] + 1], center = true); }
+}
+// the lid is thinner where the transducer goes, so it flexes
+module speaker_panel() {
+    translate([0, 0, H - wall - eps]) linear_extrude(wall - panel_t + eps)
+        offset(r = 3) offset(delta = -3) translate([panel_x[0], panel_y[0]]) square([panel_x[1] - panel_x[0], panel_y[1] - panel_y[0]]);
+}
+// three short arcs, 1 mm tall, to centre the transducer when it goes on
+module spk_guides() {
+    translate([spk_at[0], spk_at[1], H - panel_t - 1]) for (a = [30, 150, 270]) rotate(a - 20)
+        rotate_extrude(angle = 40) translate([spk_d / 2 + 0.4, 0]) square([0.8, 1 + eps]);
 }
 
 // ---------- tray ----------
@@ -292,8 +350,8 @@ module shell() {
 // keeps it from sliding, and four fingers at the ends of the long sides snap their lips over
 // its edges. Everything stays within 3 mm of the corners and 1 mm of the edges: the
 // header's pins are in the middle of each end, and the battery holder in the middle.
-module rtc_finger(sx) {   // sx = -1 left side, +1 right side; built at x = 0 (the board's edge)
-    h = rtc_pcb_top + 0.1 - wall;    // finger up to the lip's underside
+module rtc_finger(sx, top = rtc_pcb_top) {   // sx = -1 left, +1 right; built at x = 0 (the board's edge)
+    h = top + 0.1 - wall;            // finger up to the lip's underside
     mirror([sx < 0 ? 1 : 0, 0, 0]) {
         translate([0, 0, wall - eps]) cube([rtc_finger_t, 4, h + 1.2 + eps]);
         // lip: flat underneath, 45 deg on top so the board pushes the finger out
@@ -313,12 +371,20 @@ module rtc_pocket() {
         translate([cx ? x0 + w : x0, cy ? y0 + l - 4.5 : y0 + 0.5, 0]) rtc_finger(cx ? 1 : -1);
     }
 }
+// The amp screws to two short standoffs at its speaker end, and its other end rests on a
+// bar clear of the 7-pin row's solder joints.
+amp_pcb_top = wall + amp_ledge + amp_t;
+module amp_mount() {
+    for (h = amp_holes) translate([amp_at[0] + h[0], amp_at[1] + h[1], wall - eps]) cylinder(d = 5, h = amp_ledge + eps);
+    translate([amp_at[0] + amp_size[0] - 6, amp_at[1] + 2, wall - eps]) cube([1.5, amp_size[1] - 4, amp_ledge + eps]);
+}
 module tray() {
     difference() {
         union() {
             intersection() { body(); below(split); }
             for (h = pi_holes) let(c = bw(h[0], h[1])) translate([c[0], c[1], wall - eps]) cylinder(d = 6, h = standoff + eps);
             rtc_pocket();
+            amp_mount();
             // the right wall is 1 mm thicker where the hook's groove goes
             translate([xi1 - 1, hook_y[0] - 1.5, wall - eps]) cube([1 + eps, yi1 - hook_y[0] + 1.5 + eps, split - wall + eps]);
         }
@@ -328,6 +394,7 @@ module tray() {
         translate([X1 - hook_t - 0.1, hook_y[0] - 0.2, 1.2]) cube([hook_t + 1.1, hook_w + 0.4, split]);
         translate([X1 - hook_t - 0.1 - hook_lip - 0.2, hook_y[0] - 0.2, hook_z0 - 0.2]) cube([hook_lip + 0.2 + eps, hook_w + 0.4, hook_lip + 0.9 + 0.5]);
         for (h = pi_holes) let(c = bw(h[0], h[1])) translate([c[0], c[1], pcb_bot - 6]) cylinder(d = m25_tap, h = 7);
+        for (h = amp_holes) translate([amp_at[0] + h[0], amp_at[1] + h[1], 0.8]) cylinder(d = m25_tap, h = 5);
         for (p = pillars) translate([p[0], p[1], 0]) csk4(wall + 1);
         for (f = feet) translate([f[0], f[1], -1]) cylinder(d = foot_d, h = foot_dep + 1);
     }
@@ -388,7 +455,50 @@ assert(rtc_x0 + rtc_in[0] + rtc_finger_t < power_at[0] - 1, "clock pocket hits t
 assert(power_at[2] - power_hole / 2 - 1.2 > rtc_pcb_top + 0.4, "power guide ring hits the clock module");
 assert(rtc_y1 + 1 < pillars[2][1] - pillar_d / 2, "clock pocket hits the back left pillar");
 assert(power_at[1] + power_hole / 2 < pillars[2][1] - pillar_d / 2, "power hole cuts the back left pillar");
+// the screen's harness plug, its top back corner (the plug model below)
+plug_u = lcd_u0 + lcd_pcb[1] - 2.5 + 1.3;
+plug_w = wall + bezel_h + pcb_t + 20;
+plug_y = plug_u * st + plug_w * ct;
+assert(spk_at[1] - spk_d / 2 > plug_y - 1 || spk_z1 - spk_h > plug_u * ct - plug_w * st + 1, "transducer hits the screen's plug");
+assert(spk_at[1] + spk_d / 2 + 1 < power_at[1] - (power_hole + 2.4) / 2, "transducer hits the power button guide");
+assert(panel_y[1] < power_at[1] - (power_hole + 2.4) / 2, "speaker panel cuts the power button guide's post");
+assert(panel_x[1] < bw(h3_bx[0], h3_bx[1])[0] - 20 - vent_w / 2 - 1, "speaker panel runs into the chip vents");
+assert(spk_at[0] - spk_d / 2 > panel_x[0] && spk_at[0] + spk_d / 2 < panel_x[1] && spk_at[1] - spk_d / 2 > panel_y[0] && spk_at[1] + spk_d / 2 < panel_y[1], "transducer is off its panel");
+assert(amp_at[1] + amp_size[1] <= Yb - 48 - 0.2, "amp runs under the Pi");
+// the button: clear of the Ethernet jack, the transducer and the back wall
+assert(!button || H - wall - btn_depth > pcb_top + 13.5 + 0.5 || btn_at[0] + 7.75 < Xb - 17.8, "button hits the Ethernet jack");
+assert(!button || btn_at[1] + btn_nut / 2 <= yi1 + 0.01, "button's nut hits the back wall");
+assert(!button || btn_at[0] - btn_nut / 2 > panel_x[1] + 2, "button's nut sits on the speaker panel");
+// the screen's back face, its height above the floor at depth y
+function lcd_back_z(y) = let(w = wall + lcd_depth, u = (y - w * ct) / st) u * ct - w * st;
+assert(lcd_back_z(amp_at[1]) > amp_pcb_top + amp_parts + 0.5, "amp's parts hit the screen");
+assert(lcd_back_z(amp_at[1] + 1.3) > amp_pcb_top + 5, "wires on the amp's front pin hit the screen");
+echo(str("Above the amp's front edge: ", lcd_back_z(amp_at[1]) - amp_pcb_top, " mm"));
 assert((lcd_u0 + lcd_holes[1] + 2.5 + lcd_post_d * 0.71) * ct < H - wall, "screen's top posts reach the top: raise H");
+
+// the transducer, its 26 mm face taped to the panel
+spk_z1 = H - panel_t;                 // the panel's underside
+module transducer() {
+    color("Gainsboro") translate([spk_at[0], spk_at[1], spk_z1 - 7.5]) cylinder(d = spk_d, h = 7.5);
+    color("Gainsboro") translate([spk_at[0], spk_at[1], spk_z1 - spk_h]) cylinder(d = 18, h = spk_h - 7.5 + eps);
+    %translate([spk_at[0] - spk_d / 2 - 5, spk_at[1] - 3, spk_z1 - 7.5]) cube([5, 6, 5]);   // solder tabs and wires
+}
+module amp() {
+    x0 = amp_at[0]; y0 = amp_at[1];
+    color("Purple") translate([x0, y0, wall + amp_ledge]) cube([amp_size[0], amp_size[1], amp_t]);
+    color("Purple") translate([x0 + 1, y0 + 1, amp_pcb_top]) cube([amp_size[0] - 2, amp_size[1] - 2, amp_parts]);
+    // soldered wires: the 7-pin row at the right end, the speaker pads at the left
+    %translate([x0 + amp_size[0] - 2.54 - 1.5, y0 + 0.8, amp_pcb_top]) cube([3, amp_size[1] - 1.6, 5]);
+    %translate([x0 + 3, y0 + 3, amp_pcb_top]) cube([4, amp_size[1] - 6, 5]);
+}
+
+// the button under the lid: body and nut, tabs and wires
+module button_model() if (button) {
+    color("Black") translate([btn_at[0], btn_at[1], H]) cylinder(d = 13, h = 5);
+    color("DimGray") translate([btn_at[0], btn_at[1], H - wall - 2.5]) cylinder(d = btn_nut - 2, h = 2.5, $fn = 6);
+    color("Black") translate([btn_at[0], btn_at[1], H - wall - 13]) cylinder(d = 15.5, h = 13);
+    %translate([btn_at[0] - 6, btn_at[1] - 2, H - wall - btn_depth]) cube([12, 4, btn_depth - 13]);
+}
 
 // a nano Wi-Fi dongle in the USB-A port, for the previews and the overlap check
 module dongle() {
@@ -401,12 +511,12 @@ module dongle() {
 if (part == "assembly") {
     color("SteelBlue") tray();
     color("LightSteelBlue") shell();
-    pi_one(); lcd(); rtc(); dongle();
+    pi_one(); lcd(); rtc(); dongle(); transducer(); amp(); button_model();
 }
 if (part == "exploded") {
     color("SteelBlue") tray();
-    pi_one(); rtc();
-    translate([0, 0, 45]) { color("LightSteelBlue") shell(); lcd(); }
+    pi_one(); rtc(); amp();
+    translate([0, 0, 45]) { color("LightSteelBlue") shell(); lcd(); transducer(); button_model(); }
 }
 if (part == "section") {   // everything right of cut_x, seen from the left
     intersection() {
@@ -414,9 +524,12 @@ if (part == "section") {   // everything right of cut_x, seen from the left
         translate([cut_x, -5, -5]) cube([100, D + 10, H + 10]);
     }
     intersection() {
-        union() { pi_one(); lcd(); rtc(); }
+        union() { pi_one(); lcd(); rtc(); transducer(); amp(); button_model(); }
         translate([cut_x, -5, -5]) cube([100, D + 10, H + 10]);
     }
+}
+if (part == "lid_inside") {   // the shell from underneath, with the transducer on its panel
+    color("LightSteelBlue") shell(); transducer(); button_model();
 }
 if (part == "tray") tray();
 if (part == "shell") shell();
