@@ -160,3 +160,51 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class KeepsItsName(unittest.TestCase):
+    """avahi renames the clock -2 when the network blinks; it gets its name back."""
+
+    def run_with(self, answers):
+        calls = []
+
+        def run(args, **kw):
+            calls.append(args)
+            out = answers.get(args[0], '')
+            return type('R', (), {'returncode': 0, 'stdout': out})()
+        return calls, run
+
+    def test_a_renamed_clock_restarts_avahi_after_a_minute_and_not_again_for_ten(self):
+        from weatherclock import link
+        calls, run = self.run_with({'busctl': 's "wxclock-614ca0-2"\n'})
+        t = [0.0]
+        keeper = link.NameKeeper(run=run, clock=lambda: t[0], hostname=lambda: 'wxclock-614ca0')
+        restarts = lambda: sum(1 for c in calls if c[0] == 'systemctl')
+        keeper.check(log=lambda *a, **k: None)
+        t[0] = 30
+        keeper.check(log=lambda *a, **k: None)
+        self.assertEqual(restarts(), 0)                  # could be a blink; wait a minute
+        t[0] = 61
+        self.assertTrue(keeper.check(log=lambda *a, **k: None))
+        self.assertEqual(calls[-1], ['systemctl', 'restart', 'avahi-daemon'])
+        for t[0] in (130, 300, 600):
+            keeper.check(log=lambda *a, **k: None)
+        self.assertEqual(restarts(), 1)                  # two boxes with one name do not fight in a loop
+        t[0] = 700
+        keeper.check(log=lambda *a, **k: None)
+        self.assertEqual(restarts(), 2)
+
+    def test_the_right_name_or_no_answer_does_nothing(self):
+        from weatherclock import link
+        for answer in ('s "wxclock-614ca0"\n', ''):
+            calls, run = self.run_with({'busctl': answer})
+            keeper = link.NameKeeper(run=run, clock=lambda: 1000.0, hostname=lambda: 'wxclock-614ca0')
+            keeper.wrong_since = 0.0
+            self.assertFalse(keeper.check(log=lambda *a, **k: None))
+            self.assertFalse(any(c[0] == 'systemctl' for c in calls))
+
+    def test_an_update_restarts_the_network_watchers_only_when_they_changed(self):
+        text = open(os.path.join(os.path.dirname(__file__), '..', 'deploy', 'install.sh')).read()
+        self.assertNotIn('systemctl restart weather-clock-link.service weather-clock-wifi.service', text)
+        self.assertIn('|| systemctl restart weather-clock-wifi.service', text)
+        self.assertNotIn('udevadm trigger\n', text)

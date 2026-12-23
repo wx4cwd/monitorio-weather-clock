@@ -22,7 +22,19 @@ getent group i2c  >/dev/null || groupadd --system i2c
 id weatherclock >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin weatherclock
 
 install -m 0644 deploy/99-weather-clock-gpio.rules /etc/udev/rules.d/
-udevadm control --reload && udevadm trigger
+# Only the pins' and dimming's devices: a trigger of everything replays the
+# Wi-Fi adapter too, and the network blinks.
+udevadm control --reload && udevadm trigger --subsystem-match=gpio --subsystem-match=pwm
+
+# What the network watchers run, before this copy: they are restarted below
+# only if it changed. Restarting the Wi-Fi watcher drops the address for a
+# couple of seconds, and coming back while the network still remembered the
+# old announcement made avahi think the name was taken and switch to
+# wxclock-XXXXXX-2.local (seen on 1.4.3's update, 22 Dec 2026).
+was() { cat "$@" 2>/dev/null | md5sum; }
+link_was=$(was /etc/systemd/system/weather-clock-link.service /opt/weather-clock/weatherclock/link.py)
+wifi_was=$(was /etc/systemd/system/weather-clock-wifi.service /opt/weather-clock/weatherclock/wifi.py)
+net_was=$(was /etc/systemd/network/40-weather-clock-wifi.network)
 
 mkdir -p /opt/weather-clock
 rm -rf /opt/weather-clock/weatherclock
@@ -58,12 +70,15 @@ systemctl enable --now avahi-daemon 2>/dev/null || true
 # An address for a Wi-Fi adapter once the settings page has joined a network
 mkdir -p /etc/systemd/network
 install -m 0644 deploy/40-weather-clock-wifi.network /etc/systemd/network/
-networkctl reload 2>/dev/null || true
+[ "$(was /etc/systemd/network/40-weather-clock-wifi.network)" = "$net_was" ] || networkctl reload 2>/dev/null || true
 systemctl daemon-reload
 systemctl enable weather-clock weather-clock-update.timer weather-clock-update.path \
   weather-clock-rtc.service weather-clock-rtc-save.timer weather-clock-link.service \
   weather-clock-wifi.service
 systemctl start weather-clock-update.timer weather-clock-update.path weather-clock-rtc-save.timer
-systemctl restart weather-clock-link.service weather-clock-wifi.service
+[ "$(was /etc/systemd/system/weather-clock-link.service /opt/weather-clock/weatherclock/link.py)" = "$link_was" ] \
+  || systemctl restart weather-clock-link.service
+[ "$(was /etc/systemd/system/weather-clock-wifi.service /opt/weather-clock/weatherclock/wifi.py)" = "$wifi_was" ] \
+  || systemctl restart weather-clock-wifi.service
 systemctl restart weather-clock   # an update must replace the running copy
 systemctl --no-pager status weather-clock | head -5
