@@ -11,7 +11,7 @@
 // user manual says it "cannot be used as power input".
 // The clock module snaps into a clip on the floor, left of the Pi, battery side up.
 // Speaker: a Dell OptiPlex internal speaker (029MKK) slides in under the lid's left half,
-// cone up under a grille, and is held snug (speaker = "transducer" keeps the older Adafruit
+// cone up under a grille, and clicks in (speaker = "transducer" keeps the older Adafruit
 // 1785 option); its MAX98357A I2S amp screws to two short standoffs on the floor in front
 // of the Pi, under the 40-pin header. An optional 16 mm button goes through the lid at the
 // back right (button = true).
@@ -134,8 +134,8 @@ dell_wire  = 6.5;                  // front rim down to where the wire comes out
 dell_at    = [-21, 61];            // the cup's centre on the lid. It goes in tab first, toward
                                    // the front, latch last
 dell_slide = 3.8;                  // how far it slides from where it drops in
-dell_catch = 0;                    // a bump behind the latch it has to click over (0.6 was too
-                                   // stiff to get past): 0 = none, the rails' snug fit holds it
+dell_catch = 0.6;                  // the bump the latch clicks over at the end of the slide:
+                                   // 0.4 if it's too stiff, 0.8 if it slides out, 0 = none
 dell_tab_slot = 1.65;              // the open slot the small tab drops into at the front, which
                                    // keeps the speaker straight: the tab is 1.6 wide
 dell_fit   = 0.3;
@@ -397,9 +397,10 @@ module spk_guides() {
 // ---------- the Dell speaker's holder, under the lid ----------
 // Built in the speaker's own frame: x across, y along the slide (the latch end +y, toward the
 // back), z down from the lid's underside. The wings slide under two rails, the small tab
-// into an open slot at the front that keeps it straight. The rails' snug fit holds it;
-// slide it back to take it out.
-// (dell_catch > 0 adds a bump the latch clicks over instead.)
+// into an open slot at the front that keeps it straight, and at the end the latch clicks
+// down over a low bump. To take it out, lift the latch's foot off the bump and slide it back.
+// The speaker needs one change: shave down the little nub that stands up past the front rim
+// at the end opposite the latch (the wires' side), or it rocks on it instead of sitting flat.
 dell_r  = dell_cup[0] / 2;
 dell_wt = dell_wings[0] / 2;                  // a wing's tip, from the centre
 dell_up = dell_r + dell_latch[1];             // the latch upright's back face, from the centre

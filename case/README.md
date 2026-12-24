@@ -44,7 +44,7 @@ as power input".
 | `stl/shell.stl` | The top: walls, screen face and top. Already flipped upside down for printing. |
 | `stl/shell_button.stl` | The same top with a hole for the 16 mm button. Print this one instead of `shell.stl` if you want the button. |
 | `stl/fit_test.stl` | Only the back and right walls with the Pi's standoffs. **Print this first.** |
-| `stl/speaker_test.stl` | A square of the lid with only the speaker's holder on it, about 15 minutes. Print it to try the speaker's fit before the shell. |
+| `stl/speaker_test.stl` | A square of the lid with only the speaker's holder on it, about 15 minutes. Print it to try the speaker's click before the shell. |
 | `screw_guide.pdf` | Which screw goes where, with pictures: a page to print and keep by the bench. |
 | `previews/` | The pictures on this page. `section.png` is a cut through the speaker, `clip.png` the clock module's clip, `clock_led.png` where its LED hole is, `wifi.png` the Wi-Fi dongle, `speaker.png` the lid from underneath with the speaker, `speaker_test.png` the test piece, `window_ribs.png` the window's snap-off ribs, `button.png` the button. |
 
@@ -159,20 +159,29 @@ better behind the board's metal ports.
 The speaker is the one from a Dell OptiPlex desktop (Dell part 029MKK): a 23 mm cone in a
 small black cup, 8 ohm, about 1 W, with two side wings and a springy latch. Used ones are
 cheap. It slides in under the lid's left half, cone up under a round grille, the same way
-it slid into the OptiPlex:
+it slid into the OptiPlex.
+
+First, one small change to the speaker (the case needs none): at the end opposite the latch,
+on the side the wires come out, a little nub stands up past the front rim (circled below).
+Shave it down level with the rim with a hobby knife or a file, or the speaker rocks on it
+instead of sitting flat against the lid. The speaker works fine without it.
+
+![The nub to shave off, circled, with the latch end off to the right](previews/speaker_nub.jpg)
 
 1. Turn the shell upside down. Hold the speaker cone down, with its small tab (opposite
    the latch) toward the screen.
 2. Set it flat on the lid between the two rails, then slide it toward the screen, about
    4 mm. Its wings go under the rails, and the small tab drops into the open slot at the
    front, which keeps it straight.
+3. At the end its latch rides over a low bump and clicks down in front of it.
 
-The rails' snug fit holds it. To take it out, slide it back.
+To take it out, pull the latch's foot away from the lid, so it lifts off the bump, and
+slide the speaker back.
 
-The slot is 1.65 mm wide, for a 1.6 mm tab: `dell_tab_slot` in the `.scad` file. Print
-`stl/speaker_test.stl` first, about 15 minutes, and try it. If you'd rather it clicked in
-too, `dell_catch` adds a bump the latch rides over (0.6 mm was too stiff on the first test
-piece, so try 0.3). Then print the shell.
+The slot is 1.65 mm wide, for a 1.6 mm tab: `dell_tab_slot` in the `.scad` file. How hard
+the latch holds is `dell_catch`, the bump's height (0.6 mm). Print `stl/speaker_test.stl`
+first, about 15 minutes, and try it. If the speaker won't click in, make it 0.4; if it
+slides out too easily, 0.8. Then print the shell.
 
 ![The lid from underneath, with the speaker in its holder](previews/speaker.png)
 ![The test piece, upside down as it prints](previews/speaker_test.png)
