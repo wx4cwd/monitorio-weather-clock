@@ -252,4 +252,6 @@ def network(info, cfg, since):
     m1, m2 = meter_glyphs(bars_for((info.get('wifi') or {}).get('rssi')))
     w1, w2 = _halves(WIFI_ROWS)
     glyphs = [m1, m2, w1, w2, PLUG, EMPTY, EMPTY, EMPTY]
-    return top, slide(bottom, t) if len(bottom) > WIDTH else bottom, normal_light(cfg), glyphs
+    # Always the whole line: the screen keeps what a shorter line leaves uncovered
+    # (a network name drawn over the address kept its last digits, 24 Dec 2026).
+    return top.ljust(WIDTH)[:WIDTH], slide(bottom, t).ljust(WIDTH), normal_light(cfg), glyphs

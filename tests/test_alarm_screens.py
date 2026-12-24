@@ -68,6 +68,13 @@ class Network(unittest.TestCase):
         self.assertEqual(au.slide(name, 99), name[-16:])
         self.assertEqual(au.slide('Home', 5), screens.center('Home'))
 
+    def test_every_network_line_fills_the_screen_so_nothing_is_left_behind(self):
+        info = dict(INFO, wifi=dict(INFO['wifi'], ssid='Home Wi-Fi'))
+        for style in ('bars', 'percent', 'rssi'):
+            for s in range(0, 20):
+                top, bottom = au.network(info, dict(CFG, network_signal=style), s + 0.5)[:2]
+                self.assertEqual((len(top), len(bottom)), (16, 16), (style, s, top, bottom))
+
     def test_the_meter_lights_as_many_bars_as_the_signal(self):
         self.assertEqual([au.bars_for(r) for r in (-40, -60, -70, -85, None)], [4, 3, 2, 1, 0])
         self.assertNotEqual(au.meter_glyphs(4), au.meter_glyphs(1))
