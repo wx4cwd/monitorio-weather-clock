@@ -48,6 +48,8 @@ class Ring:
         self._snooze_at = None         # when a snoozed alarm rings again, on our clock
         self._ring_len = 180           # how long the alarm rings, for a snooze to ring as long
         self.test_mix = None           # the mix being tuned, or None
+        self._looping = False          # the alarm is playing as one stream
+        self._gap = GAP                # the pause after the sound playing now
 
     # --- tests from the settings page -----------------------------------------
 
@@ -147,6 +149,7 @@ class Ring:
         as it rang the first time. Answers the wall time it will ring."""
         self.ringing_until = None
         self._repeat = []
+        self._looping = False
         self.player.stop()
         self._snooze_at = self._clock() + 60 * minutes
         return time.time() + 60 * minutes
@@ -179,6 +182,7 @@ class Ring:
         self._test = self._test_sun = self._ring_at = self._color = self._snooze_at = None
         self.ringing_until = None
         self._repeat = []
+        self._looping = False
         self.player.stop()
 
     @property
@@ -203,8 +207,11 @@ class Ring:
             self.ringing_until = t + self._ring_len
         if self.ringing_until is not None and t >= self.ringing_until:
             self.ringing_until = None
+        if self._looping and not self.ringing:  # it rang its minutes, or was snoozed or stopped
+            self._looping = False
+            self.player.stop()
         if self.player.playing():
-            self._next_at = t + GAP            # the gap counts from when it ends
+            self._next_at = t + self._gap      # the gap counts from when it ends
             return
         if t < self._next_at:
             return
@@ -213,6 +220,19 @@ class Ring:
             sound = self._repeat.pop(0)
         elif self.ringing:
             sound, use = cfg.get('alarm_sound') or 'alarm-clock', 'alarm'
+        if sound and use == 'alarm':
+            from . import sound as snd
+            self._gap = snd.alarm_gap(cfg)
+            loop = getattr(self.player, 'play_loop', None)
+            why = loop(sound, cfg, self._gap, use='alarm') if loop else 'pin'
+            if why is None:
+                self._looping = True
+                return
+            if why != 'pin':                   # no speaker: try again in a moment
+                self._next_at = t + GAP
+                return
         if sound:
+            if use != 'alarm':
+                self._gap = GAP
             self.player.play(sound, cfg, use=use)
-            self._next_at = t + GAP
+            self._next_at = t + self._gap

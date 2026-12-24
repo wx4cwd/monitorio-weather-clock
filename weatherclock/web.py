@@ -197,6 +197,8 @@ ROW = {
                               'weather alerts play on the louder speaker. Same as Weather Alerts uses the '
                               'Speaker card above.'),
     'alarm_pin': ('cable', 'Where the alarm\'s buzzer is wired', ''),
+    'alarm_gap': ('clock', 'Before the sound plays again', 'How long the alarm is quiet between one play of its '
+                  'sound and the next. Immediately plays it back to back.'),
     'button_board': ('grip', 'The button beside the power jack',
                      'A short press does this. Hold it for five seconds to shut the clock down safely.'),
     'button_pin': ('cable', 'Wired between this pin and ground',
@@ -1799,7 +1801,7 @@ def sound_tab(current):
                       + '<div class="row"><span class="ic">%s</span><div class="t"><div>%s</div></div>'
                         '<span class="ctl"><input type="time" name="alarm_time" value="%02d:%02d" '
                         'aria-label="Alarm time" required></span></div>' % (icon('clock'), e(LABELS['alarm_time']), h, m)
-                      + field('alarm_days', current) + field('alarm_minutes', current)
+                      + field('alarm_days', current) + field('alarm_minutes', current) + field('alarm_gap', current)
                       + field('alarm_light', current) + field('sunrise_minutes', current)
                       + sound_picker('alarm_sound', current, use='alarm')
                       + '<div class="buttons pad"><button type="button" id="test-alarm">%sTest Alarm</button>'

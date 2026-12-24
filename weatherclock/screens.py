@@ -93,7 +93,7 @@ DEFAULTS = {
     'davis_live': True,        # a WLL's wind and rain every 2.5 seconds (livewind.py)
     # Sound (sound.py, ring.py): off until a speaker is picked
     'sound_out': 'off', 'sound_pin': 'PA6', 'sound_volume': 75, 'amp_pin': 'off',
-    'alarm_out': 'same', 'alarm_pin': 'PA13',
+    'alarm_out': 'same', 'alarm_pin': 'PA13', 'alarm_gap': 0.5,
     'button_board': 'next', 'button_pin': 'off', 'button_press': 'next', 'button_hold': 'alarm',
     'button_ringing': 'snooze',
     'alert_sound_for': 'warning', 'alert_sound': 'weather-radio', 'sound_quiet_night': False,

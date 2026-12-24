@@ -442,6 +442,30 @@ AMP_ON_S = 0.15            # amp on this long after the sound starts to play
 AMP_OFF_S = 0.12           # amp off this long after the sound itself ends
 
 
+# The pause between one play of a ringing alarm and the next, picked on the
+# Sound tab. It was a fixed second after the sound ended, on top of the half
+# second the Alarm Clock sound ends with and a new player starting each time,
+# about 2 seconds in all (owner: "too much delay").
+ALARM_GAPS = (0, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5)
+QUIET = 200                # a sample this close to zero counts as silence
+
+
+def alarm_gap(cfg):
+    gap = cfg.get('alarm_gap')
+    return float(gap) if gap in ALARM_GAPS else 0.5
+
+
+def trim_end(frames, channels=2):
+    """16-bit frames without the silence they end with, so the pause between
+    repeats is the pause picked and no more."""
+    vals = array.array('h', frames)
+    end = len(vals)
+    while end and abs(vals[end - 1]) < QUIET:
+        end -= 1
+    end = -(-end // channels) * channels          # a whole frame
+    return vals[:end].tobytes()
+
+
 def amp_pin(cfg):
     """The header pin the amp's SD pin is wired to, or None."""
     pin = cfg.get('amp_pin') or 'off'
@@ -553,6 +577,62 @@ class Player:
         if switched:
             threading.Thread(target=self._switch, args=(turn, length), daemon=True).start()
         return p
+
+    def play_loop(self, sound_id, cfg, gap, use='alarm'):
+        """Play a sound again and again, `gap` seconds of silence between, as
+        one stream until stop(): the pause is exact, and the amp stays on
+        between repeats. Only on a sound card: a pin speaker answers 'pin' and
+        its caller repeats the sound itself. Else why it could not, or None."""
+        how, _ = output(cfg, use)
+        if how == 'off':
+            return 'Pick a speaker first'
+        if how != 'usb':
+            return 'pin'
+        found = sound_card()
+        if not found:
+            return 'No sound card found'
+        card, name = found
+        data = wav_for(sound_id, cfg.get('custom_sounds') or [], card_volume(cfg.get('sound_volume') or 100, name))
+        if not data:
+            return 'No such sound'
+        self.stop()
+        self.ready(cfg)
+        with wave.open(io.BytesIO(stereo(data))) as w:
+            rate, frames = w.getframerate(), w.readframes(w.getnframes())
+        silence = lambda s: b'\x00' * (int(rate * s) * 4)
+        unit = trim_end(frames) + silence(gap)
+        with self._lock:
+            switched = self._amp is not None
+            self._turn += 1
+            turn = self._turn
+        p = self._run(['aplay', '-q', '-D', card, '-t', 'raw', '-f', 'S16_LE', '-c', '2', '-r', str(rate), '-'],
+                      stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        lead = silence(AMP_LEAD_MS / 1000) if switched else b''
+        threading.Thread(target=self._feed_loop, args=(p, lead, unit, turn), daemon=True).start()
+        if switched:
+            threading.Thread(target=self._amp_on, args=(turn,), daemon=True).start()
+        with self._lock:
+            self._proc = p
+        return None
+
+    LOOP_MAX_S = 30 * 60       # a stream never runs longer, whatever happens
+
+    def _feed_loop(self, p, lead, unit, turn):
+        """Writes block while aplay plays, so this keeps pace with the sound,
+        and stop() (a new turn, or aplay gone) ends it at the next write."""
+        sent, most = 0, self.LOOP_MAX_S * 4 * 48000
+        try:
+            p.stdin.write(lead)
+            while self._turn == turn and p.poll() is None and sent < most:
+                p.stdin.write(unit)
+                p.stdin.flush()
+                sent += len(unit)
+        except (BrokenPipeError, OSError, ValueError):
+            pass
+
+    def _amp_on(self, turn):
+        self._sleep(AMP_ON_S)
+        self._amp_set(True, turn)
 
     def _switch(self, turn, length):
         t0 = time.monotonic()

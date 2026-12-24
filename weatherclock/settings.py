@@ -143,6 +143,8 @@ CHOICES = {
     'sound_quiet_night': [(True, 'On'), (False, 'Off')],
     'alarm_on': [(True, 'On'), (False, 'Off')],
     'alarm_days': [('every', 'Every Day'), ('weekdays', 'Weekdays'), ('weekends', 'Weekends')],
+    'alarm_gap': [(0, 'Immediately'), (0.25, '0.25 Seconds'), (0.5, '0.5 Seconds'), (0.75, '0.75 Seconds'),
+                  (1, '1 Second'), (1.5, '1.5 Seconds'), (2, '2 Seconds'), (3, '3 Seconds'), (5, '5 Seconds')],
     'alarm_minutes': [(1, '1 minute'), (3, '3 minutes'), (5, '5 minutes'), (10, '10 minutes')],
     'alarm_pressure': [(True, 'On'), (False, 'Off')],
     'updates': [
@@ -217,6 +219,7 @@ LABELS = {
     'alarm_pressure': 'Pressure Falling Fast',
     'sound_out': 'Plays Through',
     'alarm_out': 'Alarm Plays Through',
+    'alarm_gap': 'Pause Between Repeats',
     'alarm_pin': 'Alarm Pin',
     'button_board': 'Board Button',
     'button_pin': 'Extra Button',
