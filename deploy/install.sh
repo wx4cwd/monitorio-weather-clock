@@ -78,6 +78,10 @@ mkdir -p /etc/systemd/logind.conf.d
 install -m 0644 deploy/50-weather-clock-logind.conf /etc/systemd/logind.conf.d/
 [ "$(was /etc/systemd/logind.conf.d/50-weather-clock-logind.conf)" = "$logind_was" ] \
   || systemctl reload systemd-logind 2>/dev/null || systemctl kill -s HUP systemd-logind 2>/dev/null || true
+# Onto the card now. Armbian keeps writes in memory for up to 10 minutes to
+# spare the card, and a power cut 3 minutes after the 1.4.8 update left every
+# file it wrote empty, so the clock could not start at all (24 Dec 2026).
+sync
 systemctl daemon-reload
 systemctl enable weather-clock weather-clock-update.timer weather-clock-update.path \
   weather-clock-rtc.service weather-clock-rtc-save.timer weather-clock-link.service \

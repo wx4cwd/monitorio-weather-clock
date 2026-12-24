@@ -219,6 +219,29 @@ def wav_for(sound_id, custom=None, volume=100):
 
 # --- the speaker -------------------------------------------------------------
 
+def stereo(data):
+    """WAV bytes as two channels, the same sound in each. The H3's I2S
+    sends one channel as half of a two-slot frame, so a mono sound played
+    at half its speed and half its pitch on the MAX98357A (measured on the
+    owner's clock, 24 Dec 2026: a 1-second tone took 2.0 s mono, 1.03 s
+    stereo). Every sound card plays stereo, so every one gets it."""
+    with wave.open(io.BytesIO(data)) as w:
+        if w.getnchannels() != 1 or w.getsampwidth() != 2:
+            return data
+        rate, frames = w.getframerate(), w.readframes(w.getnframes())
+    mono = array.array('h', frames)
+    both = array.array('h', bytes(len(frames) * 2))
+    both[0::2] = mono
+    both[1::2] = mono
+    buf = io.BytesIO()
+    with wave.open(buf, 'wb') as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(both.tobytes())
+    return buf.getvalue()
+
+
 def sound_card(cards='/proc/asound/cards'):
     """(ALSA device, card name) of the first sound card that is not the
     HDMI output: a USB adapter, or the MAX98357A I2S amp on the header (its
@@ -444,7 +467,7 @@ class Player:
                 return 'No such sound'
             p = self._run(['aplay', '-q', '-D', card, '-'], stdin=subprocess.PIPE,
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            threading.Thread(target=self._feed, args=(p, data), daemon=True).start()
+            threading.Thread(target=self._feed, args=(p, stereo(data)), daemon=True).start()
         else:
             steps = steps or steps_for(sound_id, custom)
             if not steps:
@@ -474,7 +497,7 @@ class Player:
             data = wav(test_samples(schedule, plan['wave'], volume), TEST_RATE)
             p = self._run(['aplay', '-q', '-D', card, '-'], stdin=subprocess.PIPE,
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            threading.Thread(target=self._feed, args=(p, data), daemon=True).start()
+            threading.Thread(target=self._feed, args=(p, stereo(data)), daemon=True).start()
         else:
             steps = clean_steps(test_pin_steps(schedule))
             if not steps:

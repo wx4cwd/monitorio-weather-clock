@@ -360,5 +360,7 @@ class Settings:
                 fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
                 with os.fdopen(fd, 'w') as f:
                     json.dump(self._saved, f, indent=2)
+                    f.flush()
+                    os.fsync(f.fileno())     # on the card before the rename, or a power cut can empty it
                 os.replace(tmp, self._path)
         return kept

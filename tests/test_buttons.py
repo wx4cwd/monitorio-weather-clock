@@ -225,3 +225,27 @@ class Page(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class SavedToTheCard(unittest.TestCase):
+    """Armbian holds writes in memory for up to 10 minutes; a power cut
+    3 minutes after an update left every file it wrote empty."""
+
+    def test_install_syncs_before_it_starts_anything(self):
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(here, 'deploy', 'install.sh')) as f:
+            text = f.read()
+        self.assertIn('\nsync\n', text)
+        self.assertLess(text.index('\nsync\n'), text.index('systemctl daemon-reload'))
+        self.assertLess(text.rindex('install -m 0644'), text.index('\nsync\n'))
+
+    def test_the_updater_syncs_after_installing_and_after_putting_the_old_one_back(self):
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(here, 'weatherclock', 'update.py')) as f:
+            self.assertGreaterEqual(f.read().count('os.sync()'), 2)
+
+    def test_settings_reach_the_card_before_they_replace_the_old_file(self):
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(here, 'weatherclock', 'settings.py')) as f:
+            text = f.read()
+        self.assertLess(text.index('os.fsync('), text.index('os.replace(tmp, self._path)'))

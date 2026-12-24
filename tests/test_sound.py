@@ -353,7 +353,7 @@ class SoundCard(unittest.TestCase):
         while not sent[0].stdin.getvalue() and time.time() < deadline:
             time.sleep(0.01)
         capped = sent[0].stdin.getvalue()
-        self.assertEqual(capped, sound.wav_for('double-burst', [], 75))
+        self.assertEqual(capped, sound.stereo(sound.wav_for('double-burst', [], 75)))
 
 
 class Volume(unittest.TestCase):

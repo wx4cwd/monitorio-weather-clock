@@ -102,7 +102,7 @@ class Player(unittest.TestCase):
         deadline = time.time() + 2
         while not sent[0].stdin.getvalue() and time.time() < deadline:
             time.sleep(0.01)
-        want = sound.wav(sound.test_samples([(1000, 1000, 500)], 'sine', 75), sound.TEST_RATE)
+        want = sound.stereo(sound.wav(sound.test_samples([(1000, 1000, 500)], 'sine', 75), sound.TEST_RATE))
         self.assertEqual(sent[0].stdin.getvalue(), want)
 
     def test_the_alarm_speaker_plays_steps_on_its_pin(self):
@@ -195,3 +195,16 @@ class Script(unittest.TestCase):
                 f.write('\n'.join(re.findall(r'<script[^>]*>(.*?)</script>', html, re.S)))
             got = subprocess.run([node, '--check', path], capture_output=True, text=True)
             self.assertEqual(got.returncode, 0, got.stderr)
+
+
+class Stereo(unittest.TestCase):
+    def test_a_sound_card_gets_stereo_so_it_plays_at_its_own_speed(self):
+        # mono played at half speed and half pitch on the I2S amp
+        import io
+        import wave
+        mono = sound.wav(sound.test_samples([(440, 440, 250)], 'sine', 50), sound.TEST_RATE)
+        with wave.open(io.BytesIO(sound.stereo(mono))) as w:
+            self.assertEqual((w.getnchannels(), w.getframerate()), (2, sound.TEST_RATE))
+            self.assertAlmostEqual(w.getnframes() / w.getframerate(), 0.25, places=3)
+            both = array.array('h', w.readframes(w.getnframes()))
+        self.assertEqual(both[0::2], both[1::2])
