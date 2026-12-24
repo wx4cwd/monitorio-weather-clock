@@ -89,9 +89,9 @@ These are for a Bambu Lab printer with a 0.4 mm nozzle:
 
 | Qty | Part | For |
 |---|---|---|
-| 4 | M2 x 6 pan or socket head | Pi to its standoffs |
+| 3 | M2 x 6 pan or socket head | Pi to its standoffs |
 | 4 | M2 x 6 pan or socket head | screen to its posts |
-| 3 | M3 x 6 flat (countersunk) head | shell to tray, from underneath |
+| 4 | M2 x 12 pan or socket head | shell to tray, from underneath: three into the shell's pillars, one up through the Pi's back right corner |
 | 4 | rubber bumpers, about 8 mm across and 2 mm tall (3M SJ5302 or similar) | feet, stuck on the flat floor |
 | 1 | Dell OptiPlex internal speaker, Dell part 029MKK (8 ohm, 23 mm, sold for the 390 to 9020) | speaker, slides in under the lid |
 | 1 | Adafruit MAX98357A I2S amp (product 3006, or a clone of the same size) | drives the speaker |
@@ -100,8 +100,8 @@ These are for a Bambu Lab printer with a 0.4 mm nozzle:
 | 1 | Adafruit 1505 16 mm momentary button (optional) | in `shell_button.stl` only |
 
 Every screw cuts its own thread in the plastic, so no heat-set inserts are needed. Don't
-overtighten them. They're all M2 or M3; to use M2.5 for the Pi and the amp instead, set
-`board_tap` to 2.1.
+overtighten them. They're all M2; to use M2.5 instead, set `board_tap` to 2.1, `base_clear`
+to 2.9 and `base_head` to [5.1, 2.7].
 
 ## Putting it together
 
@@ -109,7 +109,8 @@ overtighten them. They're all M2 or M3; to use M2.5 for the Pi and the amp inste
    Set the screen face down onto its four posts, with its pin row at the top, then fit the
    four M2 screws. Leave its wires on.
 2. **Pi into the tray.** Fit the microSD first if you like. Put the Pi on its standoffs,
-   ports to the back and right, then fit the four M2 x 6 screws.
+   ports to the back and right, then fit three M2 x 6 screws. Leave the back right corner's
+   hole empty: the long screw goes there in step 7.
 3. **Clock module into its clip.** It goes battery side up, with its angled pins toward
    the front. Set it between the four corner stops and press down until the four fingers
    click over its edges. To take it out, ease the two fingers at one end outward.
@@ -128,14 +129,17 @@ overtighten them. They're all M2 or M3; to use M2.5 for the Pi and the amp inste
 5. **Speaker.** See [Speaker](#speaker) below: the amp screws to the floor in front of
    the Pi, and the speaker slides in under the lid.
 6. **Close it.** Fold the spare wire into the space above the board, then lower the shell
-   straight down. Its notches drop over the ports, and the tab in the back right corner
-   clicks into the tray.
-7. **Screw it shut.** Turn it over and fit the three flat head screws. Stick the four
-   bumpers on about 16 mm in from the sides, clear of the screw heads and the small LED
+   straight down. Its notches drop over the ports, and the post in the back right corner
+   lands on the Pi's corner hole.
+7. **Screw it shut.** Turn it over and fit the four M2 x 12 screws. Their heads sink flush
+   into the floor. Three go into the shell's pillars. The one in the back right corner goes
+   up through the Pi into the post: snug it, don't crank it. Stick the four bumpers on about 16 mm in from the sides, clear of the screw heads and the small LED
    hole. `screw_guide.pdf` shows where each screw and foot goes.
 
-To open it again, take out the three screws, then put a small flat screwdriver under the
-tab at the back right corner and ease it outward as you lift the shell.
+To open it again, take out the four screws underneath and lift the shell off.
+
+Earlier versions held the back right corner with a springy tab that clicked into the tray.
+It could snap off, so the corner screw replaced it (`back_corner = "hook"` brings it back).
 
 ## Wi-Fi
 

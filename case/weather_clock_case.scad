@@ -21,15 +21,15 @@
 // Parts
 //   tray    Floor, the low walls, the Pi's standoffs, and the clips for the clock module
 //           and the amp's standoffs.
-//           Underneath: three countersunk screw holes, and a small hole under the clock
+//           Underneath: four counterbored screw holes, and a small hole under the clock
 //           module's power LED. The rubber feet stick straight on.
 //   shell   Everything above the board: the walls, the top, the screen face with the
 //           screen's window and posts, and three pillars that come down to the floor and
 //           take the screws from underneath. The port openings are notches open at the
 //           bottom edge, so the shell lowers straight down over the ports. The back right
-//           corner, where the Pi leaves no room for a screw, has a springy tab in the right
-//           wall that clicks into a groove in the tray. To open the case, take out the three
-//           screws, then ease the tab out from below with a small flat screwdriver.
+//           corner, where the Pi leaves no room for a pillar, has a post that lands on the
+//           Pi's own corner hole: one long screw from underneath goes up through the floor,
+//           the standoff and the board into it. To open the case, take out the four screws.
 //   speaker_test  A square of the lid with only the Dell speaker's holder, about 15 min:
 //           try the speaker's fit on it first.
 //   fit_test  The back and right walls with the Pi's standoffs only, about 45 min to print.
@@ -43,9 +43,11 @@
 // The screen's numbers ARE from Winstar's drawing (WH1602B-CFH-JT# spec, page 9).
 //
 // Hardware
-//   4x M2 x 6 pan or socket head     Pi to the standoffs (self tapping)
+//   3x M2 x 6 pan or socket head     Pi to the standoffs (self tapping)
+//   1x M2 x 12 pan or socket head    back right corner: up through the floor and the Pi's
+//                                    corner hole into the shell's post (self tapping)
 //   4x M2 x 6 pan or socket head     screen to its posts (self tapping)
-//   3x M3 x 6 flat (countersunk) head shell to tray, from underneath
+//   3x M2 x 12 pan or socket head    shell to tray, from underneath (self tapping)
 //   4x rubber bumpers                8 mm across, about 2 mm tall (3M SJ5302 or similar)
 //   2x M2 x 4 pan head                amp to its standoffs (self tapping; not longer)
 //   Dell 029MKK speaker, MAX98357A amp, and optionally an Adafruit 1505 16 mm button
@@ -115,7 +117,13 @@ rtc_led_d = 3;
 /* [Power button] */
 power_hole = 3.0;  // a paperclip or a 2 mm hex key goes through it to the Pi's power button
 
-/* [Back corner hook] */
+/* [Back right corner] */
+// The Pi fills that corner, so it's held through the Pi's own corner hole: a post comes
+// down from the lid onto the board, and one M2 x 12 from underneath goes up through the
+// floor, the standoff and the board into it ("screw"). "hook" is the older springy tab.
+back_corner = "screw";
+corner_tip  = 4.6;   // the post's foot on the board, narrow to clear the micro USB jack
+corner_d    = 6.5;   // the post above the jack
 hook_w    = 7.6;   // the springy tab on the shell's right wall, at the back corner
 hook_t    = 1.4;
 hook_lip  = 0.7;
@@ -172,10 +180,11 @@ btn_nut   = 23;          // the nut's corner to corner, plus room to turn it
 btn_depth = 13 + 5.3 + 4;   // under the lid: body, tabs, and the wires' solder joints
 
 /* [Fasteners] */
-// shell to tray: M3 x 6 flat (countersunk) head, from underneath, into the pillars
-m3_pilot = 2.5;
-m3_clear = 3.4;
-m3_head  = 6.4;    // the countersink: M3 flat heads are 5.5-6.7 across
+// underneath: four M2 x 12 pan or socket heads, all the same, sunk flush in counterbores.
+// Three go up into the shell's pillars, the fourth through the Pi's corner (back_corner).
+base_clear = 2.4;
+base_head  = [4.4, 2.2];   // the counterbores: M2 socket heads are 3.8 across and 2.0 tall
+base_boss  = 1.7;   // a ring on the floor under each pillar, so 2 mm of floor stays above a head
 pillar_d = 6.5;
 
 /* [Underneath] */
@@ -226,7 +235,7 @@ function inset_pts(d) = [[d * tt + d / ct, d], [D - d, d], [D - d, H - d], [(H -
 function face_y(z) = z * tt + wall / ct;   // inside of the screen face at height z
 
 // pillars: two at the front corners beside the screen, one at the back left. The back
-// right corner is the board's, so that side is held by the other three.
+// right corner is the board's: a post through the Pi's corner hole holds it (back_corner).
 pillar_y0 = face_y(split) + pillar_d / 2 + 0.3;
 pillars = [[xi0 + 4, pillar_y0], [xi1 - 4, pillar_y0], [xi0 + 4, yi1 - 3.5]];
 
@@ -244,6 +253,8 @@ rtc_led_y = rtc_y0 + rtc_fit / 2 + rtc_led[1];
 power_at = [Xb - 69 - 1.8, Yb - 8.2, pcb_top + 1.75];   // the button's face
 ring_x   = -29;                      // guide ring for the paperclip, short of the button
 
+// back right corner: the Pi's hole there (board hole [3, 3])
+corner_at = bw(pi_holes[0][0], pi_holes[0][1]);
 // back right corner hook: [y from, y to] along the right wall
 hook_y = [yi1 - 2 - hook_w, yi1 - 2];
 hook_z0 = 2.6;                       // the tab's bottom
@@ -252,10 +263,9 @@ hook_z0 = 2.6;                       // the tab's bottom
 feet = [[X0 + 16, 9], [X1 - 16, 9], [X0 + 16, D - 9], [X1 - 16, D - 9]];
 
 // ---------- helpers ----------
-module csk_m3(len = 10) {   // 82 deg countersink, head at z = 0 facing -Z, shank going +Z
-    translate([0, 0, -1]) cylinder(d = m3_clear, h = len + 1);
-    translate([0, 0, -eps]) cylinder(d1 = m3_head, d2 = m3_clear, h = ((m3_head - m3_clear) / 2) / tan(41) + eps);
-    translate([0, 0, -5]) cylinder(d = m3_head, h = 5);
+module base_screw(len) {   // a clearance hole up from z = 0, with the head's counterbore
+    translate([0, 0, -1]) cylinder(d = base_clear, h = len + 1);
+    translate([0, 0, -1]) cylinder(d = base_head[0], h = base_head[1] + 1);
 }
 module extrude_x(x0, x1) { translate([x0, 0, 0]) rotate([90, 0, 90]) linear_extrude(x1 - x0) children(); }
 // the screen face's frame: local X = X, local Y up the face from its foot, local Z out of it.
@@ -316,6 +326,15 @@ module lcd_window() {
 }
 
 // ---------- shell ----------
+// the back right corner's post: it lands on the Pi's corner hole, narrow for the first
+// 3.5 mm to clear the micro USB jack, then wider up to the lid
+module corner_post() {
+    translate([corner_at[0], corner_at[1], pcb_top]) {
+        cylinder(d = corner_tip, h = 3.5 + eps);
+        translate([0, 0, 3.5]) cylinder(d1 = corner_tip, d2 = corner_d, h = 1);
+        translate([0, 0, 4.5 - eps]) cylinder(d = corner_d, h = H - pcb_top - 4.5);
+    }
+}
 module pillar(p, z0) {
     // round below the split, tied to the nearest walls above it
     translate([p[0], p[1], z0]) cylinder(d = pillar_d, h = H - z0);
@@ -353,18 +372,19 @@ module shell() {
         union() {
             intersection() { body(); above(split); }
             intersection() {
-                union() { for (p = pillars) pillar(p, wall + 0.2); lcd_posts(); power_guide(); }
+                union() { for (p = pillars) pillar(p, wall + base_boss + 0.2); lcd_posts(); power_guide(); if (back_corner == "screw") corner_post(); }
                 inner();
             }
         }
         port_cuts();
         power_cuts();
-        hook_frees();
+        if (back_corner == "hook") hook_frees();
+        if (back_corner == "screw") translate([corner_at[0], corner_at[1], pcb_top - 1]) cylinder(d = board_tap, h = 8 + 1);
         if (speaker == "transducer") speaker_panel();
         if (speaker == "dell") dell_grille();
         lcd_window();
         lcd_post_holes();
-        for (p = pillars) translate([p[0], p[1], wall]) cylinder(d = m3_pilot, h = 12);
+        for (p = pillars) translate([p[0], p[1], wall]) cylinder(d = board_tap, h = base_boss + 12);
         // vents: warm air leaves the top over the H3 and the back wall above the ports;
         // it comes in low on the left wall
         let(c = bw(h3_bx[0], h3_bx[1]))
@@ -375,7 +395,7 @@ module shell() {
         for (i = [-6:6]) translate([i * 6 - vent_w / 2, yi1 - 1, 28]) cube([vent_w, wall + 2, 12]);
         for (i = [0:9]) translate([X0 - 1, 18 + i * 6 - vent_w / 2, split + 3]) cube([wall + 2, vent_w, 14]);
     }
-    hook_tab();
+    if (back_corner == "hook") hook_tab();
     if (speaker == "transducer") spk_guides();
     if (speaker == "dell") dell_holder();
 }
@@ -473,18 +493,21 @@ module tray() {
             for (h = pi_holes) let(c = bw(h[0], h[1])) translate([c[0], c[1], wall - eps]) cylinder(d = 6, h = standoff + eps);
             rtc_pocket();
             amp_mount();
+            for (p = pillars) translate([p[0], p[1], wall - eps]) cylinder(d = pillar_d, h = base_boss + eps);
             // the right wall is 1 mm thicker where the hook's groove goes
-            translate([xi1 - 1, hook_y[0] - 1.5, wall - eps]) cube([1 + eps, yi1 - hook_y[0] + 1.5 + eps, split - wall + eps]);
+            if (back_corner == "hook") translate([xi1 - 1, hook_y[0] - 1.5, wall - eps]) cube([1 + eps, yi1 - hook_y[0] + 1.5 + eps, split - wall + eps]);
         }
         port_cuts();
         // hook: a recess the tab sits flush in, and the groove its lip clicks into. The recess
         // runs 1.4 mm below the tab so a small screwdriver can pull it out to open the case.
-        translate([X1 - hook_t - 0.1, hook_y[0] - 0.2, 1.2]) cube([hook_t + 1.1, hook_w + 0.4, split]);
-        translate([X1 - hook_t - 0.1 - hook_lip - 0.2, hook_y[0] - 0.2, hook_z0 - 0.2]) cube([hook_lip + 0.2 + eps, hook_w + 0.4, hook_lip + 0.9 + 0.5]);
+        if (back_corner == "hook") translate([X1 - hook_t - 0.1, hook_y[0] - 0.2, 1.2]) cube([hook_t + 1.1, hook_w + 0.4, split]);
+        if (back_corner == "hook") translate([X1 - hook_t - 0.1 - hook_lip - 0.2, hook_y[0] - 0.2, hook_z0 - 0.2]) cube([hook_lip + 0.2 + eps, hook_w + 0.4, hook_lip + 0.9 + 0.5]);
         for (h = pi_holes) let(c = bw(h[0], h[1])) translate([c[0], c[1], pcb_bot - 6]) cylinder(d = board_tap, h = 7);
+        // the corner screw: straight through, with its head sunk in underneath
+        if (back_corner == "screw") translate([corner_at[0], corner_at[1], 0]) base_screw(pcb_bot + 1);
         for (h = amp_holes) translate([amp_at[0] + h[0], amp_at[1] + h[1], 0.8]) cylinder(d = board_tap, h = 5);
         translate([rtc_led_x, rtc_led_y, -1]) cylinder(d = rtc_led_d, h = wall + 2);
-        for (p = pillars) translate([p[0], p[1], 0]) csk_m3(wall + 1);
+        for (p = pillars) translate([p[0], p[1], 0]) base_screw(wall + base_boss + 1);
         if (foot_dep > 0) for (f = feet) translate([f[0], f[1], -1]) cylinder(d = foot_d, h = foot_dep + 1);
     }
 }
@@ -494,9 +517,13 @@ ft_x0 = Xb - 69 - 4;
 ft_y0 = Yb - 48 - 4;
 module fit_region() { translate([ft_x0, ft_y0, -1]) cube([X1 - ft_x0 + 1, D - ft_y0 + 1, pcb_top + 18]); }
 module fit_test() {
-    intersection() {
-        union() { tray(); shell(); }
-        fit_region();
+    difference() {
+        intersection() {
+            union() { tray(); shell(); }
+            fit_region();
+        }
+        // the corner post hangs from the lid, which the test leaves out
+        if (back_corner == "screw") translate([corner_at[0], corner_at[1], pcb_top - eps]) cylinder(d = corner_d + 0.2, h = 20);
     }
 }
 
@@ -545,8 +572,11 @@ assert(rtc_x0 + rtc_in[0] + rtc_finger_t < power_at[0] - 1, "clock pocket hits t
 assert(power_at[2] - power_hole / 2 - 1.2 > rtc_pcb_top + 0.4, "power guide ring hits the clock module");
 assert(rtc_y1 + 1 < pillars[2][1] - pillar_d / 2, "clock pocket hits the back left pillar");
 assert(min([for (f = feet) norm([f[0] - rtc_led_x, f[1] - rtc_led_y])]) > (foot_d + rtc_led_d) / 2 + 1, "clock LED hole sits under a foot");
-assert(min([for (f = feet, p = pillars) norm([f[0] - p[0], f[1] - p[1]])]) > (foot_d + m3_head) / 2 + 1, "a foot covers a screw head");
+assert(min([for (f = feet, p = pillars) norm([f[0] - p[0], f[1] - p[1]])]) > (foot_d + base_head[0]) / 2 + 1, "a foot covers a screw head");
 assert(power_at[1] + power_hole / 2 < pillars[2][1] - pillar_d / 2, "power hole cuts the back left pillar");
+assert(back_corner != "screw" || min([for (f = feet) norm([f[0] - corner_at[0], f[1] - corner_at[1]])]) > (foot_d + base_head[0]) / 2 + 1, "a foot covers the corner screw");
+assert(back_corner != "screw" || corner_at[0] + corner_d / 2 < xi1 && corner_at[1] + corner_d / 2 < yi1, "corner post hits a wall");
+assert(back_corner != "screw" || Xb - (9.7 - 3.75) < corner_at[0] - corner_tip / 2 - 0.4, "corner post's foot hits the micro USB jack");
 // the screen's harness plug, its top back corner (the plug model below)
 plug_u = lcd_u0 + lcd_pcb[1] - 2.5 + 1.3;
 plug_w = wall + bezel_h + pcb_t + 20;
