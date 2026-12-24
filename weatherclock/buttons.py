@@ -26,7 +26,7 @@ import threading
 import time
 from datetime import datetime
 
-from . import lcd
+from . import lcd, ring
 from .words import say
 
 KEY_POWER = 116
@@ -221,7 +221,7 @@ def pin_reader(name, consumer='weather-clock-button'):
 
 # --- what a press does ----------------------------------------------------------
 
-ACTIONS = ('next', 'light', 'alarm', 'nothing')
+ACTIONS = ('next', 'light', 'alarm', 'timer', 'nothing')
 NETWORK_SECONDS = 20       # the Network stop, reached by pressing past the last screen
 MORNING_SECONDS = 8        # Good Morning, after Alarm Stopped
 
@@ -255,9 +255,11 @@ def hold_label(cfg, bell, dark=False):
         return say('b.stop')
     act = cfg.get('button_hold') or 'alarm'
     if act == 'alarm':
-        return say('al.off') if cfg.get('alarm_on') else say('al.on')
+        return say('al.off') if any(cfg.get(p + 'on') for _, p in ring.SLOTS) else say('al.on')
     if act == 'next':
         return say('b.next')
+    if act == 'timer':
+        return say('b.timerstop') if bell.timer_left() is not None else say('b.timer')
     if act == 'light':
         return say('b.lighton') if dark else say('b.lightoff')
     return None
@@ -290,6 +292,9 @@ def answer(who, what, cfg, bell, rotation, t, now, dark, ui=None):
         return dark, (say('stop.off'), say('stop.off2'), t + 120, au.shutdown_light(cfg), None), {}
     if what == 'cancel':
         return dark, (say('b.off'), say('b.canceled'), t + 2, None, None), {}
+    if bell.ringing and getattr(bell, 'timer_ringing', False):     # the timer's ring: any button stops it
+        bell.stop()
+        return dark, (say('t.done'), '', t + 2, None, None), {}
     if bell.ringing:
         if what == 'hold' or cfg.get('button_ringing') == 'stop':
             return stopped()
@@ -323,12 +328,30 @@ def answer(who, what, cfg, bell, rotation, t, now, dark, ui=None):
         return dark, None, {}
     if act == 'light':
         return not dark, None, {}
+    if act == 'timer':
+        if bell.timer_left() is not None:
+            bell.cancel_timer()
+            return dark, (say('t.stopped'), say('t.canceled'), t + 2, None, None), {}
+        mins = int(_secs(cfg, 'timer_minutes', 5))
+        bell.start_timer(60 * mins)
+        return dark, (say('t.started'), say('t.for', n=mins), t + 2, None, None), {}
     if act == 'alarm':
-        if cfg.get('alarm_on'):
-            return dark, (au.C_BELL_OFF + ' ' + say('al.off'), '', t + _secs(cfg, 'show_alarm_off', 3), None,
-                          au.note_glyphs()), {'alarm_on': False}
-        top, bottom = au.alarm_on_lines(dict(cfg, alarm_on=True), now)
-        return dark, (top, bottom, t + _secs(cfg, 'show_alarm_on', 3), None, au.note_glyphs()), {'alarm_on': True}
+        on = [n for n, p in ring.SLOTS if cfg.get(p + 'on')]
+        if on:
+            # Every alarm off, and which were on remembered, so the next hold
+            # puts back exactly those.
+            changes = {p + 'on': False for _, p in ring.SLOTS}
+            changes['alarms_paused'] = on
+            return dark, (au.C_BELL_OFF + ' ' + say('al.off'), say('al.all') if len(on) > 1 else '',
+                          t + _secs(cfg, 'show_alarm_off', 3), None, au.note_glyphs()), changes
+        back = [n for n in (cfg.get('alarms_paused') or []) if n in (1, 2, 3)] or [1]
+        prefix = dict(ring.SLOTS)
+        changes = {prefix[n] + 'on': True for n in back}
+        changes['alarms_paused'] = []
+        top, bottom = au.alarm_on_lines(dict(cfg, **changes), now, back[0])
+        if len(back) > 1:
+            bottom = say('al.count', n=len(back))
+        return dark, (top, bottom, t + _secs(cfg, 'show_alarm_on', 3), None, au.note_glyphs()), changes
     return dark, None, {}
 
 

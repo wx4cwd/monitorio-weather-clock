@@ -35,6 +35,7 @@ BUILTIN = [
     ('wifir', 'Wi-Fi Right', [0b11000, 0b00110, 0b00001, 0b11000, 0b00100, 0, 0b10000, 0]),
 ] + [(n, label, list(g)) for n, label, g in zip(
     icons.NAMES, ('Clear', 'Night', 'Partly Cloudy', 'Cloudy', 'Rain', 'Snow', 'Storm', 'Fog'), icons.GLYPHS)] + [
+    ('timer', 'Hourglass', [0b11111, 0b10001, 0b01010, 0b00100, 0b01010, 0b10101, 0b11111, 0]),
     ('heart', 'Heart', [0, 0b01010, 0b11111, 0b11111, 0b01110, 0b00100, 0, 0]),
     ('smile', 'Smile', [0, 0b01010, 0b01010, 0, 0b10001, 0b01110, 0, 0]),
     ('up', 'Up Arrow', [0b00100, 0b01110, 0b10101, 0b00100, 0b00100, 0b00100, 0b00100, 0]),

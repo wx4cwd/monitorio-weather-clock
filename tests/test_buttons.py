@@ -171,10 +171,19 @@ class Answer(unittest.TestCase):
 
     def test_alarm_on_off_saves_the_setting_and_says_so(self):
         _, note, changes = self.press('pin', 'press', button_press='alarm', alarm_on=False, alarm_time='6:45')
-        self.assertEqual(changes, {'alarm_on': True})
+        self.assertEqual(changes, {'alarm_on': True, 'alarms_paused': []})
         self.assertEqual(note[:2], ('\x00 Alarm On', '6:45 AM Weekdays'))
         _, note, changes = self.press('pin', 'hold', button_hold='alarm', alarm_on=True)
-        self.assertEqual((note[0], changes), ('\x01 Alarm Off', {'alarm_on': False}))
+        self.assertEqual((note[0], changes), ('\x01 Alarm Off', {'alarm_on': False, 'alarm2_on': False,
+                                                                 'alarm3_on': False, 'alarms_paused': [1]}))
+
+    def test_one_hold_turns_every_alarm_off_and_the_next_puts_back_the_same_ones(self):
+        _, note, changes = self.press('pin', 'hold', button_hold='alarm', alarm_on=False, alarm2_on=True,
+                                      alarm3_on=True)
+        self.assertEqual((note[1], changes['alarms_paused']), ('All Alarms', [2, 3]))
+        _, note, changes = self.press('pin', 'hold', button_hold='alarm', alarms_paused=[2, 3])
+        self.assertEqual(changes, {'alarm2_on': True, 'alarm3_on': True, 'alarms_paused': []})
+        self.assertEqual(note[1], '2 Alarms Set')
 
 
 class Dark(unittest.TestCase):

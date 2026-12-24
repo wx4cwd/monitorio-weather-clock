@@ -238,6 +238,9 @@ ROW = {
     'alert_sound_for': ('alert', '', 'Each alert sounds once, when it starts. An emergency sounds three times.'),
     'sound_quiet_night': ('moon', 'Only warnings during the night hours', ''),
     'alarm_on': ('alarm', '', ''),
+    'timer_minutes': ('grip', 'With the extra button set to Timer', ''),
+    'alarm2_on': ('alarm', '', ''), 'alarm3_on': ('alarm', '', ''),
+    'alarm2_days': ('calendar', '', ''), 'alarm3_days': ('calendar', '', ''),
     'alarm_days': ('calendar', '', ''),
     'alarm_minutes': ('clock', 'Or until you press Stop Ringing', ''),
     'davis_live': ('wind', 'Every 2.5 seconds instead of 15', ''),
@@ -248,12 +251,12 @@ ROW = {
     'alarm_pressure': ('gauge', 'Down 0.06 inHg in three hours', 'A fast fall often comes before a storm.'),
 }
 
-SWITCH = {'alarm_mark', 'clock_board_warn', 'sound_quiet_night', 'alarm_on', 'davis_live', 'alarm_rain', 'alarm_pressure', 'show_icons', 'station_warnings', 'show_sun', 'show_moon', 'show_alerts', 'flash_emergency',
+SWITCH = {'alarm2_on', 'alarm3_on', 'alarm_mark', 'clock_board_warn', 'sound_quiet_night', 'alarm_on', 'davis_live', 'alarm_rain', 'alarm_pressure', 'show_icons', 'station_warnings', 'show_sun', 'show_moon', 'show_alerts', 'flash_emergency',
           'show_lights', 'lights_hide_off', 'lights_away'}
 SEGMENT = {'help_text', 'brightness', 'night_level', 'change_effect', 'fade_seconds', 'effect_emergency', 'effect_warning',
            'effect_watch', 'effect_advisory', 'flash_on', 'flash_off', 'breathe_seconds', 'cycle_seconds',
            'alarm_light', 'sunrise_minutes', 'long_text', 'scroll_step', 'alert_sound_for', 'alarm_days', 'temp_unit', 'temp_decimals', 'rain_unit', 'pressure_unit', 'forecast_days',
-           'lights_next', 'network_signal'}
+           'lights_next', 'network_signal', 'alarm2_days', 'alarm3_days'}
 SWATCH = {'lights_late_color': {'blue': '#4f7fe6', 'green': '#46c46c', 'white': '#e4ecef'}}
 
 # Which settings go where: (tab, card heading, card icon, keys)
@@ -1810,6 +1813,37 @@ BACKUP_JS = r"""
 })();
 """
 
+TIMER_TIP = ('While it runs, the clock shows the time of day above and the time left below, beside an '
+             'hourglass; a weather warning still comes first. When it runs out the clock rings with the alarm\'s sound for a minute, and any button '
+             'stops it. Set the extra button\'s press or hold to Timer Start/Stop to start one from the clock: '
+             'it runs for Button Starts.')
+
+TIMER_JS = r"""
+(function () {
+  var left = document.getElementById("tm-left"), mins = document.getElementById("tm-min");
+  if (!left) return;
+  var ends = null;
+  function show() {
+    if (ends === null) { left.textContent = "Not running"; return; }
+    var s = Math.max(0, Math.round((ends - Date.now()) / 1000));
+    var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = s % 60;
+    left.textContent = (s ? (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(r).padStart(2, "0") + " left" : "Time's up");
+  }
+  function adopt(j) { ends = j.left == null ? null : Date.now() + j.left * 1000; show(); }
+  function send(data) {
+    fetch("/timer", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams(data).toString() }).then(function (r) { return r.json(); }).then(adopt);
+  }
+  document.getElementById("tm-start").addEventListener("click", function () { send([["minutes", mins.value]]); });
+  document.getElementById("tm-cancel").addEventListener("click", function () { send([["action", "cancel"]]); });
+  document.querySelectorAll("[data-timer]").forEach(function (b) {
+    b.addEventListener("click", function () { mins.value = b.getAttribute("data-timer"); send([["minutes", mins.value]]); });
+  });
+  function sync() { fetch("/timer", { cache: "no-store" }).then(function (r) { return r.json(); }).then(adopt).catch(function () {}); }
+  sync(); setInterval(sync, 5000); setInterval(show, 1000);
+})();
+"""
+
 WORD_SAMPLE = {'n': '12', 'time': '6:39 AM', 't': '28°F', 'hi': '52°', 'lo': '35°', 'event': 'Tornado Warning'}
 
 WORDS_TIP = ('Type your own wording over any phrase; an empty box keeps the original. Words in curly '
@@ -2218,6 +2252,37 @@ def sound_tab(current):
                       + '<div class="buttons pad"><button type="button" id="test-alarm">%sTest Alarm</button>'
                         '<button type="button" id="stop-ringing">%sStop Ringing</button></div>'
                         '<button class="save" type="submit">Save</button>' % (icon('alarm'), icon('stop'))))
+    more = ''
+    for n in (2, 3):
+        p = 'alarm%d_' % n
+        hh, mm = (int(x) for x in (current.get(p + 'time') or ('8:00' if n == 2 else '7:00')).split(':'))
+        have = current.get(p + 'sound') or 'same'
+        opts = ''.join('<option value="%s"%s>%s</option>' % (e(sid), ' selected' if have == sid else '', e(name))
+                       for sid, name in [('same', 'Same as Alarm 1')] + list(sound.choices(current.get('custom_sounds'))))
+        more += auto(card('Alarm %d' % n, 'alarm',
+                          field(p + 'on', current)
+                          + '<div class="row"><span class="ic">%s</span><div class="t"><div>Time</div></div>'
+                            '<span class="ctl"><input type="time" name="%stime" value="%02d:%02d" aria-label="Alarm %d time" '
+                            'required></span></div>' % (icon('clock'), p, hh, mm, n)
+                          + field(p + 'days', current)
+                          + '<div class="row"><span class="ic">%s</span><div class="t"><div>Sound</div></div>'
+                            '<span class="ctl"><select name="%ssound" aria-label="Alarm %d sound">%s</select></span></div>'
+                            % (icon('sound'), p, n, opts)
+                          + '<button class="save" type="submit">Save</button>'))
+    alarm += more
+    q, tipbox = _q('timer', TIMER_TIP, help_mode(current), 'Timer')
+    quick = ''.join('<button type="button" data-timer="%d">%d Min</button>' % (m, m) for m in (1, 3, 5, 10, 15, 30, 60))
+    alarm += card('Timer', 'clock',
+                  '<div class="row"><span class="ic">%s</span><div class="t"><div>Countdown Timer%s</div>'
+                  '<small id="tm-left">Not running</small></div>'
+                  '<span class="ctl"><input type="number" id="tm-min" min="1" max="600" value="%d" aria-label="Minutes" '
+                  'class="ts-num"><span class="unit">min</span></span></div>%s'
+                  '<div class="buttons pad">%s</div>'
+                  '<div class="buttons pad"><button type="button" class="pri" id="tm-start">Start</button>'
+                  '<button type="button" id="tm-cancel">Cancel</button></div>'
+                  % (icon('clock'), q, int(current.get('timer_minutes') or 5), tipbox, quick)
+                  + auto(field('timer_minutes', current) + '<button class="save" type="submit">Save</button>')
+                  + '<script>%s</script>' % TIMER_JS)
     extra = current.get('button_pin') or 'off'
     keys = auto(card('Buttons', 'grip',
                      field('button_board', current) + field('button_ringing', current) + field('shutdown_color', current)
@@ -2493,6 +2558,9 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
                 self.end_headers()
                 self.wfile.write(data)
                 return
+            if path.path == '/timer':
+                left = ring.timer_left() if ring is not None else None
+                return self._send(200, json.dumps({'left': None if left is None else round(left)}), 'application/json')
             if path.path == '/history':
                 return self._send(200, json.dumps(history_json(history, settings.current(), time.time())),
                                   'application/json')
@@ -2509,7 +2577,7 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
 
         def do_POST(self):
             where = urllib.parse.urlparse(self.path).path
-            known = {'/', '/place', '/update', '/words', '/pictures', '/test/picture', '/restore', '/davis/find', '/davis/cloud', '/sound/play', '/sound/stop', '/sound/test',
+            known = {'/', '/place', '/update', '/words', '/pictures', '/test/picture', '/restore', '/timer', '/davis/find', '/davis/cloud', '/sound/play', '/sound/stop', '/sound/test',
                      '/test/alert', '/test/alarm', '/test/color'} | \
                     ({'/wifi'} if wifi else set()) | ({'/restart'} if restart else set())
             if where not in known:
@@ -2549,6 +2617,21 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
                 kept = settings.update({'words': mine, 'words_language': form.get('language') or ''})
                 return self._send(200, json.dumps({'ok': True, 'changed': len(kept.get('words') or {})}),
                                   'application/json')
+            if where == '/timer':
+                if ring is None:
+                    return self._send(400, json.dumps({'error': 'The timer runs on the clock itself'}), 'application/json')
+                if form.get('action') == 'cancel':
+                    ring.cancel_timer()
+                else:
+                    try:
+                        mins = float(form.get('minutes') or 0)
+                    except ValueError:
+                        mins = 0
+                    if not 0 < mins <= 600:
+                        return self._send(400, json.dumps({'error': 'From 1 to 600 minutes'}), 'application/json')
+                    ring.start_timer(round(mins * 60))
+                left = ring.timer_left()
+                return self._send(200, json.dumps({'left': None if left is None else round(left)}), 'application/json')
             if where in ('/pictures', '/test/picture'):
                 rows = None
                 if form.get('rows'):

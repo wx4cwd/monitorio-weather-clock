@@ -379,6 +379,28 @@ beside the driver, like `i2cget -f`) to catch a module set to stop on battery
 Warnings turns it off. What it remembers is in
 `/var/lib/weather-clock/clock-board.json`.
 
+## More alarms, the timer, and a backup
+
+**Alarms 2 and 3.** The Sound tab has two more alarm cards, each with its own
+time, days and sound (Same as Alarm 1 by default); how long it rings, snooze,
+the wake light and the alarm screens are shared. Holding the button (set to
+Alarm On/Off) turns every alarm off and remembers which were on; the next
+hold puts back the same ones. A bell sits in the top line's right corner
+while any alarm is set, where that corner is free (Alarm Screens card, Bell
+When an Alarm Is Set).
+
+**Timer.** The Sound tab's Timer card starts a countdown (quick picks or any
+minutes) and cancels it. While it runs the clock shows the time of day above
+and the time left below, beside an hourglass; a weather warning still comes
+first. At zero it rings for a minute with "Time's Up", and any button stops
+it. Set the extra button's press or hold to Timer Start/Stop to start one at
+the clock, for the Button Starts minutes.
+
+**Backup.** System tab, Backup: Download Backup saves every changed setting
+(wording, pictures, colors, alarms and the rest) as one file, and Restore
+From a Backup puts them back, here or on another clock. The WeatherLink.com
+key and secret are left out of the file.
+
 ## Your own words, or another language
 
 The settings page's **Language** tab lists every phrase the screen shows,
@@ -390,6 +412,9 @@ out, but not renamed. The count beside each box is the phrase's length with a
 sample value against the screen's 16 characters, and it says **Shows ?** for
 a character the screen does not have: its character set has no accented
 letters.
+
+A preview at the top of the tab draws the phrase being typed as the clock
+shows it, with sample values and its pictures.
 
 **Export Language File** downloads only the phrases changed, with the
 language's name, as `weather-clock-words-<name>.json`; **Import Language

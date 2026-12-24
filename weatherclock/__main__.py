@@ -302,7 +302,7 @@ def main():
                     print('sound: %s' % e, flush=True)
                 alert = frame[2] if getattr(frame[2], 'tier', None) in ('warning', 'emergency') else None
                 if bell.ringing:
-                    frame = alarmui.ringing(local, now, t, alert)
+                    frame = alarmui.ringing(local, now, t, alert, timer=bell.timer_ringing)
                 elif bell.snoozed and bell.snooze_wall:
                     at = datetime.fromtimestamp(-(-bell.snooze_wall // 60) * 60, local.tzinfo)
                     frame = alarmui.snoozed(local, now, at)
@@ -315,6 +315,9 @@ def main():
                     # The wake light gives way to an alert's color, never the other way.
                     if sun and getattr(frame[2], 'tier', None) is None:
                         frame = frame[:2] + (light.sunrise(now, *sun),)
+                    left = bell.timer_left()
+                    if left is not None and getattr(frame[2], 'tier', None) not in ('warning', 'emergency'):
+                        frame = alarmui.with_timer(local, now, left, frame[2])
                     frame = alarmui.with_mark(frame, now)
         if net.changed() and not (bell.ringing or bell.snoozed):
             ui.show_network(t, 10)                 # just started, or a new address: say it

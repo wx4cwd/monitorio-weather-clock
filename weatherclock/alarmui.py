@@ -70,8 +70,8 @@ def wave_glyphs(t):
     return [pictures.get('bell'), l1, l2, r1, r2, EMPTY, EMPTY, EMPTY]
 
 
-def wake_line():
-    return '\x01\x02\x00 %s \x00\x03\x04' % say('al.wake')
+def wake_line(timer=False):
+    return '\x01\x02\x00 %s \x00\x03\x04' % say('t.up' if timer else 'al.wake')
 
 
 # --- the backlight for each screen -----------------------------------------------
@@ -124,12 +124,12 @@ def shutdown_light(cfg):
 
 # --- the alarm's screens ------------------------------------------------------------
 
-def ringing(now, cfg, t, alert_light=None):
+def ringing(now, cfg, t, alert_light=None, timer=False):
     """The time with its seconds, and Wake Up between two ringing bells. A
     warning's or an emergency's color outranks the alarm's light."""
     return (center(time_text(now, '12h_seconds' if (cfg.get('time_format') or '12h').startswith('12h')
                              else '24h_seconds')),
-            center(wake_line()), alert_light or ring_light(cfg), wave_glyphs(t))
+            center(wake_line(timer)), alert_light or ring_light(cfg), wave_glyphs(t))
 
 
 def snoozed(now, cfg, until):
@@ -140,16 +140,17 @@ def snoozed(now, cfg, until):
     return top, center(say('al.until', time=clock_time(until, fmt))), snooze_light(cfg), note_glyphs()
 
 
-def days_word(cfg):
-    k = {'every': 'al.daily', 'weekdays': 'al.weekdays', 'weekends': 'al.weekends'}.get(cfg.get('alarm_days') or 'every')
+def days_word(cfg, prefix='alarm_'):
+    k = {'every': 'al.daily', 'weekdays': 'al.weekdays', 'weekends': 'al.weekends'}.get(cfg.get(prefix + 'days') or 'every')
     return say(k) if k else ''
 
 
-def alarm_on_lines(cfg, now):
+def alarm_on_lines(cfg, now, n=1):
+    prefix = {1: 'alarm_', 2: 'alarm2_', 3: 'alarm3_'}[n]
     fmt = cfg.get('time_format') or '12h'
-    h, m = (int(x) for x in (cfg.get('alarm_time') or '6:30').split(':'))
+    h, m = (int(x) for x in (cfg.get(prefix + 'time') or '6:30').split(':'))
     at = clock_time(now.replace(hour=h, minute=m, second=0, microsecond=0), fmt)
-    line = '%s %s' % (at, days_word(cfg))
+    line = '%s %s' % (at, days_word(cfg, prefix))
     return C_BELL + ' ' + say('al.on'), line if len(line) <= WIDTH else at
 
 
@@ -279,3 +280,20 @@ def with_mark(frame, cfg):
     if len(top) != WIDTH or top[-1] != ' ' or top[-2:-1] not in (' ',):
         return frame
     return (top[:-1] + pictures.token('bell'),) + tuple(frame[1:])
+
+
+# --- the countdown timer ------------------------------------------------------
+
+def clock_left(seconds):
+    s = int(seconds + 0.999)
+    h, m, s = s // 3600, s % 3600 // 60, s % 60
+    return '%d:%02d:%02d' % (h, m, s) if h else '%d:%02d' % (m, s)
+
+
+def with_timer(now, cfg, left, light):
+    """A running timer has the screen, like a kitchen timer: the time of day
+    above, the time left beside an hourglass below. (Under a weather reading
+    the countdown read as that reading's value: Humidity 9:59.)"""
+    fmt = cfg.get('time_format') or '12h'
+    return (center(time_text(now, fmt)), center(pictures.token('timer') + ' ' + say('t.left', time=clock_left(left))),
+            light)

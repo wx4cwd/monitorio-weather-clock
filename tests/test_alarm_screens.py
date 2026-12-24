@@ -145,3 +145,87 @@ class Mark(unittest.TestCase):
         self.assertEqual(au.with_mark(frame, dict(CFG, alarm_on=True, alarm_mark=False)), frame)
         full = ('Sat 12/20  12:56p', 'x', 'white')
         self.assertEqual(au.with_mark(full, dict(CFG, alarm_on=True)), full)
+
+
+class MoreAlarms(unittest.TestCase):
+    def test_alarm_two_rings_with_its_own_sound_on_its_own_days(self):
+        from weatherclock import ring
+
+        class P:
+            def __init__(self):
+                self.played = []
+
+            def playing(self):
+                return False
+
+            def play(self, sid, cfg, **k):
+                self.played.append(sid)
+
+            def stop(self):
+                pass
+        p = P()
+        bell = ring.Ring(p, clock=lambda: 0.0)
+        cfg = dict(CFG, alarm_on=True, alarm_time='6:30', alarm_days='weekdays',
+                   alarm2_on=True, alarm2_time='8:00', alarm2_days='weekends', alarm2_sound='four-beeps')
+        sat = datetime(2026, 12, 26, 8, 0, tzinfo=CST)
+        self.assertFalse(bell.check_alarm(cfg, sat.replace(hour=6, minute=30)))     # Alarm 1 is weekdays only
+        self.assertTrue(bell.check_alarm(cfg, sat))
+        self.assertEqual(bell.ringing_sound, 'four-beeps')
+        self.assertEqual([a['n'] for a in ring.alarm_slots(cfg)], [1, 2])
+        self.assertEqual(ring.alarm_slots(dict(cfg, alarm2_sound='same'))[1]['sound'], 'alarm-clock')
+
+    def test_the_wake_light_starts_before_the_next_alarm_of_any(self):
+        from weatherclock import ring
+        bell = ring.Ring(None, clock=lambda: 0.0)
+        cfg = dict(CFG, alarm_light='sunrise', sunrise_minutes=10, alarm2_on=True, alarm2_time='8:00',
+                   alarm2_days='every')
+        got = bell.sunrise(cfg, datetime(2026, 12, 26, 7, 55, tzinfo=CST))
+        self.assertEqual(datetime.fromtimestamp(got[1], CST).strftime('%H:%M'), '08:00')
+
+
+class Timer(unittest.TestCase):
+    def test_it_counts_down_then_rings_and_any_press_stops_it(self):
+        from weatherclock import buttons, ring
+
+        class P:
+            def playing(self):
+                return False
+
+            def play(self, *a, **k):
+                pass
+
+            def stop(self):
+                pass
+        clock = [0.0]
+        bell = ring.Ring(P(), clock=lambda: clock[0])
+        bell.start_timer(90)
+        clock[0] = 30
+        self.assertEqual(round(bell.timer_left()), 60)
+        frame = au.with_timer(datetime(2026, 12, 24, 16, 0, tzinfo=CST), CFG, bell.timer_left(), 'white')
+        self.assertEqual(frame[0].strip(), '4:00:00 PM')
+        self.assertTrue(frame[1].strip().endswith('1:00'))
+        clock[0] = 90
+        bell.tick(None, CFG, datetime(2026, 12, 24, 16, 0, tzinfo=CST))
+        self.assertTrue(bell.ringing and bell.timer_ringing)
+        self.assertIn("Time's Up", au.ringing(datetime(2026, 12, 24, 16, 0, tzinfo=CST), CFG, 0, timer=True)[1])
+        _, note, _ = buttons.answer('pin', 'press', CFG, bell, screens.Rotation(), clock[0],
+                                    datetime(2026, 12, 24, 16, 0, tzinfo=CST), False)
+        self.assertEqual(note[0], 'Timer Done')
+        self.assertFalse(bell.ringing or bell.snoozed)
+
+    def test_the_button_starts_and_cancels_it(self):
+        from weatherclock import buttons, ring
+
+        class P:
+            def playing(self):
+                return False
+
+            def stop(self):
+                pass
+        bell = ring.Ring(P(), clock=lambda: 0.0)
+        cfg = dict(CFG, button_press='timer', timer_minutes=10)
+        _, note, _ = buttons.answer('pin', 'press', cfg, bell, screens.Rotation(), 0, datetime(2026, 12, 24, tzinfo=CST), False)
+        self.assertEqual(note[:2], ('Timer Started', '10 Min'))
+        self.assertEqual(round(bell.timer_left()), 600)
+        buttons.answer('pin', 'press', cfg, bell, screens.Rotation(), 0, datetime(2026, 12, 24, tzinfo=CST), False)
+        self.assertIsNone(bell.timer_left())

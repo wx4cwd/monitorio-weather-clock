@@ -138,11 +138,11 @@ CHOICES = {
                   ('pin', 'Pin: Piezo or Small Speaker'), ('pwm', 'Pin PA5: Hardware Tone'),
                   ('active', 'Pin: Active Buzzer'), ('off', 'No Sound (Wake Light Only)')],
     'alarm_pin': [(p, '%s · Header Pin %d' % (p, sound.HEADER_PIN[p])) for p in sound.FREE_PINS],
-    'button_board': [('next', 'Next Screen'), ('light', 'Backlight Off/On'), ('alarm', 'Alarm On/Off'), ('nothing', 'Nothing')],
+    'button_board': [('next', 'Next Screen'), ('light', 'Backlight Off/On'), ('alarm', 'Alarm On/Off'), ('timer', 'Timer Start/Stop'), ('nothing', 'Nothing')],
     'amp_pin': [('off', 'None')] + [(p, '%s · Header Pin %d' % (p, sound.HEADER_PIN[p])) for p in sound.FREE_PINS],
     'button_pin': [('off', 'None')] + [(p, '%s · Header Pin %d' % (p, sound.HEADER_PIN[p])) for p in sound.FREE_PINS],
-    'button_press': [('next', 'Next Screen'), ('light', 'Backlight Off/On'), ('alarm', 'Alarm On/Off'), ('nothing', 'Nothing')],
-    'button_hold': [('next', 'Next Screen'), ('light', 'Backlight Off/On'), ('alarm', 'Alarm On/Off'), ('nothing', 'Nothing')],
+    'button_press': [('next', 'Next Screen'), ('light', 'Backlight Off/On'), ('alarm', 'Alarm On/Off'), ('timer', 'Timer Start/Stop'), ('nothing', 'Nothing')],
+    'button_hold': [('next', 'Next Screen'), ('light', 'Backlight Off/On'), ('alarm', 'Alarm On/Off'), ('timer', 'Timer Start/Stop'), ('nothing', 'Nothing')],
     'button_ringing': [('snooze', 'Snooze'), ('stop', 'Stop Alarm')],
     'snooze_minutes': [(5, '5 Minutes'), (9, '9 Minutes'), (10, '10 Minutes'), (15, '15 Minutes')],
     'snooze_limit': [(0, 'Unlimited'), (1, '1 Snooze'), (2, '2 Snoozes'), (3, '3 Snoozes'), (5, '5 Snoozes')],
@@ -161,6 +161,10 @@ CHOICES = {
     'sound_quiet_night': [(True, 'On'), (False, 'Off')],
     'alarm_on': [(True, 'On'), (False, 'Off')],
     'alarm_days': [('every', 'Every Day'), ('weekdays', 'Weekdays'), ('weekends', 'Weekends')],
+    'timer_minutes': [(m, '%d Minute%s' % (m, '' if m == 1 else 's')) for m in (1, 2, 3, 5, 10, 15, 20, 30, 45, 60, 90, 120)],
+    'alarm2_on': [(True, 'On'), (False, 'Off')], 'alarm3_on': [(True, 'On'), (False, 'Off')],
+    'alarm2_days': [('every', 'Every Day'), ('weekdays', 'Weekdays'), ('weekends', 'Weekends')],
+    'alarm3_days': [('every', 'Every Day'), ('weekdays', 'Weekdays'), ('weekends', 'Weekends')],
     'alarm_gap': [(0, 'Immediately'), (0.25, '0.25 Seconds'), (0.5, '0.5 Seconds'), (0.75, '0.75 Seconds'),
                   (1, '1 Second'), (1.5, '1.5 Seconds'), (2, '2 Seconds'), (3, '3 Seconds'), (5, '5 Seconds')],
     'alarm_minutes': [(1, '1 minute'), (3, '3 minutes'), (5, '5 minutes'), (10, '10 minutes')],
@@ -266,6 +270,9 @@ LABELS = {
     'alert_sound': 'Alert Sound',
     'sound_quiet_night': 'Quiet at Night',
     'alarm_on': 'Alarm',
+    'timer_minutes': 'Button Starts',
+    'alarm2_on': 'Alarm 2', 'alarm3_on': 'Alarm 3', 'alarm2_time': 'Time', 'alarm3_time': 'Time',
+    'alarm2_days': 'Days', 'alarm3_days': 'Days', 'alarm2_sound': 'Sound', 'alarm3_sound': 'Sound',
     'alarm_time': 'Time',
     'alarm_days': 'Days',
     'alarm_sound': 'Alarm Sound',
@@ -278,8 +285,10 @@ TEXT = {
     'davis_secret': re.compile(r'[A-Za-z0-9_-]{8,128}'),
     'davis_station': re.compile(r'[A-Za-z0-9-]{1,64}'),
     'alarm_time': re.compile(r'([01]?[0-9]|2[0-3]):[0-5][0-9]'),
+    'alarm2_time': re.compile(r'([01]?[0-9]|2[0-3]):[0-5][0-9]'),
+    'alarm3_time': re.compile(r'([01]?[0-9]|2[0-3]):[0-5][0-9]'),
 }
-SOUND_KEYS = ('alert_sound', 'alarm_sound')
+SOUND_KEYS = ('alert_sound', 'alarm_sound', 'alarm2_sound', 'alarm3_sound')
 SECRET = ('davis_secret',)
 NOT_BACKED_UP = ('davis_key', 'davis_secret')    # the WeatherLink.com keys stay on the clock
 
@@ -356,6 +365,9 @@ def clean(changes):
             from . import pictures
             out['pictures'] = pictures.clean(value)
             continue
+        if key == 'alarms_paused':
+            out['alarms_paused'] = [n for n in (value if isinstance(value, list) else []) if n in (1, 2, 3)]
+            continue
         if key == 'words_language':
             out['words_language'] = ''.join(ch for ch in str(value or '') if ch >= ' ')[:40]
             continue
@@ -366,7 +378,7 @@ def clean(changes):
             continue
         if key in SOUND_KEYS:
             v = str(value or '')
-            if v in sound.BUILTIN_IDS or re.fullmatch(r'custom:\d{1,2}', v):
+            if v in sound.BUILTIN_IDS or re.fullmatch(r'custom:\d{1,2}', v) or (v == 'same' and key in ('alarm2_sound', 'alarm3_sound')):
                 out[key] = v
             continue
         if key in TEXT:

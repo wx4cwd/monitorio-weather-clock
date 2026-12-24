@@ -23,6 +23,22 @@ LOUD = {'warning': ('warning', 'emergency'),
         'advisory': ('advisory', 'watch', 'warning', 'emergency')}
 DAYS = {'every': range(7), 'weekdays': range(5), 'weekends': (5, 6)}
 GAP = 1.0
+SLOTS = ((1, 'alarm_'), (2, 'alarm2_'), (3, 'alarm3_'))      # Alarm 1 keeps the original keys
+
+
+def alarm_slots(cfg):
+    """The alarms that are on: [{n, time, days, sound}]. Alarms 2 and 3 play
+    Alarm 1's sound unless they name their own; everything else about
+    ringing (how long, snooze, the wake light) is shared."""
+    out = []
+    for n, p in SLOTS:
+        if not cfg.get(p + 'on') or not cfg.get(p + 'time'):
+            continue
+        snd = cfg.get(p + 'sound') if n > 1 else None
+        if not snd or snd == 'same':
+            snd = cfg.get('alarm_sound') or 'alarm-clock'
+        out.append({'n': n, 'time': cfg[p + 'time'], 'days': cfg.get(p + 'days') or 'every', 'sound': snd})
+    return out
 
 # Test on the Clock: a pretend alert of each level, named as a test on the
 # screen itself, for long enough to scroll by twice.
@@ -52,6 +68,10 @@ class Ring:
         self.snoozes = 0               # snoozes since it first rang, for the Snooze Limit
         self.snooze_wall = None        # when a snooze ends, in seconds since 1970
         self._gap = GAP                # the pause after the sound playing now
+        self.ringing_sound = None      # the ringing alarm's own sound (Alarms 2 and 3 may have one)
+        self.ringing_n = None
+        self.timer_ringing = False     # the ringing is the timer's, not an alarm's
+        self.timer_len = 0
 
     # --- tests from the settings page -----------------------------------------
 
@@ -88,6 +108,7 @@ class Ring:
             self._ring_at = self._clock() + TEST_SUNRISE
         else:
             self.ringing_until = self._clock() + TEST_RING
+        self.ringing_sound = None
 
     def test_color(self, name, seconds=30, rgb=None):
         """Show one backlight color for `seconds`, to compare with the page;
@@ -105,6 +126,20 @@ class Ring:
             return p[0], p[1]
         self._picture = None
         return None
+
+    # --- the countdown timer --------------------------------------------------
+
+    def start_timer(self, seconds):
+        self._timer_at = self._clock() + max(1, int(seconds))
+        self.timer_len = int(seconds)
+
+    def cancel_timer(self):
+        self._timer_at = None
+
+    def timer_left(self):
+        """Seconds left on a running timer, or None."""
+        at = getattr(self, '_timer_at', None)
+        return None if at is None else max(0.0, at - self._clock())
 
     def color_test(self):
         if self._color and self._clock() < self._color[1]:
@@ -145,15 +180,20 @@ class Ring:
     # --- the alarm clock ------------------------------------------------------
 
     def check_alarm(self, cfg, now):
-        if not cfg.get('alarm_on') or not cfg.get('alarm_time'):
+        """Ring any alarm whose minute and day it is, once a minute-day (two
+        alarms at one minute ring once, with the first one's sound)."""
+        for a in alarm_slots(cfg):
+            h, m = (int(x) for x in a['time'].split(':'))
+            if (now.hour, now.minute) == (h, m) and now.weekday() in DAYS.get(a['days'], ()):
+                break
+        else:
             return False
-        h, m = (int(x) for x in cfg['alarm_time'].split(':'))
         key = (now.date().isoformat(), h, m)
-        if (now.hour, now.minute) != (h, m) or now.weekday() not in DAYS.get(cfg.get('alarm_days') or 'every', ()):
-            return False
         if self._rung == key:
             return False
         self._rung = key
+        self.ringing_sound, self.ringing_n = a['sound'], a['n']
+        self.timer_ringing = False
         self._ring_len = 60 * (cfg.get('alarm_minutes') or 3)
         self.ringing_until = self._clock() + self._ring_len
         self.snoozes = 0
@@ -182,16 +222,18 @@ class Ring:
         if self._test_sun and time.time() < self._test_sun[1]:
             return self._test_sun
         self._test_sun = None
-        if not cfg.get('alarm_on') or cfg.get('alarm_light') != 'sunrise' or not cfg.get('alarm_time'):
+        if cfg.get('alarm_light') != 'sunrise':
             return None
-        h, m = (int(x) for x in cfg['alarm_time'].split(':'))
         lead = timedelta(minutes=int(cfg.get('sunrise_minutes') or 10))
-        days = DAYS.get(cfg.get('alarm_days') or 'every', ())
-        for ahead in (0, 1):                       # an alarm just after midnight starts the evening before
-            ring_at = (now + timedelta(days=ahead)).replace(hour=h, minute=m, second=0, microsecond=0)
-            if ring_at.weekday() in days and ring_at - lead <= now < ring_at:
-                return (ring_at - lead).timestamp(), ring_at.timestamp()
-        return None
+        best = None
+        for a in alarm_slots(cfg):
+            h, m = (int(x) for x in a['time'].split(':'))
+            days = DAYS.get(a['days'], ())
+            for ahead in (0, 1):                   # an alarm just after midnight starts the evening before
+                ring_at = (now + timedelta(days=ahead)).replace(hour=h, minute=m, second=0, microsecond=0)
+                if ring_at.weekday() in days and ring_at - lead <= now < ring_at and (best is None or ring_at < best):
+                    best = ring_at
+        return ((best - lead).timestamp(), best.timestamp()) if best else None
 
     def stop(self):
         """Stop Ringing on the page or a button: the alarm (snoozed or not),
@@ -201,6 +243,8 @@ class Ring:
         self._repeat = []
         self._looping = False
         self.snoozes, self.snooze_wall = 0, None
+        self.ringing_sound = self.ringing_n = None
+        self.timer_ringing = False
         self.player.stop()
 
     @property
@@ -220,11 +264,19 @@ class Ring:
         if self._ring_at is not None and t >= self._ring_at:          # a wake light test's ring
             self._ring_at = None
             self.ringing_until = t + TEST_RING
+        if getattr(self, '_timer_at', None) is not None and t >= self._timer_at:   # the timer ran out
+            self._timer_at = None
+            self._snooze_at = None
+            self.timer_ringing = True
+            self.ringing_sound = cfg.get('timer_sound') or None
+            self._ring_len = 60
+            self.ringing_until = t + 60
         if self._snooze_at is not None and t >= self._snooze_at:      # a snooze is over
             self._snooze_at = None
             self.ringing_until = t + self._ring_len
         if self.ringing_until is not None and t >= self.ringing_until:
             self.ringing_until = None
+            self.timer_ringing = False
         if self._looping and not self.ringing:  # it rang its minutes, or was snoozed or stopped
             self._looping = False
             self.player.stop()
@@ -237,7 +289,7 @@ class Ring:
         if self._repeat:
             sound = self._repeat.pop(0)
         elif self.ringing:
-            sound, use = cfg.get('alarm_sound') or 'alarm-clock', 'alarm'
+            sound, use = self.ringing_sound or cfg.get('alarm_sound') or 'alarm-clock', 'alarm'
         if sound and use == 'alarm':
             from . import sound as snd
             self._gap = snd.alarm_gap(cfg)
