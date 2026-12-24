@@ -82,9 +82,10 @@ These are for a Bambu Lab printer with a 0.4 mm nozzle:
 - 0.2 mm layers, 3 walls, 15-20 % infill.
 - **No supports**, on either part.
 - The shell prints upside down, standing on its top, as the STL is laid out.
-- The screen window's top and side edges are bevelled at 45 degrees. Its bottom edge
-  slopes further, about 7 mm down the face: upside down it is the window's ceiling, and at
-  45 degrees it sagged. Now it slopes at about 50 degrees from flat.
+- The screen window's edges are bevelled the same all round, about 7 mm out on each side.
+  The bottom edge is the window's ceiling upside down, and at a shallower 45 degree bevel it
+  sagged; at this one it slopes about 50 degrees from flat. The top and sides match it, so
+  the frame looks even.
 - That edge's first layer still starts in mid air, so seven thin ribs (0.8 mm) across the
   window hold it up while it prints. They sit on the inside of the wall. **After printing,
   snip them off flush with side cutters** and clean up with a knife or file. Set `win_ribs`

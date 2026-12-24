@@ -100,9 +100,10 @@ lcd_va    = [66, 16];   // viewing area
 lcd_va_at = [7.55, 10.3];  // viewing area's left and top edge, from the board's left and top
 lcd_post_d = 4.6;  // the pads are 5.0; the frame starts 4.95 in from the left edge
 m2_tap    = 1.7;
-win_bevel = 45;    // the window's edges slope this far from straight through the whole wall,
-                   // so looking down at the screen the edge doesn't hide the top row
-win_sill  = 70;    // the bottom edge slopes more: printed upside down, it is the window's ceiling
+win_bevel = 70;    // the window's top and side edges slope this far from straight through the
+                   // wall, so looking down at the screen the edge doesn't hide the top row
+win_sill  = 70;    // and its bottom edge: printed upside down it is the window's ceiling, so
+                   // keep it 70 or more. The same as win_bevel, so the frame looks even
 win_ribs  = 7;     // snap-off ribs across the window that hold its bottom edge up while it
                    // prints (0 = none); cut them off after printing
 win_rib   = [0.8, 1.0];  // each rib's width, and how far it comes out from the inside of the wall
@@ -336,9 +337,9 @@ module lcd_window() {
     va0 = [lcd_x0 + lcd_va_at[0], lcd_u0 + lcd_pcb[1] - lcd_va_at[1] - lcd_va[1]];
     b = wall * tan(win_bevel);
     b2 = wall * tan(win_sill);
-    // a sloped frame: 45 deg on the top and sides, steeper on the bottom edge. Printed upside
-    // down that edge is the window's ceiling; at 45 deg it was 25 deg from flat and sagged,
-    // at win_sill = 70 it is about 50 deg from flat and builds up without supports
+    // a sloped frame, 70 deg all round. Printed upside down the bottom edge is the window's
+    // ceiling; at 45 deg it was 25 deg from flat and sagged, at win_sill = 70 it is about
+    // 50 deg from flat and builds up without supports. The other edges match it
     // Even so, the ceiling's first layer starts in mid air along the inside edge, 66 mm wide.
     // win_ribs thin ribs across the window, on the inside of the wall, hold that edge up while it
     // prints; snip them off flush with side cutters afterwards
