@@ -72,3 +72,39 @@ class Page(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Backup(unittest.TestCase):
+    def tearDown(self):
+        words.use({})
+
+    def test_a_backup_carries_every_setting_but_the_keys_and_restores_on_another_clock(self):
+        from weatherclock import pictures
+        with tempfile.TemporaryDirectory() as d:
+            a = settings.Settings({}, os.path.join(d, 'a.json'))
+            a.update({'words': {'al.wake': 'Up {cat}'}, 'calm_color': 'green', 'davis_key': 'abcdefgh1234',
+                      'davis_secret': 'secretsecret99'})
+            pictures.use({})
+            a.update({'pictures': {'cat': [1] * 8}})
+            pictures.use(a.current()['pictures'])
+            a.update({'words': {'al.wake': 'Up {cat}'}})
+            b = settings.Settings({}, os.path.join(d, 'b.json'))
+            sa = web.serve(a, web.Shown(), port=0, host='127.0.0.1')
+            sb = web.serve(b, web.Shown(), port=0, host='127.0.0.1')
+            try:
+                raw = urllib.request.urlopen('http://127.0.0.1:%d/backup' % sa.server_address[1]).read()
+                self.assertNotIn(b'secretsecret99', raw)
+                self.assertNotIn(b'abcdefgh1234', raw)
+                pictures.use({})                         # the other clock has never heard of the cat
+                req = urllib.request.Request('http://127.0.0.1:%d/restore' % sb.server_address[1], raw,
+                                             {'Content-Type': 'application/json'})
+                self.assertTrue(json.load(urllib.request.urlopen(req))['ok'])
+                got = b.current()
+                self.assertEqual((got['calm_color'], got['words'], got['pictures']),
+                                 ('green', {'al.wake': 'Up {cat}'}, {'cat': [1] * 8}))
+                self.assertNotEqual(got.get('davis_secret'), 'secretsecret99')
+            finally:
+                for s in (sa, sb):
+                    s.shutdown()
+                    s.server_close()
+                pictures.use({})

@@ -260,3 +260,22 @@ def network(info, cfg, since):
     # Always the whole line: the screen keeps what a shorter line leaves uncovered
     # (a network name drawn over the address kept its last digits, 24 Dec 2026).
     return top.ljust(WIDTH)[:WIDTH], slide(bottom, t).ljust(WIDTH), normal_light(cfg), glyphs
+
+
+# --- the alarm-set mark --------------------------------------------------------
+
+def any_alarm_on(cfg):
+    return bool(cfg.get('alarm_on') or cfg.get('alarm2_on') or cfg.get('alarm3_on'))
+
+
+def with_mark(frame, cfg):
+    """A bell in the top line's last cell while an alarm is set, when that
+    cell is free (a centered time leaves it so; the classic face's line fills
+    it, and then there is no mark). The bell takes a free custom character
+    (pictures.place), so on the big digits, which use all 8, it is a blank."""
+    if not cfg.get('alarm_mark', True) or not any_alarm_on(cfg):
+        return frame
+    top = frame[0] or ''
+    if len(top) != WIDTH or top[-1] != ' ' or top[-2:-1] not in (' ',):
+        return frame
+    return (top[:-1] + pictures.token('bell'),) + tuple(frame[1:])

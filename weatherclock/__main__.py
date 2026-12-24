@@ -315,6 +315,7 @@ def main():
                     # The wake light gives way to an alert's color, never the other way.
                     if sun and getattr(frame[2], 'tier', None) is None:
                         frame = frame[:2] + (light.sunrise(now, *sun),)
+                    frame = alarmui.with_mark(frame, now)
         if net.changed() and not (bell.ringing or bell.snoozed):
             ui.show_network(t, 10)                 # just started, or a new address: say it
         if ui.network_on(t) and not (bell.ringing or bell.snoozed):

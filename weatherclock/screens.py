@@ -101,7 +101,7 @@ DEFAULTS = {
     'alarm_ring_light': 'flash', 'alarm_ring_color': 'orange', 'alarm_snooze_light': 'dim',
     'alarm_snooze_color': 'warm', 'alarm_stop_color': 'green', 'shutdown_color': 'normal',
     'show_snoozed': 3, 'show_alarm_on': 3, 'show_alarm_off': 3, 'show_stopped': 2,
-    'network_signal': 'bars', 'clock_board_warn': True,
+    'network_signal': 'bars', 'clock_board_warn': True, 'alarm_mark': True,
     'alert_sound_for': 'warning', 'alert_sound': 'weather-radio', 'sound_quiet_night': False,
     'alarm_on': False, 'alarm_time': '6:30', 'alarm_days': 'weekdays', 'alarm_sound': 'alarm-clock',
     'alarm_minutes': 3, 'custom_sounds': [],

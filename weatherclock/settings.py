@@ -111,6 +111,7 @@ CHOICES = {
     'rain_chance_min': [(0, 'Always'), (10, '10%'), (20, '20%'), (30, '30%'), (50, '50%')],
     'show_moon': [(True, 'Show'), (False, 'Hide')],
     'clock_board_warn': [(True, 'On'), (False, 'Off')],
+    'alarm_mark': [(True, 'On'), (False, 'Off')],
     'show_alerts': [(True, 'Show'), (False, 'Hide')],
     'flash_emergency': [(True, 'Flash'), (False, 'Steady')],
     'station_warnings': [(True, 'Show'), (False, 'Hide')],
@@ -258,6 +259,7 @@ LABELS = {
     'show_stopped': 'Show Alarm Stopped For',
     'network_signal': 'Wi-Fi Signal As',
     'clock_board_warn': 'Clock Board Warnings',
+    'alarm_mark': 'Bell When an Alarm Is Set',
     'sound_pin': 'Pin',
     'sound_volume': 'Volume',
     'alert_sound_for': 'Sound For',
@@ -279,6 +281,7 @@ TEXT = {
 }
 SOUND_KEYS = ('alert_sound', 'alarm_sound')
 SECRET = ('davis_secret',)
+NOT_BACKED_UP = ('davis_key', 'davis_secret')    # the WeatherLink.com keys stay on the clock
 
 DEFAULTS = {'weather_source': 'auto', 'updates': 'ask', 'location': None}
 
@@ -405,6 +408,11 @@ class Settings:
             merged.update(self._base)
             merged.update(self._saved)      # the page wins, key by key
             return merged
+
+    def saved(self):
+        """What the page has changed, as kept on the card."""
+        with self._lock:
+            return json.loads(json.dumps(self._saved))
 
     def update(self, changes):
         """Keep the listed ones, save atomically, answer what was kept."""

@@ -133,3 +133,15 @@ class OwnPictures(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Mark(unittest.TestCase):
+    def test_a_bell_takes_the_free_corner_while_an_alarm_is_set(self):
+        from weatherclock import pictures
+        frame = (screens.center('4:04:32 AM'), 'Thu 12/24/2026', 'white')
+        self.assertEqual(au.with_mark(frame, dict(CFG, alarm_on=False)), frame)
+        marked = au.with_mark(frame, dict(CFG, alarm_on=True))
+        self.assertEqual(marked[0], screens.center('4:04:32 AM')[:-1] + pictures.token('bell'))
+        self.assertEqual(au.with_mark(frame, dict(CFG, alarm_on=True, alarm_mark=False)), frame)
+        full = ('Sat 12/20  12:56p', 'x', 'white')
+        self.assertEqual(au.with_mark(full, dict(CFG, alarm_on=True)), full)

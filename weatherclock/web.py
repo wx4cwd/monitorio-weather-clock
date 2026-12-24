@@ -35,6 +35,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import __version__, bigdigits, discover, lcd, pictures, readings, rtc, screens, sound, sources, words, wifi as wifimod
 from . import light as light_mod
+from . import settings as settings_mod
 from .update import newer
 from .font_a00 import FONT
 from .settings import CHOICES, LABELS, TEXT
@@ -224,6 +225,8 @@ ROW = {
     'show_alarm_on': ('clock', '', ''),
     'show_alarm_off': ('clock', '', ''),
     'show_stopped': ('clock', '', ''),
+    'alarm_mark': ('alarm', 'In the top line\'s right corner', 'Shows where the corner is free: beside a centered '
+                   'time, not on the classic face\'s full line or the big digits.'),
     'clock_board_warn': ('clock', 'When the battery clock board is missing or its battery is dead',
                          'Adds a screen to the rotation: Clock Board Not Found, or Clock Battery Dead. Turn it '
                          'off if you took the board out on purpose.'),
@@ -245,7 +248,7 @@ ROW = {
     'alarm_pressure': ('gauge', 'Down 0.06 inHg in three hours', 'A fast fall often comes before a storm.'),
 }
 
-SWITCH = {'clock_board_warn', 'sound_quiet_night', 'alarm_on', 'davis_live', 'alarm_rain', 'alarm_pressure', 'show_icons', 'station_warnings', 'show_sun', 'show_moon', 'show_alerts', 'flash_emergency',
+SWITCH = {'alarm_mark', 'clock_board_warn', 'sound_quiet_night', 'alarm_on', 'davis_live', 'alarm_rain', 'alarm_pressure', 'show_icons', 'station_warnings', 'show_sun', 'show_moon', 'show_alerts', 'flash_emergency',
           'show_lights', 'lights_hide_off', 'lights_away'}
 SEGMENT = {'help_text', 'brightness', 'night_level', 'change_effect', 'fade_seconds', 'effect_emergency', 'effect_warning',
            'effect_watch', 'effect_advisory', 'flash_on', 'flash_off', 'breathe_seconds', 'cycle_seconds',
@@ -539,6 +542,9 @@ button.play.onclock .i { width: 16px; height: 16px; fill: none; stroke: currentC
 .wd-reset { border: 0; background: none; color: var(--dim); cursor: pointer; font-size: 15px; padding: 4px 6px; }
 .wd.changed > .t > div { font-weight: 600; }
 .wd-msg { padding: 0 16px 12px; margin: 0; min-height: 1.2em; color: var(--dim); }
+.wd-preview { position: sticky; top: 0; z-index: 2; background: var(--card, inherit); padding: 12px 16px 6px; display: flex; flex-direction: column; gap: 6px; border-bottom: 1px solid var(--line); }
+.wd-preview canvas { width: 100%; max-width: 380px; height: auto; border-radius: 8px; }
+.wd-preview small { color: var(--dim); }
 .pic-list, .pic-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 16px 14px; }
 .pic { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 76px; padding: 8px 4px;
   border: 1px solid var(--line); border-radius: 10px; background: none; color: inherit; cursor: pointer; font-size: 12px; }
@@ -1728,6 +1734,15 @@ def system_tab(current, status, facts, can_restart):
                        % icon('restart'))
     if buttons:
         parts.append('<div class="buttons">%s</div>' % ''.join(buttons))
+    q, tipbox = _q('backup', BACKUP_TIP, help_mode(current), 'Backup')
+    parts.append(card('Backup', 'download',
+                      '<div class="row"><span class="ic">%s</span><div class="t"><div>All Settings%s</div>'
+                      '<small>Wording, pictures, colors, alarms and the rest, in one file</small></div></div>%s'
+                      '<div class="buttons pad"><a class="btn pri" href="/backup" download>Download Backup</a>'
+                      '<button type="button" id="bk-restore">Restore From a Backup</button>'
+                      '<input type="file" id="bk-file" accept=".json,application/json" hidden></div>'
+                      '<p class="wd-msg" id="bk-msg" role="status"></p><script>%s</script>'
+                      % (icon('download'), q, tipbox, BACKUP_JS)))
     return ''.join(parts)
 
 
@@ -1766,6 +1781,35 @@ PICTURES_TIP = ('The screen holds 8 pictures at a time, and the big digits or th
                 'the weather pictures, the Network screen. The animated sound waves, the signal bars and the '
                 'big digits are drawn by the clock and are not here.')
 
+BACKUP_TIP = ('Download Backup saves every setting changed on this page to a file. Restore From a Backup puts '
+              'them back, here or on another clock. The WeatherLink.com key and secret are left out of the file: '
+              'type them again after restoring.')
+
+BACKUP_JS = r"""
+(function () {
+  var pick = document.getElementById("bk-file"), msg = document.getElementById("bk-msg");
+  if (!pick) return;
+  document.getElementById("bk-restore").addEventListener("click", function () { pick.click(); });
+  pick.addEventListener("change", function () {
+    var f = pick.files[0];
+    if (!f) return;
+    var read = new FileReader();
+    read.onload = function () {
+      fetch("/restore", { method: "POST", headers: { "Content-Type": "application/json" }, body: read.result })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (j.error) { msg.textContent = j.error; return; }
+          msg.textContent = "Restored " + j.restored + " settings. Reloading.";
+          setTimeout(function () { location.reload(); }, 1200);
+        })
+        .catch(function () { msg.textContent = "Could not restore. Try again."; });
+    };
+    read.readAsText(f);
+    pick.value = "";
+  });
+})();
+"""
+
 WORD_SAMPLE = {'n': '12', 'time': '6:39 AM', 't': '28°F', 'hi': '52°', 'lo': '35°', 'event': 'Tornado Warning'}
 
 WORDS_TIP = ('Type your own wording over any phrase; an empty box keeps the original. Words in curly '
@@ -1800,10 +1844,49 @@ WORDS_JS = r"""
     row.classList.toggle("changed", box.value !== "");
   }
   var last = null;
+  var glass = document.getElementById("wd-glass"), pvNote = document.getElementById("wd-pv-note");
+  function codesFor(text, slots, glyphs) {
+    var out = [];
+    text.replace(/\{(\w+)\}|[\s\S]/g, function (m, k) {
+      if (k !== undefined) {
+        if (SAMPLE[k] !== undefined) { SAMPLE[k].split("").forEach(function (c) { out.push(codeOf(c)); }); return m; }
+        var p = PICS.filter(function (q) { return q.name === k; })[0];
+        if (!p) return m;
+        if (slots[k] === undefined && glyphs.length < 8) { slots[k] = glyphs.length; glyphs.push(p.rows); }
+        out.push(slots[k] !== undefined ? slots[k] : 32);
+        return m;
+      }
+      out.push(codeOf(m));
+      return m;
+    });
+    return out;
+  }
+  function codeOf(c) {
+    if (c === "\u00b0") return 223;
+    if (c === "\u2588") return 255;
+    if (c === "\u00b7") return 165;
+    var o = c.charCodeAt(0);
+    return o >= 32 && o < 126 ? o : 63;
+  }
+  function centered(codes) {
+    codes = codes.slice(0, 16);
+    var left = Math.floor((16 - codes.length) / 2), row = [];
+    for (var i = 0; i < 16; i++) row.push(i >= left && i - left < codes.length ? codes[i - left] : 32);
+    return row;
+  }
+  function preview(box) {
+    if (typeof paint !== "function" || !glass) return;
+    var text = box.value || box.placeholder, slots = {}, glyphs = [];
+    var top = codesFor(text, slots, glyphs);
+    var bottom = [];
+    while (glyphs.length < 8) glyphs.push([0, 0, 0, 0, 0, 0, 0, 0]);
+    paint(glass, [centered(top), centered(bottom)], glyphs, typeof state === "object" && state.color && state.color !== "off" ? state.color : "white");
+    pvNote.textContent = top.length > 16 ? "Longer than the screen: it scrolls, or is cut where it cannot" : "As the clock shows it, with sample values";
+  }
   boxes.forEach(function (box) {
     check(box);
-    box.addEventListener("focus", function () { last = box; });
-    box.addEventListener("input", function () { check(box); });
+    box.addEventListener("focus", function () { last = box; preview(box); });
+    box.addEventListener("input", function () { check(box); preview(box); });
     box.closest(".wd").querySelector(".wd-reset").addEventListener("click", function () {
       box.value = ""; check(box); box.focus();
     });
@@ -1908,7 +1991,7 @@ WORDS_JS = r"""
         var start = last.value || "";
         if (!start) start = last.placeholder, at = start.length;
         last.value = start.slice(0, at) + "{" + p.name + "}" + start.slice(last.selectionEnd == null ? at : Math.max(at, last.selectionEnd));
-        check(last); last.focus();
+        check(last); preview(last); last.focus();
       });
       chips.appendChild(c);
     });
@@ -1989,6 +2072,9 @@ def words_tab(current):
     mine = words.clean(current.get('words'))
     q, tipbox = _q('words', WORDS_TIP, help_mode(current), 'Your Own Words')
     top = card('Language File', 'words',
+               '<div class="wd-preview"><canvas id="wd-glass" width="%d" height="%d" role="img" '
+               'aria-label="Preview"></canvas><small id="wd-pv-note">Click a phrase to see it on the screen</small></div>'
+               % CANVAS +
                '<div class="row"><span class="ic">%s</span><div class="t"><div>Language Name%s</div>'
                '<small>Saved in the file you export</small></div><span class="ctl"><input type="text" id="wd-name" '
                'maxlength="40" value="%s" aria-label="Language name" placeholder="English"></span></div>%s'
@@ -2160,7 +2246,7 @@ def sound_tab(current):
                     icon('plus'), icon('plus'), icon('play'), icon('sound'), icon('plus')),
                  'Plays on every speaker')
     screens_card = auto(card('Alarm Screens', 'eye',
-                             ''.join(field(k, current) for k in ('alarm_ring_light', 'alarm_ring_color',
+                             ''.join(field(k, current) for k in ('alarm_mark', 'alarm_ring_light', 'alarm_ring_color',
                                                                    'alarm_snooze_light', 'alarm_snooze_color',
                                                                    'alarm_stop_color'))
                              + ''.join(field(k, current) for k in ('show_snoozed', 'show_alarm_on',
@@ -2393,6 +2479,20 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
                 if not data:
                     return self._send(404, 'Not found', 'text/plain; charset=utf-8')
                 return self._send_bytes(200, data, 'audio/wav')
+            if path.path == '/backup':
+                mine = {k: v for k, v in settings.saved().items() if k not in settings_mod.NOT_BACKED_UP}
+                data = json.dumps({'format': 'weather-clock-backup', 'version': 1, 'clock': socket.gethostname(),
+                                   'from_version': __version__, 'saved_at': datetime.now().isoformat(timespec='seconds'),
+                                   'settings': mine}, indent=2).encode()
+                self.send_response(200)
+                self.send_header('content-type', 'application/json')
+                self.send_header('cache-control', 'no-store')
+                self.send_header('content-disposition', 'attachment; filename="weather-clock-backup-%s.json"'
+                                 % datetime.now().strftime('%Y-%m-%d'))
+                self.send_header('content-length', str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
             if path.path == '/history':
                 return self._send(200, json.dumps(history_json(history, settings.current(), time.time())),
                                   'application/json')
@@ -2409,16 +2509,30 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
 
         def do_POST(self):
             where = urllib.parse.urlparse(self.path).path
-            known = {'/', '/place', '/update', '/words', '/pictures', '/test/picture', '/davis/find', '/davis/cloud', '/sound/play', '/sound/stop', '/sound/test',
+            known = {'/', '/place', '/update', '/words', '/pictures', '/test/picture', '/restore', '/davis/find', '/davis/cloud', '/sound/play', '/sound/stop', '/sound/test',
                      '/test/alert', '/test/alarm', '/test/color'} | \
                     ({'/wifi'} if wifi else set()) | ({'/restart'} if restart else set())
             if where not in known:
                 return self._send(404, 'Not found', 'text/plain; charset=utf-8')
             n = int(self.headers.get('content-length') or 0)
-            if n > (65536 if where == '/words' else 4096):
+            if n > (65536 if where == '/words' else 262144 if where == '/restore' else 4096):
                 return self._send(413, 'Too large', 'text/plain; charset=utf-8')
-            form = urllib.parse.parse_qs(self.rfile.read(n).decode('utf-8', 'replace'),
-                                         keep_blank_values=True)
+            raw = self.rfile.read(n).decode('utf-8', 'replace')
+            if where == '/restore':
+                try:
+                    file = json.loads(raw)
+                except ValueError:
+                    file = None
+                if not isinstance(file, dict) or file.get('format') != 'weather-clock-backup' \
+                        or not isinstance(file.get('settings'), dict):
+                    return self._send(400, json.dumps({'error': 'That is not a weather clock backup.'}), 'application/json')
+                mine = {k: v for k, v in file['settings'].items() if k not in settings_mod.NOT_BACKED_UP}
+                if 'pictures' in mine:                     # before the words, which may name them
+                    pictures.use(settings.update({'pictures': mine.pop('pictures')}).get('pictures'))
+                kept = settings.update(mine)
+                return self._send(200, json.dumps({'ok': True, 'restored': len(kept) + ('pictures' in file['settings'])}),
+                                  'application/json')
+            form = urllib.parse.parse_qs(raw, keep_blank_values=True)
             form = {k: v[-1] for k, v in form.items()}
             if where == '/words':
                 try:
