@@ -228,6 +228,8 @@ def main():
                 sys.exit(0)
         now = live.current()
         t = time.monotonic()
+        if not args.preview:
+            player.ready(now)                      # the amp's switch pin, held off between sounds
         if keys:
             keys.update(now)
             for who, what in keys.take():

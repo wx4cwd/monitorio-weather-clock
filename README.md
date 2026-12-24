@@ -288,6 +288,14 @@ more than 3 seconds of tone, and the amp's 75% cap still applies. The amp's
 gain is wiring, not software, and the card lists it: GAIN unconnected 9 dB, to
 GND 12 dB, 100k to GND 15 dB, to VIN 6 dB, 100k to VIN 3 dB.
 
+**Amp Switch Pin.** The MAX98357A's SD pin wired to a free header pin (pin 12,
+PD14, on the owner's clock) lets the clock switch the amp off between sounds.
+Without it the amp plays 2 to 3 seconds of static after every sound, because
+the audio driver keeps its clocks running for 5 seconds afterwards, and pops
+if they stop sooner. With it, each sound starts on silence with the amp off,
+the amp comes on, and it goes off again before the clocks stop. Speaker card,
+Amp Switch Pin, shown when Plays Through is the sound card.
+
 **Restarts and shutdowns say so on the screen.** Updating, Restarting, or
 Shut Down / Safe to Unplug stays up while the clock is away, and Starting Up
 shows as soon as it runs, before the network or the time.

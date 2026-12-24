@@ -208,3 +208,14 @@ class Stereo(unittest.TestCase):
             self.assertAlmostEqual(w.getnframes() / w.getframerate(), 0.25, places=3)
             both = array.array('h', w.readframes(w.getnframes()))
         self.assertEqual(both[0::2], both[1::2])
+
+
+class Rate(unittest.TestCase):
+    def test_the_tester_uses_a_rate_the_h3_can_play(self):
+        # its I2S clock is 24.576 or 22.5792 MHz divided by one of these,
+        # at 256 times the sample rate; 32 kHz needs a 3 and played nothing
+        dividers = (1, 2, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 176, 192)
+        ok = {base / (256 * d) for base in (24576000, 22579200) for d in dividers}
+        self.assertIn(sound.TEST_RATE, ok)
+        self.assertIn(sound.RATE, ok)
+        self.assertNotIn(32000, ok)

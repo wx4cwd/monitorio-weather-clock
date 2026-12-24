@@ -190,6 +190,9 @@ ROW = {
                               'PA5 makes the cleanest tones, but needs the PWM add-on and the serial console '
                               'off (see the README).'),
     'sound_pin': ('cable', 'Where the buzzer or amp is wired', ''),
+    'amp_pin': ('cable', "Where the amp's SD pin is wired", 'With the MAX98357A amp\'s SD pin wired to this header '
+                'pin, the clock switches the amp off between sounds: no static after a sound, no pops, and almost '
+                'no power drawn while it is quiet. None leaves the amp on all the time.'),
     'alarm_out': ('alarm', '', 'The alarm can ring on a speaker of its own, such as a piezo by the bed, while '
                               'weather alerts play on the louder speaker. Same as Weather Alerts uses the '
                               'Speaker card above.'),
@@ -1066,6 +1069,8 @@ if (stopRing) stopRing.addEventListener('click', async () => {
 const pinRow = document.querySelector('[data-when-pin]');
 document.querySelectorAll('select[name=sound_out]').forEach(sel => sel.addEventListener('change', () => {
   if (pinRow) pinRow.hidden = !['pin', 'active'].includes(sel.value);
+  const cardRow = document.querySelector('[data-when-card]');
+  if (cardRow) cardRow.hidden = sel.value !== 'usb';
 }));
 const buttonRows = document.querySelector('[data-when-button]');
 document.querySelectorAll('select[name=button_pin]').forEach(sel => sel.addEventListener('change', () => {
@@ -1775,6 +1780,7 @@ def sound_tab(current):
                         field('sound_out', current)
                         + '<div data-when-pin%s>%s</div>' % ('' if how in ('pin', 'active') else ' hidden',
                                                               field('sound_pin', current))
+                        + '<div data-when-card%s>%s</div>' % ('' if how == 'usb' else ' hidden', field('amp_pin', current))
                         + field('sound_volume', current)
                         + '<div class="buttons pad"><button type="button" data-clock="weather-radio">%sTest Speaker'
                           '</button></div><button class="save" type="submit">Save</button>' % icon('sound')))

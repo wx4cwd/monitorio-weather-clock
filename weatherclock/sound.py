@@ -285,7 +285,10 @@ def card_volume(volume, name):
 # out (23 Dec 2026), so nothing here lasts longer than 3 seconds of sound.
 TEST_WAVES = (('sine', 'Sine'), ('square', 'Square'), ('sawtooth', 'Sawtooth'), ('triangle', 'Triangle'))
 TEST_MODES = (('tone', 'One Tone'), ('sweep', 'Sweep'), ('steps', 'Step Through'))
-TEST_RATE = 32000
+# 48 kHz: the H3's I2S cannot play 32 kHz at all (its audio clock has no
+# divide-by-3: "Unsupported MCLK divider"), so a 32 kHz tester played nothing
+# on the owner's clock while the page said it was playing (24 Dec 2026).
+TEST_RATE = 48000
 TEST_HZ = (50, 12000)          # a sound card; a pin plays 100 to 5000 Hz
 TEST_SECONDS = (0.5, 3.0)
 TEST_STEPS = (2, 16)
@@ -424,19 +427,148 @@ def test_pin_steps(schedule):
     return out
 
 
+# --- the amp's on/off switch -----------------------------------------------------
+
+# The MAX98357A's SD pin, wired to a header pin, switches the amp off between
+# sounds. Left on, it played 2 to 3 seconds of static after every sound (the
+# audio driver keeps its clocks running for 5 seconds after a sound, to save a
+# pop on the next one), and with those clocks stopped sooner it popped as they
+# started and stopped (measured on the owner's clock, 24 Dec 2026). So the
+# clocks start on silence with the amp off, the amp comes on, the sound plays,
+# and the amp goes off again on silence before the clocks stop.
+AMP_LEAD_MS = 250          # silence before a sound, the clocks running, the amp off
+AMP_TAIL_MS = 300          # silence after it
+AMP_ON_S = 0.15            # amp on this long after the sound starts to play
+AMP_OFF_S = 0.12           # amp off this long after the sound itself ends
+
+
+def amp_pin(cfg):
+    """The header pin the amp's SD pin is wired to, or None."""
+    pin = cfg.get('amp_pin') or 'off'
+    return pin if pin in FREE_PINS else None
+
+
+def gpio_out(name, consumer='weather-clock-amp'):
+    """(set, close) for a header pin held as an output, starting low."""
+    import gpiod  # only on the box
+    from . import lcd
+    chip, off = lcd.parse_pin(name)
+    if hasattr(gpiod, 'request_lines'):                                   # 2.x
+        from gpiod.line import Direction, Value
+        req = gpiod.request_lines(chip, consumer=consumer, config={
+            off: gpiod.LineSettings(direction=Direction.OUTPUT, output_value=Value.INACTIVE)})
+        return (lambda on: req.set_value(off, Value.ACTIVE if on else Value.INACTIVE)), req.release
+    line = gpiod.Chip(chip).get_line(off)                                 # 1.x
+    line.request(consumer=consumer, type=gpiod.LINE_REQ_DIR_OUT, default_vals=[0])
+    return (lambda on: line.set_value(1 if on else 0)), line.release
+
+
+def pad(data, lead_ms, tail_ms):
+    """WAV bytes with silence added before and after."""
+    with wave.open(io.BytesIO(data)) as w:
+        ch, width, rate = w.getnchannels(), w.getsampwidth(), w.getframerate()
+        frames = w.readframes(w.getnframes())
+    gap = lambda ms: b'\x00' * (int(rate * ms / 1000) * ch * width)
+    buf = io.BytesIO()
+    with wave.open(buf, 'wb') as w:
+        w.setnchannels(ch)
+        w.setsampwidth(width)
+        w.setframerate(rate)
+        w.writeframes(gap(lead_ms) + frames + gap(tail_ms))
+    return buf.getvalue()
+
+
+def seconds(data):
+    with wave.open(io.BytesIO(data)) as w:
+        return w.getnframes() / w.getframerate()
+
+
 class Player:
     """Plays one sound at a time; starting another ends the one playing."""
 
-    def __init__(self, run=subprocess.Popen):
+    def __init__(self, run=subprocess.Popen, open_pin=gpio_out, sleep=time.sleep):
         self._run = run
         self._proc = None
         self._lock = threading.Lock()
+        self._open_pin, self._sleep = open_pin, sleep
+        self._amp = None           # (pin name, set, close) while a pin switches the amp
+        self._turn = 0             # which sound the amp's timer belongs to
+
+    def ready(self, cfg):
+        """Hold the amp's pin (off) when one is set; let it go when not. Cheap
+        enough to call every time round the clock's loop."""
+        want = amp_pin(cfg)
+        if want and want in self._pin_speakers(cfg):
+            want = None            # a buzzer is wired there
+        with self._lock:
+            have = self._amp[0] if self._amp else None
+            if want == have:
+                return
+            if self._amp:
+                try:
+                    self._amp[1](False)
+                    self._amp[2]()
+                except OSError:
+                    pass
+                self._amp = None
+            if want:
+                try:
+                    set_, close = self._open_pin(want)
+                    self._amp = (want, set_, close)
+                except (OSError, ImportError, ValueError) as e:
+                    print('amp switch pin %s not available: %s' % (want, e), flush=True)
+
+    @staticmethod
+    def _pin_speakers(cfg):
+        pins = set()
+        for use in ('alerts', 'alarm'):
+            how, pin = output(cfg, use)
+            if how in ('pin', 'active'):
+                pins.add(pin)
+        return pins
+
+    def _amp_set(self, on, turn=None):
+        with self._lock:
+            if self._amp and (turn is None or turn == self._turn):
+                try:
+                    self._amp[1](on)
+                except OSError:
+                    pass
+
+    def _card(self, data, cfg):
+        """Start `data` (WAV) on the sound card, the amp switched around it."""
+        self.ready(cfg)
+        data = stereo(data)
+        with self._lock:
+            switched = self._amp is not None
+            self._turn += 1
+            turn = self._turn
+        length = seconds(data)
+        if switched:
+            data = pad(data, AMP_LEAD_MS, AMP_TAIL_MS)
+        card = sound_card()[0]
+        p = self._run(['aplay', '-q', '-D', card, '-'], stdin=subprocess.PIPE,
+                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        threading.Thread(target=self._feed, args=(p, data), daemon=True).start()
+        if switched:
+            threading.Thread(target=self._switch, args=(turn, length), daemon=True).start()
+        return p
+
+    def _switch(self, turn, length):
+        t0 = time.monotonic()
+        self._sleep(AMP_ON_S)
+        self._amp_set(True, turn)
+        self._sleep(max(0.0, t0 + AMP_LEAD_MS / 1000 + length + AMP_OFF_S - time.monotonic()))
+        self._amp_set(False, turn)
 
     def playing(self):
         with self._lock:
             return self._proc is not None and self._proc.poll() is None
 
     def stop(self):
+        with self._lock:
+            self._turn += 1                    # a timer still running does nothing
+        self._amp_set(False)
         with self._lock:
             p, self._proc = self._proc, None
         if p is not None and p.poll() is None:
@@ -465,9 +597,7 @@ class Player:
             data = wav(synth(steps, volume=volume)) if steps else wav_for(sound_id, custom, volume)
             if not data:
                 return 'No such sound'
-            p = self._run(['aplay', '-q', '-D', card, '-'], stdin=subprocess.PIPE,
-                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            threading.Thread(target=self._feed, args=(p, stereo(data)), daemon=True).start()
+            p = self._card(data, cfg)
         else:
             steps = steps or steps_for(sound_id, custom)
             if not steps:
@@ -494,10 +624,7 @@ class Player:
                 return 'No sound card found', None
             card, name = found
             volume = card_volume(volume, name)
-            data = wav(test_samples(schedule, plan['wave'], volume), TEST_RATE)
-            p = self._run(['aplay', '-q', '-D', card, '-'], stdin=subprocess.PIPE,
-                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            threading.Thread(target=self._feed, args=(p, stereo(data)), daemon=True).start()
+            p = self._card(wav(test_samples(schedule, plan['wave'], volume), TEST_RATE), cfg)
         else:
             steps = clean_steps(test_pin_steps(schedule))
             if not steps:

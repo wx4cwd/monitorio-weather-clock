@@ -96,6 +96,8 @@ def speaker_pins(cfg):
         busy.add(cfg.get('sound_pin') or 'PA6')
     if cfg.get('alarm_out') in ('pin', 'active'):
         busy.add(cfg.get('alarm_pin') or 'PA13')
+    if (cfg.get('amp_pin') or 'off') != 'off':
+        busy.add(cfg['amp_pin'])               # the amp's on/off switch
     return busy
 
 
