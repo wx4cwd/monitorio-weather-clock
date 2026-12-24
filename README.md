@@ -328,7 +328,7 @@ pitch or two of its own. The Sound tab's Speaker Tuning card fixes both before
 the sound reaches the amp, for every sound on the speaker amp or a USB sound
 card (a buzzer on a pin plays square waves and cannot be tuned):
 
-- **Low Cut** (Off, 150, 250, 400 or 600 Hz) takes away the low notes. This is
+- **Low Cut** (Off, 150, 250, 400, 600, 800, 1,000 or 1,200 Hz) takes away the low notes. This is
   the single biggest fix for a small speaker.
 - **Bass** and **Treble** raise or lower each end by up to 12 dB.
 - **Rattle Cuts** are narrow dips at the pitches that buzz, each with how deep
@@ -339,7 +339,7 @@ card (a buzzer on a pin plays square waves and cannot be tuned):
   at the clock's volume and without tuning. Answer Clean or Buzzes for each.
   It then plays closer pitches, a twelfth of an octave apart, around each one
   that buzzed, and offers a cut at the exact spot, or a Low Cut when the
-  buzzing is all below 300 Hz.
+  buzzing is all below 300 Hz or runs from the lowest tone up.
 - **Play Before** and **Play After** play one sound without and with the
   tuning on screen, saved or not.
 

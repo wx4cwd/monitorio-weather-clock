@@ -30,7 +30,7 @@ import sys
 import threading
 import wave
 
-LOW_CUTS = (0, 150, 250, 400, 600)
+LOW_CUTS = (0, 150, 250, 400, 600, 800, 1000, 1200)
 SHELF_DB = 12
 BASS_HZ, TREBLE_HZ = 250, 3500
 CUT_HZ = (60, 12000)
@@ -217,9 +217,13 @@ def apply(samples, rate, t):
     if not peak:
         return samples
     secs = sections(t, rate)
-    guard = GUARDS[t['guard']]
+    # The guard always runs: Off holds the sound to its own untuned peak, so
+    # a filter's overshoot at the start of a note is caught there and then,
+    # rather than turning the whole sound down (Low Cut alone cost up to
+    # 4.5 dB that way, measured 24 Dec 2026).
+    guard = GUARDS[t['guard']] or 1.0
     x = [float(v) for v in a]
-    _chain(secs, bool(guard), rate)(x, (guard or 1) * peak)
+    _chain(secs, True, rate)(x, guard * peak)
     top = max(max(x), -min(x)) if x else 0
     k = peak / top if top > peak else 1.0             # never louder at its peak than untuned
     out = array.array('h', (int(max(-32768, min(32767, v * k))) for v in x))

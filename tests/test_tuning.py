@@ -108,6 +108,13 @@ class Apply(unittest.TestCase):
         low = tone(100)
         self.assertLess(db(tuning.apply(low, RATE, {'low_cut': 400}), low), -40)
 
+    def test_low_cut_well_below_a_tone_leaves_its_level_alone(self):
+        # a filter's overshoot at a note's start is held back there and then,
+        # not by turning the whole sound down
+        raw = tone(2000, level=0.8)
+        self.assertAlmostEqual(db(tuning.apply(raw, RATE, {'low_cut': 600}), raw), 0, delta=0.3)
+        self.assertIn(1200, tuning.LOW_CUTS)
+
     def test_a_boost_is_never_louder_at_its_peak_than_untuned(self):
         # the amp's cap is what keeps the board from browning out; a boost
         # must not slip past it

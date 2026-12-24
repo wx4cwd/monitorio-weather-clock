@@ -2257,7 +2257,8 @@ TUNING_TIP = ('Small speakers buzz or rattle on a few notes. Low Cut takes away 
               'or a USB sound card, not a buzzer on a pin.')
 FIND_TIP = ('Tones play one at a time, low to high, at the clock\'s volume and without tuning, so you hear the '
             'speaker as it is. Answer Clean or Buzzes for each. The clock then plays closer pitches around each '
-            'tone that buzzed, to find the exact spot.')
+            'tone that buzzed, to find the exact spot. When everything from the lowest tone up buzzes, it '
+            'suggests a Low Cut instead.')
 
 TUNING_JS = r"""
 (function () {
@@ -2342,7 +2343,7 @@ TUNING_JS = r"""
   }
   function render() {
     $("tu-on").checked = t.on;
-    box.querySelectorAll("input[name=tu-lc]").forEach(function (r) { r.checked = +r.value === t.low_cut; });
+    $("tu-lc").value = String(t.low_cut);
     box.querySelectorAll("input[name=tu-guard]").forEach(function (r) { r.checked = r.value === t.guard; });
     $("tu-bass").value = t.bass; $("tu-bass-o").textContent = signed(t.bass);
     $("tu-treble").value = t.treble; $("tu-treble-o").textContent = signed(t.treble);
@@ -2363,7 +2364,7 @@ TUNING_JS = r"""
   $("tu-on").addEventListener("change", function () { t.on = this.checked; render(); });
   box.addEventListener("change", function (ev) {
     var el = ev.target;
-    if (el.name === "tu-lc") t.low_cut = +el.value;
+    if (el.id === "tu-lc") t.low_cut = +el.value;
     else if (el.name === "tu-guard") t.guard = el.value;
     else if (el.dataset.cut) { var c = t.cuts[+el.dataset.cut]; c[el.dataset.k] = el.dataset.k === "db" ? +el.value : el.value; }
     else return;
@@ -2404,7 +2405,7 @@ TUNING_JS = r"""
   function tone(hz) { $("tu-f-hz").textContent = hzText(hz); post("/tuning/tone", [["hz", hz]]).catch(fail); }
   function step() {
     var list = run.fine ? run.fine.tones : TONES, i = run.fine ? run.fine.i : run.i;
-    var closer = run.regions.filter(function (r) { return r.hi > 250; }), k = closer.indexOf(run.fine ? run.fine.r : null);
+    var closer = run.regions.filter(function (r) { return r.hi > 250 && r.lo !== TONES[0]; }), k = closer.indexOf(run.fine ? run.fine.r : null);
     $("tu-f-count").textContent = (run.fine ? "Closer Look" + (closer.length > 1 ? " " + (k + 1) + " of " + closer.length : "") + ": tone " : "Tone ") + (i + 1) + " of " + list.length;
     $("tu-f-bar").style.width = Math.round(100 * i / list.length) + "%";
     tone(list[i]);
@@ -2424,7 +2425,11 @@ TUNING_JS = r"""
   function nextRegion() {
     while (run.n < run.regions.length) {
       var r = run.regions[run.n];
-      if (r.hi <= 250) { run.found.push({low: LC.filter(function (v) { return v >= r.hi * 1.4; })[0], hz: r.hi}); run.n++; continue; }
+      // Buzzing from the lowest tone up is the speaker not playing lows at all: a Low Cut, not a dip.
+      if (r.hi <= 250 || r.lo === TONES[0]) {
+        var lc = LC.filter(function (v) { return v >= r.hi * 1.25; })[0] || LC[LC.length - 1];
+        run.found.push({low: lc, hz: r.hi}); run.n++; continue;
+      }
       run.fine = {n: run.n, tones: fineTones(r), marks: [], i: 0, r: r};
       step(); return;
     }
@@ -2504,7 +2509,7 @@ def tuning_card(current):
                 '<output id="tu-%s-o" class="ts-out"></output>' % (k, tuning.SHELF_DB, tuning.SHELF_DB, k.title(), k))
     sounds = ''.join('<option value="%s"%s>%s</option>' % (e(i), ' selected' if i == current.get('alarm_sound') else '', e(n))
                      for i, n in sound.choices(current.get('custom_sounds')))
-    lcs = [(v, '%d Hz' % v if v else 'Off') for v in tuning.LOW_CUTS]
+    lcs = [(v, '{:,} Hz'.format(v) if v else 'Off') for v in tuning.LOW_CUTS]
     body = (
         '<div id="tuning" data-tuning="%s" data-lowcuts="%s" data-tones="%s" data-play="%s" data-trash="%s">'
         % (e(json.dumps(t)), e(json.dumps(list(tuning.LOW_CUTS))), e(json.dumps(list(tuning.RATTLE_TONES))),
@@ -2513,7 +2518,8 @@ def tuning_card(current):
         + tipbox
         + '<div class="tu-graph-wrap"><svg id="tu-graph" viewBox="0 0 620 170" role="img" '
           'aria-label="How the tuning changes each pitch, in decibels"></svg></div>'
-        + row('gauge', 'Low Cut', seg('tu-lc', lcs))
+        + row('gauge', 'Low Cut', '<select id="tu-lc" aria-label="Low Cut">%s</select>'
+              % ''.join('<option value="%d">%s</option>' % (v, e(n)) for v, n in lcs))
         + row('sound', 'Bass', slider('bass'))
         + row('sound', 'Treble', slider('treble'))
         + row('alert', 'Rattle Guard', seg('tu-guard', tuning.GUARD_NAMES))
