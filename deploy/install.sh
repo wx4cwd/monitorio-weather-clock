@@ -34,7 +34,7 @@ udevadm control --reload && udevadm trigger --subsystem-match=gpio --subsystem-m
 was() { cat "$@" 2>/dev/null | md5sum; }
 link_was=$(was /etc/systemd/system/weather-clock-link.service /opt/weather-clock/weatherclock/link.py)
 wifi_was=$(was /etc/systemd/system/weather-clock-wifi.service /opt/weather-clock/weatherclock/wifi.py)
-net_was=$(was /etc/systemd/network/40-weather-clock-wifi.network)
+net_was=$(was /etc/systemd/network/40-weather-clock-wifi.network /etc/systemd/network/10-netplan-all-eth-interfaces.network.d/weather-clock.conf)
 
 mkdir -p /opt/weather-clock
 rm -rf /opt/weather-clock/weatherclock
@@ -71,7 +71,11 @@ systemctl enable --now avahi-daemon 2>/dev/null || true
 # An address for a Wi-Fi adapter once the settings page has joined a network
 mkdir -p /etc/systemd/network
 install -m 0644 deploy/40-weather-clock-wifi.network /etc/systemd/network/
-[ "$(was /etc/systemd/network/40-weather-clock-wifi.network)" = "$net_was" ] || networkctl reload 2>/dev/null || true
+# The cable counts for "online" only when it is plugged in (the time waits on online)
+mkdir -p /etc/systemd/network/10-netplan-all-eth-interfaces.network.d
+install -m 0644 deploy/weather-clock-cable-optional.conf \
+    /etc/systemd/network/10-netplan-all-eth-interfaces.network.d/weather-clock.conf
+[ "$(was /etc/systemd/network/40-weather-clock-wifi.network /etc/systemd/network/10-netplan-all-eth-interfaces.network.d/weather-clock.conf)" = "$net_was" ] || networkctl reload 2>/dev/null || true
 # The board's button: a short press is the clock's, a long one still shuts
 # down. logind reads this on reload; only when it changed.
 logind_was=$(was /etc/systemd/logind.conf.d/50-weather-clock-logind.conf)

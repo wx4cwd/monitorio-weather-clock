@@ -121,6 +121,15 @@ class Save(unittest.TestCase):
         self.assertEqual(self.box.written, ['/dev/rtc1'])
 
 
+class CableOptional(unittest.TestCase):
+    def test_a_box_on_wifi_alone_still_counts_as_online_so_the_time_is_set(self):
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(here, 'deploy', 'weather-clock-cable-optional.conf')) as f:
+            self.assertIn('RequiredForOnline=no', f.read())
+        with open(os.path.join(here, 'deploy', 'install.sh')) as f:
+            self.assertIn('10-netplan-all-eth-interfaces.network.d/weather-clock.conf', f.read())
+
+
 if __name__ == '__main__':
     unittest.main()
 
