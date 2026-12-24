@@ -11,7 +11,7 @@
 // user manual says it "cannot be used as power input".
 // The clock module snaps into a clip on the floor, left of the Pi, battery side up.
 // Speaker: a Dell OptiPlex internal speaker (029MKK) slides in under the lid's left half,
-// cone up under a grille, and clicks in (speaker = "transducer" keeps the older Adafruit
+// cone up under a grille, and is held snug (speaker = "transducer" keeps the older Adafruit
 // 1785 option); its MAX98357A I2S amp screws to two short standoffs on the floor in front
 // of the Pi, under the 40-pin header. An optional 16 mm button goes through the lid at the
 // back right (button = true).
@@ -31,7 +31,7 @@
 //           wall that clicks into a groove in the tray. To open the case, take out the three
 //           screws, then ease the tab out from below with a small flat screwdriver.
 //   speaker_test  A square of the lid with only the Dell speaker's holder, about 15 min:
-//           try the speaker's click on it first.
+//           try the speaker's fit on it first.
 //   fit_test  The back and right walls with the Pi's standoffs only, about 45 min to print.
 //           Print this first: if the Pi drops onto its standoffs and every plug goes in,
 //           print the rest.
@@ -43,11 +43,11 @@
 // The screen's numbers ARE from Winstar's drawing (WH1602B-CFH-JT# spec, page 9).
 //
 // Hardware
-//   4x M2.5 x 6 pan or socket head   Pi to the standoffs (self tapping)
+//   4x M2 x 6 pan or socket head     Pi to the standoffs (self tapping)
 //   4x M2 x 6 pan or socket head     screen to its posts (self tapping)
-//   3x #4 x 3/8" flat head           shell to tray, from underneath (or M2.5 x 10)
+//   3x M3 x 6 flat (countersunk) head shell to tray, from underneath
 //   4x rubber bumpers                8 mm across, about 2 mm tall (3M SJ5302 or similar)
-//   2x M2.5 x 5 pan head              amp to its standoffs (self tapping)
+//   2x M2 x 4 pan head                amp to its standoffs (self tapping; not longer)
 //   Dell 029MKK speaker, MAX98357A amp, and optionally an Adafruit 1505 16 mm button
 //
 // Units mm. X across (+X = right, facing the screen), Y front to back (0 = the front
@@ -73,7 +73,8 @@ side_gap = 2.2;    // board edge to the right wall. Ethernet and USB-A stick out
                    // the board, so their faces end about flush with the outside
 back_gap = 0.5;    // board edge to the back wall. HDMI sticks out ~3.4 mm
 port_fit = 0.5;    // room around each port: the positions are +-1 mm estimates
-m25_tap  = 2.1;    // M2.5 self tapping into the standoffs
+board_tap = 1.7;   // the Pi's and the amp's screws self tap into their standoffs: 1.7 for M2
+                   // (2.1 for M2.5)
 
 /* [Wi-Fi dongle] */
 // A nano dongle (the RTL8188EUS one is about 15 x 7 mm) stays plugged into the USB-A port and
@@ -133,8 +134,10 @@ dell_wire  = 6.5;                  // front rim down to where the wire comes out
 dell_at    = [-21, 61];            // the cup's centre on the lid. It goes in tab first, toward
                                    // the front, latch last
 dell_slide = 3.8;                  // how far it slides from where it drops in
-dell_catch = 0.6;                  // the bump behind the latch: taller holds harder. The latch
-                                   // has to bend this far to get over it
+dell_catch = 0;                    // a bump behind the latch it has to click over (0.6 was too
+                                   // stiff to get past): 0 = none, the rails' snug fit holds it
+dell_tab_slot = 1.65;              // the open slot the small tab drops into at the front, which
+                                   // keeps the speaker straight: the tab is 1.6 wide
 dell_fit   = 0.3;
 // transducer: an Adafruit 1785 surface transducer sticks to a thinner panel and makes the lid
 // the speaker. Its size is from its datasheet: a 26 mm body 7.5 mm tall with an 18 mm step.
@@ -169,9 +172,10 @@ btn_nut   = 23;          // the nut's corner to corner, plus room to turn it
 btn_depth = 13 + 5.3 + 4;   // under the lid: body, tabs, and the wires' solder joints
 
 /* [Fasteners] */
-s4_pilot = 2.3;
-s4_clear = 3.0;
-s4_head  = 6.0;
+// shell to tray: M3 x 6 flat (countersunk) head, from underneath, into the pillars
+m3_pilot = 2.5;
+m3_clear = 3.4;
+m3_head  = 6.4;    // the countersink: M3 flat heads are 5.5-6.7 across
 pillar_d = 6.5;
 
 /* [Underneath] */
@@ -248,10 +252,10 @@ hook_z0 = 2.6;                       // the tab's bottom
 feet = [[X0 + 16, 9], [X1 - 16, 9], [X0 + 16, D - 9], [X1 - 16, D - 9]];
 
 // ---------- helpers ----------
-module csk4(len = 10) {   // 82 deg countersink, head at z = 0 facing -Z, shank going +Z
-    translate([0, 0, -1]) cylinder(d = s4_clear, h = len + 1);
-    translate([0, 0, -eps]) cylinder(d1 = s4_head, d2 = s4_clear, h = ((s4_head - s4_clear) / 2) / tan(41) + eps);
-    translate([0, 0, -5]) cylinder(d = s4_head, h = 5);
+module csk_m3(len = 10) {   // 82 deg countersink, head at z = 0 facing -Z, shank going +Z
+    translate([0, 0, -1]) cylinder(d = m3_clear, h = len + 1);
+    translate([0, 0, -eps]) cylinder(d1 = m3_head, d2 = m3_clear, h = ((m3_head - m3_clear) / 2) / tan(41) + eps);
+    translate([0, 0, -5]) cylinder(d = m3_head, h = 5);
 }
 module extrude_x(x0, x1) { translate([x0, 0, 0]) rotate([90, 0, 90]) linear_extrude(x1 - x0) children(); }
 // the screen face's frame: local X = X, local Y up the face from its foot, local Z out of it.
@@ -360,7 +364,7 @@ module shell() {
         if (speaker == "dell") dell_grille();
         lcd_window();
         lcd_post_holes();
-        for (p = pillars) translate([p[0], p[1], wall]) cylinder(d = s4_pilot, h = 12);
+        for (p = pillars) translate([p[0], p[1], wall]) cylinder(d = m3_pilot, h = 12);
         // vents: warm air leaves the top over the H3 and the back wall above the ports;
         // it comes in low on the left wall
         let(c = bw(h3_bx[0], h3_bx[1]))
@@ -393,9 +397,9 @@ module spk_guides() {
 // ---------- the Dell speaker's holder, under the lid ----------
 // Built in the speaker's own frame: x across, y along the slide (the latch end +y, toward the
 // back), z down from the lid's underside. The wings slide under two rails, the small tab
-// under a bridge at the front, and at the end the latch's upright rides over a low bump
-// and drops in front of it. To take it out, pull the latch's foot away from the lid (the
-// latch bends off the bump) and slide it back.
+// into an open slot at the front that keeps it straight. The rails' snug fit holds it;
+// slide it back to take it out.
+// (dell_catch > 0 adds a bump the latch clicks over instead.)
 dell_r  = dell_cup[0] / 2;
 dell_wt = dell_wings[0] / 2;                  // a wing's tip, from the centre
 dell_up = dell_r + dell_latch[1];             // the latch upright's back face, from the centre
@@ -412,17 +416,17 @@ module dell_holder_solid() at_dell() {
         translate([dell_r + 1, w0 - c - 1.2, -eps]) cube([dell_wt + c - dell_r - 1 + eps, 1.2, dell_rail_z + eps]);
         translate([dell_r + 0.8, w0 - c, dell_lip_z]) cube([dell_wt + c - dell_r - 0.8 + eps, dell_slide - 0.3, 1.2]);
     }
-    // the small tab's bridge, with its stop
+    // the small tab's block: an open slot it slides into, with a stop at the end
     bw2 = dell_tab[0] / 2 + c;
     translate([-bw2 - 1.4, -dell_tab_y - c - 1.2, -eps]) cube([2 * bw2 + 2.8, dell_tab_y + c + 1.2 - (dell_r + 0.4), dell_rail_z + eps]);
     // the latch's bump: a ramp the upright climbs, a flat, and a straight drop in front of it
-    translate([0, 0, 0]) rotate([90, 0, 90]) translate([0, 0, -3]) linear_extrude(6)
+    if (dell_catch > 0) rotate([90, 0, 90]) translate([0, 0, -3]) linear_extrude(6)
         polygon([[dell_up + c, -eps], [dell_up + c, dell_catch], [dell_up + c + 0.5, dell_catch], [dell_up + c + 2, -eps]]);
 }
-// cut from the holder: the slot under each rail's lip, and under the tab's bridge
+// cut from the holder: the small tab's open slot, right through the block
 module dell_slots() at_dell() {
-    c = dell_fit; bw2 = dell_tab[0] / 2 + c;
-    translate([-bw2, -dell_tab_y - c, -1]) cube([2 * bw2, dell_tab_y + c, dell_lip_z + 1]);
+    c = dell_fit;
+    translate([-dell_tab_slot / 2, -dell_tab_y - c, -1]) cube([dell_tab_slot, dell_tab_y + c, dell_rail_z + 2]);
 }
 // the grille over the cone: 2 mm holes, 3.2 apart
 module dell_grille() at_dell() for (i = [-3:3], j = [-3:3]) let(x = (i + (j % 2) / 2) * 3.2, y = j * 3.2 * 0.866)
@@ -476,10 +480,10 @@ module tray() {
         // runs 1.4 mm below the tab so a small screwdriver can pull it out to open the case.
         translate([X1 - hook_t - 0.1, hook_y[0] - 0.2, 1.2]) cube([hook_t + 1.1, hook_w + 0.4, split]);
         translate([X1 - hook_t - 0.1 - hook_lip - 0.2, hook_y[0] - 0.2, hook_z0 - 0.2]) cube([hook_lip + 0.2 + eps, hook_w + 0.4, hook_lip + 0.9 + 0.5]);
-        for (h = pi_holes) let(c = bw(h[0], h[1])) translate([c[0], c[1], pcb_bot - 6]) cylinder(d = m25_tap, h = 7);
-        for (h = amp_holes) translate([amp_at[0] + h[0], amp_at[1] + h[1], 0.8]) cylinder(d = m25_tap, h = 5);
+        for (h = pi_holes) let(c = bw(h[0], h[1])) translate([c[0], c[1], pcb_bot - 6]) cylinder(d = board_tap, h = 7);
+        for (h = amp_holes) translate([amp_at[0] + h[0], amp_at[1] + h[1], 0.8]) cylinder(d = board_tap, h = 5);
         translate([rtc_led_x, rtc_led_y, -1]) cylinder(d = rtc_led_d, h = wall + 2);
-        for (p = pillars) translate([p[0], p[1], 0]) csk4(wall + 1);
+        for (p = pillars) translate([p[0], p[1], 0]) csk_m3(wall + 1);
         if (foot_dep > 0) for (f = feet) translate([f[0], f[1], -1]) cylinder(d = foot_d, h = foot_dep + 1);
     }
 }
@@ -540,7 +544,7 @@ assert(rtc_x0 + rtc_in[0] + rtc_finger_t < power_at[0] - 1, "clock pocket hits t
 assert(power_at[2] - power_hole / 2 - 1.2 > rtc_pcb_top + 0.4, "power guide ring hits the clock module");
 assert(rtc_y1 + 1 < pillars[2][1] - pillar_d / 2, "clock pocket hits the back left pillar");
 assert(min([for (f = feet) norm([f[0] - rtc_led_x, f[1] - rtc_led_y])]) > (foot_d + rtc_led_d) / 2 + 1, "clock LED hole sits under a foot");
-assert(min([for (f = feet, p = pillars) norm([f[0] - p[0], f[1] - p[1]])]) > (foot_d + s4_head) / 2 + 1, "a foot covers a screw head");
+assert(min([for (f = feet, p = pillars) norm([f[0] - p[0], f[1] - p[1]])]) > (foot_d + m3_head) / 2 + 1, "a foot covers a screw head");
 assert(power_at[1] + power_hole / 2 < pillars[2][1] - pillar_d / 2, "power hole cuts the back left pillar");
 // the screen's harness plug, its top back corner (the plug model below)
 plug_u = lcd_u0 + lcd_pcb[1] - 2.5 + 1.3;
@@ -652,7 +656,7 @@ if (part == "led_check") {   // the tray from above, the clock module see-throug
     color("Black") translate([0, -9, 0]) linear_extrude(1) text("FRONT (screen side)", size = 5, halign = "center");
 }
 // a piece of the lid with only the Dell speaker's holder, upside down as it prints: try the
-// speaker's click on it before printing the shell (about 15 min)
+// speaker's fit on it before printing the shell (about 15 min)
 module speaker_test() translate([0, 0, H]) rotate([180, 0, 0]) intersection() {
     shell();
     translate([dell_at[0] - 17.5, dell_at[1] - 16.5, H - wall - 4]) cube([35, 36, wall + 5]);

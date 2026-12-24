@@ -44,7 +44,7 @@ as power input".
 | `stl/shell.stl` | The top: walls, screen face and top. Already flipped upside down for printing. |
 | `stl/shell_button.stl` | The same top with a hole for the 16 mm button. Print this one instead of `shell.stl` if you want the button. |
 | `stl/fit_test.stl` | Only the back and right walls with the Pi's standoffs. **Print this first.** |
-| `stl/speaker_test.stl` | A square of the lid with only the speaker's holder on it, about 15 minutes. Print it to try the speaker's click before the shell. |
+| `stl/speaker_test.stl` | A square of the lid with only the speaker's holder on it, about 15 minutes. Print it to try the speaker's fit before the shell. |
 | `screw_guide.pdf` | Which screw goes where, with pictures: a page to print and keep by the bench. |
 | `previews/` | The pictures on this page. `section.png` is a cut through the speaker, `clip.png` the clock module's clip, `clock_led.png` where its LED hole is, `wifi.png` the Wi-Fi dongle, `speaker.png` the lid from underneath with the speaker, `speaker_test.png` the test piece, `window_ribs.png` the window's snap-off ribs, `button.png` the button. |
 
@@ -89,18 +89,19 @@ These are for a Bambu Lab printer with a 0.4 mm nozzle:
 
 | Qty | Part | For |
 |---|---|---|
-| 4 | M2.5 x 6 pan or socket head | Pi to its standoffs |
+| 4 | M2 x 6 pan or socket head | Pi to its standoffs |
 | 4 | M2 x 6 pan or socket head | screen to its posts |
-| 3 | #4 x 3/8" flat head (or M2.5 x 10 countersunk) | shell to tray, from underneath |
+| 3 | M3 x 6 flat (countersunk) head | shell to tray, from underneath |
 | 4 | rubber bumpers, about 8 mm across and 2 mm tall (3M SJ5302 or similar) | feet, stuck on the flat floor |
 | 1 | Dell OptiPlex internal speaker, Dell part 029MKK (8 ohm, 23 mm, sold for the 390 to 9020) | speaker, slides in under the lid |
 | 1 | Adafruit MAX98357A I2S amp (product 3006, or a clone of the same size) | drives the speaker |
-| 2 | M2.5 x 5 pan head | amp to its standoffs |
+| 2 | M2 x 4 pan head | amp to its standoffs |
 | 5 | jumper wires, female end | amp to the 40-pin header |
 | 1 | Adafruit 1505 16 mm momentary button (optional) | in `shell_button.stl` only |
 
 Every screw cuts its own thread in the plastic, so no heat-set inserts are needed. Don't
-overtighten them.
+overtighten them. They're all M2 or M3; to use M2.5 for the Pi and the amp instead, set
+`board_tap` to 2.1.
 
 ## Putting it together
 
@@ -108,7 +109,7 @@ overtighten them.
    Set the screen face down onto its four posts, with its pin row at the top, then fit the
    four M2 screws. Leave its wires on.
 2. **Pi into the tray.** Fit the microSD first if you like. Put the Pi on its standoffs,
-   ports to the back and right, then fit the four M2.5 screws.
+   ports to the back and right, then fit the four M2 x 6 screws.
 3. **Clock module into its clip.** It goes battery side up, with its angled pins toward
    the front. Set it between the four corner stops and press down until the four fingers
    click over its edges. To take it out, ease the two fingers at one end outward.
@@ -163,15 +164,15 @@ it slid into the OptiPlex:
 1. Turn the shell upside down. Hold the speaker cone down, with its small tab (opposite
    the latch) toward the screen.
 2. Set it flat on the lid between the two rails, then slide it toward the screen, about
-   4 mm. Its wings go under the rails and the small tab under the little bridge.
-3. At the end its latch rides over a low bump and clicks down in front of it.
+   4 mm. Its wings go under the rails, and the small tab drops into the open slot at the
+   front, which keeps it straight.
 
-To take it out, pull the latch's foot away from the lid, so it lifts off the bump, and
-slide the speaker back.
+The rails' snug fit holds it. To take it out, slide it back.
 
-How hard it holds depends on how far the latch has to bend: `dell_catch` in the `.scad`
-file (0.6 mm). Print `stl/speaker_test.stl` first, about 15 minutes, and try it. If the
-speaker won't click in, make it 0.4; if it slides out too easily, 0.8. Then print the shell.
+The slot is 1.65 mm wide, for a 1.6 mm tab: `dell_tab_slot` in the `.scad` file. Print
+`stl/speaker_test.stl` first, about 15 minutes, and try it. If you'd rather it clicked in
+too, `dell_catch` adds a bump the latch rides over (0.6 mm was too stiff on the first test
+piece, so try 0.3). Then print the shell.
 
 ![The lid from underneath, with the speaker in its holder](previews/speaker.png)
 ![The test piece, upside down as it prints](previews/speaker_test.png)
@@ -196,7 +197,7 @@ the terminal block and the header strip off and solder wires straight on:
 - jumper wires with a female end on the other end to the pin row, so they go straight up
   to the header.
 
-Then fit the two M2.5 x 5 screws. Longer screws come out through the floor.
+Then fit the two M2 x 4 screws. A 6 mm one comes out through the floor.
 
 | Amp | Header pin |
 |---|---|
