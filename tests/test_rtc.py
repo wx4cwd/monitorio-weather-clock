@@ -18,6 +18,8 @@ class Box:
         self.i2c = os.path.join(d, 'bus/i2c/devices')
         self.synced = os.path.join(d, 'synchronized')
         self.mark = os.path.join(d, 'mark')
+        self.state = os.path.join(d, 'clock-board.json')
+        self.checked = os.path.join(d, 'checked')
         self.chip('rtc0', 'sun6i-rtc 1f00000.rtc\n', 0)
         os.makedirs(self.i2c)
         for n, hw in ((0, '1c2ac00.i2c'), (1, '1ee0000.hdmi')):
@@ -43,11 +45,15 @@ class Box:
 
     def load(self):
         return rtc.load(self.rtc, self.i2c, self.synced, self.mark,
-                        set_clock=self.set.append, modprobe=lambda n: None, wait=0.2)
+                        set_clock=self.set.append, modprobe=lambda n: None, wait=0.2, state=self.state)
 
     def save(self):
         return rtc.save(self.rtc, self.i2c, self.synced, dev_dir='/dev',
-                        write=self.written.append, modprobe=lambda n: None, wait=0.2)
+                        write=self.written.append, modprobe=lambda n: None, wait=0.2,
+                        state=self.state, checked=self.checked)
+
+    def status(self):
+        return rtc.board_status(self.rtc, self.state)
 
 
 class Load(unittest.TestCase):
@@ -155,3 +161,63 @@ class Link(unittest.TestCase):
     def test_still_no_cable_means_no_reconfigure(self):
         self.link.check(self.t.name, self.run_(ok=False), log=lambda *a, **k: None)
         self.assertEqual(self.calls, [['ip', 'link', 'set', 'dev', 'end0', 'up']])
+
+
+class Watching(unittest.TestCase):
+    """What the screen and the settings page are told about the module."""
+
+    def setUp(self):
+        self.t = tempfile.TemporaryDirectory()
+        self.box = Box(self.t.name)
+
+    def tearDown(self):
+        self.t.cleanup()
+
+    def test_a_box_that_never_had_a_module_says_nothing(self):
+        self.box.load()
+        self.assertEqual(self.box.status()['state'], 'none')
+        self.assertIsNone(self.box.status()['note'])
+
+    def test_a_module_that_was_there_and_is_gone_is_news(self):
+        self.box.module(GOOD)
+        self.box.load()
+        self.assertEqual(self.box.status()['state'], 'ok')
+        os.remove(os.path.join(self.box.rtc, 'rtc1', 'since_epoch'))     # unplugged: reads fail
+        self.assertEqual(self.box.status()['note'], ('Clock Board', 'Not Found'))
+        import shutil
+        shutil.rmtree(os.path.join(self.box.rtc, 'rtc1'))
+        self.assertEqual(self.box.status()['state'], 'missing')
+
+    def test_a_module_that_stopped_at_boot_has_a_dead_battery_until_it_survives_a_power_cut(self):
+        self.box.module(None)                       # lost its time: no battery behind it
+        self.box.load()
+        self.box.module(GOOD)                       # the internet set it later
+        self.assertEqual(self.box.status()['note'], ('Clock Battery', 'Dead, Replace It'))
+        self.box.chip('rtc0', 'sun6i-rtc 1f00000.rtc\n', GOOD)           # a reboot: proves nothing
+        self.box.load()
+        self.assertEqual(self.box.status()['state'], 'battery')
+        self.box.chip('rtc0', 'sun6i-rtc 1f00000.rtc\n', 10)             # a power cut it survived
+        self.box.load()
+        st = self.box.status()
+        self.assertEqual(st['state'], 'ok')
+        self.assertIn('battery good', st['line'])
+
+    def test_the_offset_at_start_is_measured_once_a_boot(self):
+        import time as _t
+        self.box.module(int(_t.time()) - 30)
+        open(self.box.synced, 'w').close()
+        self.box.save()
+        self.assertIn(rtc.read_state(self.box.state)['off_by'], (-30, -31))
+        self.box.module(int(_t.time()))
+        self.box.save()
+        self.assertIn(rtc.read_state(self.box.state)['off_by'], (-30, -31))
+        self.assertRegex(self.box.status()['line'], '3[01] seconds off')
+
+    def test_the_note_joins_the_screens_and_can_be_turned_off(self):
+        from datetime import datetime
+        from weatherclock import screens
+        cfg = dict(screens.DEFAULTS, clock_board_note=('Clock Board', 'Not Found'))
+        now = datetime(2026, 12, 24, 12, 0)
+        self.assertIn(('Clock Board', 'Not Found'), screens.extra_screens(now, cfg, None, None))
+        self.assertNotIn(('Clock Board', 'Not Found'),
+                         screens.extra_screens(now, dict(cfg, clock_board_warn=False), None, None))

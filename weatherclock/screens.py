@@ -100,7 +100,7 @@ DEFAULTS = {
     'alarm_ring_light': 'flash', 'alarm_ring_color': 'orange', 'alarm_snooze_light': 'dim',
     'alarm_snooze_color': 'warm', 'alarm_stop_color': 'green', 'shutdown_color': 'normal',
     'show_snoozed': 3, 'show_alarm_on': 3, 'show_alarm_off': 3, 'show_stopped': 2,
-    'network_signal': 'bars',
+    'network_signal': 'bars', 'clock_board_warn': True,
     'alert_sound_for': 'warning', 'alert_sound': 'weather-radio', 'sound_quiet_night': False,
     'alarm_on': False, 'alarm_time': '6:30', 'alarm_days': 'weekdays', 'alarm_sound': 'alarm-clock',
     'alarm_minutes': 3, 'custom_sounds': [],
@@ -644,6 +644,8 @@ def extra_screens(now, cfg, outlook, lights, kinds=False):
         out.append((moon_screen(now), 'forecast'))
     if cfg['show_lights']:
         out += [(sc, 'lights') for sc in lights_screens(lights, now, cfg)]
+    if cfg.get('clock_board_warn', True) and cfg.get('clock_board_note'):
+        out.append((tuple(cfg['clock_board_note']), 'forecast'))     # set by the clock (rtc.board_status)
     return out if kinds else [sc for sc, _ in out]
 
 

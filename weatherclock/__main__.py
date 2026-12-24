@@ -20,7 +20,7 @@ import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import alarms, alarmui, bigdigits, buttons, glow, netinfo, stopping, history, light, livewind, readings, ring, sound, lcd, screens, settings, sources, timesync, weather, web, wifi
+from . import alarms, alarmui, bigdigits, buttons, glow, netinfo, rtc, stopping, history, light, livewind, readings, ring, sound, lcd, screens, settings, sources, timesync, weather, web, wifi
 
 CONFIG = '/etc/weather-clock.json'
 
@@ -240,6 +240,7 @@ def main():
         except OSError as e:
             print('shut down not asked: %s' % e, flush=True)
     ui = buttons.Ui(poweroff=None if args.preview else poweroff)
+    board, board_at = {}, -1e9                    # the battery clock module (rtc.board_status)
     net = netinfo.NetInfo().start()
     dark, note = False, None                       # Backlight Off/On from a button; a moment's message
     while True:
@@ -280,7 +281,13 @@ def main():
             if w and w.get('station'):
                 w = dict(w, today=past.today(local), month=past.month(local),
                          local_alerts=mine.check(st, now, time.time(), past) if clock.known() else [])
-            frame = screens.frame(local, w, now, t=t,
+            if t - board_at >= 60:
+                board_at = t
+                try:
+                    board = rtc.board_status()
+                except Exception as e:             # the check never stops the clock
+                    print('clock module check: %s' % e, flush=True)
+            frame = screens.frame(local, w, dict(now, clock_board_note=board.get('note')), t=t,
                                   time_known=clock.known(), outlook=outlook.current(),
                                   lights=lights.current(), rotation=rotation)
             if clock.known():

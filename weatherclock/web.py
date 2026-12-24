@@ -221,6 +221,9 @@ ROW = {
     'show_alarm_on': ('clock', '', ''),
     'show_alarm_off': ('clock', '', ''),
     'show_stopped': ('clock', '', ''),
+    'clock_board_warn': ('clock', 'When the battery clock board is missing or its battery is dead',
+                         'Adds a screen to the rotation: Clock Board Not Found, or Clock Battery Dead. Turn it '
+                         'off if you took the board out on purpose.'),
     'network_signal': ('network', 'On the Network screen', 'Press the button past the last screen to see '
                        'the Network screen: the clock\'s name, its address and how it is connected. It also '
                        'shows by itself for 10 seconds when the clock starts or its address changes.'),
@@ -239,7 +242,7 @@ ROW = {
     'alarm_pressure': ('gauge', 'Down 0.06 inHg in three hours', 'A fast fall often comes before a storm.'),
 }
 
-SWITCH = {'sound_quiet_night', 'alarm_on', 'davis_live', 'alarm_rain', 'alarm_pressure', 'show_icons', 'station_warnings', 'show_sun', 'show_moon', 'show_alerts', 'flash_emergency',
+SWITCH = {'clock_board_warn', 'sound_quiet_night', 'alarm_on', 'davis_live', 'alarm_rain', 'alarm_pressure', 'show_icons', 'station_warnings', 'show_sun', 'show_moon', 'show_alerts', 'flash_emergency',
           'show_lights', 'lights_hide_off', 'lights_away'}
 SEGMENT = {'help_text', 'brightness', 'night_level', 'change_effect', 'fade_seconds', 'effect_emergency', 'effect_warning',
            'effect_watch', 'effect_advisory', 'flash_on', 'flash_off', 'breathe_seconds', 'cycle_seconds',
@@ -249,7 +252,7 @@ SWATCH = {'lights_late_color': {'blue': '#4f7fe6', 'green': '#46c46c', 'white': 
 
 # Which settings go where: (tab, card heading, card icon, keys)
 CARDS = [
-    ('screen', 'What It Shows', 'screen', ['layout', 'time_format', 'date_format']),
+    ('screen', 'What It Shows', 'screen', ['layout', 'time_format', 'date_format', 'clock_board_warn']),
     ('screen', 'Timing', 'clock', ['time_seconds', 'weather_seconds', 'alert_hold', 'long_text', 'scroll_step']),
     ('screen', 'Network Screen', 'network', ['network_signal']),
     ('look', 'Colors', 'look', ['calm_color', 'color_weather', 'color_forecast', 'color_lights']),
@@ -1320,17 +1323,10 @@ def system_facts():
             facts['uptime'] = int(float(f.read().split()[0]))
     except (OSError, ValueError, IndexError):
         pass
-    chip = rtc.find_rtc()
-    if not chip:
-        facts['battery_clock'] = 'Not fitted'
-    else:
-        secs = rtc.read_seconds(chip)
-        if secs is None:
-            facts['battery_clock'] = 'Found · not set yet'
-        elif abs(secs - time.time()) <= 5:
-            facts['battery_clock'] = 'Found · on time'
-        else:
-            facts['battery_clock'] = 'Found · %d seconds off' % abs(secs - time.time())
+    try:
+        facts['battery_clock'] = rtc.board_status()['line']
+    except Exception:                               # the page never fails over this line
+        facts['battery_clock'] = 'Could not check'
     try:
         facts['wired'] = _wired()
     except OSError:

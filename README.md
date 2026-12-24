@@ -363,6 +363,22 @@ install. The clock reads the module at boot and saves the internet's time to
 it every hour. A new module holds no time until the internet has answered
 once.
 
+**Checking on it.** The settings page's System card shows the module's line:
+found, its temperature (the DS3231 has its own sensor), whether its battery
+kept the time through the last power cut, and how far off it was when the
+internet answered. The chip measures no battery voltage; what it can say is
+that it stopped (it lost power with no working battery), which the kernel's
+driver reports by refusing to give the time. The board's own clock chip has
+no battery and starts at 1970 after a power cut, which is how a power cut is
+told from a reboot: only surviving a power cut proves the battery good. The
+hourly save also reads the DS3231's control byte straight off the bus (a read
+beside the driver, like `i2cget -f`) to catch a module set to stop on battery
+(its EOSC bit). A screen joins the rotation for **Clock Board / Not Found**
+(once a module has been seen), **Clock Battery / Dead, Replace It** or
+**Clock Board / Stops on Battery**; Screen tab, What It Shows, Clock Board
+Warnings turns it off. What it remembers is in
+`/var/lib/weather-clock/clock-board.json`.
+
 ## Network cable plugged in late
 
 The Orange Pi One's network port cannot start with no cable in, and Linux
