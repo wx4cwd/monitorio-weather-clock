@@ -52,6 +52,8 @@ TABS = [
 
 # Icons, drawn in the page (no files to fetch): Lucide-style strokes.
 ICONS = {
+    'words': '<path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/>'
+             '<path d="m22 22-5-10-5 10"/><path d="M14 18h6"/>',
     'screen': '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 10h4M6 14h8M14 10h4"/>',
     'look': '<circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circle cx="8.5" cy="7.5" r="1"/>'
             '<circle cx="6.5" cy="12.5" r="1"/><path d="M12 2a10 10 0 0 0 0 20c.9 0 1.7-.8 1.7-1.7 0-.4-.2-.8-.4'
@@ -1986,7 +1988,7 @@ def words_tab(current):
     """The Language tab: every phrase of words.CATALOG, a box each."""
     mine = words.clean(current.get('words'))
     q, tipbox = _q('words', WORDS_TIP, help_mode(current), 'Your Own Words')
-    top = card('Language File', 'tag',
+    top = card('Language File', 'words',
                '<div class="row"><span class="ic">%s</span><div class="t"><div>Language Name%s</div>'
                '<small>Saved in the file you export</small></div><span class="ctl"><input type="text" id="wd-name" '
                'maxlength="40" value="%s" aria-label="Language name" placeholder="English"></span></div>%s'
