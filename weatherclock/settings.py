@@ -344,6 +344,15 @@ def clean(changes):
             from . import words
             out['words'] = words.clean(value)
             continue
+        if key == 'pictures':
+            if isinstance(value, str):
+                try:
+                    value = json.loads(value or '{}')
+                except ValueError:
+                    continue
+            from . import pictures
+            out['pictures'] = pictures.clean(value)
+            continue
         if key == 'words_language':
             out['words_language'] = ''.join(ch for ch in str(value or '') if ch >= ' ')[:40]
             continue

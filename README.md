@@ -396,6 +396,20 @@ language's name, as `weather-clock-words-<name>.json`; **Import Language
 File** loads one into the boxes (press Save to use it). Alert names such as
 Tornado Warning come from the weather service and are not on the list.
 
+**Pictures.** The same tab's Pictures card shows every picture the screen
+draws: the alarm's bell, z, sun and power, the Network screen's Wi-Fi halves
+and plug, the eight weather pictures, and a few to use in phrases (heart,
+smile, arrows, drop, home, check, star). Click one to change its 5 by 8 dots,
+or **New Picture** to make your own (a name of lowercase letters and digits);
+**Show on Clock** puts it on the screen for 10 seconds. Changing a built-in
+changes it everywhere it shows. Put any picture into a phrase as `{name}`,
+or with the Insert a Picture buttons. The screen holds 8 pictures at a time
+and a screen's own (the big digits, the weather pictures, the alarm's bell)
+take some, so a phrase's picture takes a slot the two lines are not using;
+with none free it shows as a blank. Language files carry your pictures too.
+The animated sound waves, the signal bars and the big digits are drawn by
+the clock and are not on the card.
+
 ## Network cable plugged in late
 
 The Orange Pi One's network port cannot start with no cable in, and Linux

@@ -299,14 +299,14 @@ def answer(who, what, cfg, bell, rotation, t, now, dark, ui=None):
         until = bell.snooze(int(_secs(cfg, 'snooze_minutes', 9)))
         at = datetime.fromtimestamp(-(-until // 60) * 60, now.tzinfo)       # the minute it rings
         return dark, (au.C_ZZ + ' ' + say('al.snoozed'), say('al.until', time=screens.clock_time(at, fmt)),
-                      t + _secs(cfg, 'show_snoozed', 3), None, au.NOTE_GLYPHS), {}
+                      t + _secs(cfg, 'show_snoozed', 3), None, au.note_glyphs()), {}
     if bell.snoozed:
         if what == 'hold':
             return stopped()
         at = datetime.fromtimestamp(-(-bell.snooze_wall // 60) * 60, now.tzinfo)
         left = max(1, int(-(-(bell.snooze_wall - now.timestamp()) // 60)))
         return dark, (au.C_ZZ + ' ' + say('al.until', time=screens.clock_time(at, fmt)), say('al.inmin', n=left),
-                      t + 3, None, au.NOTE_GLYPHS), {}
+                      t + 3, None, au.note_glyphs()), {}
     if bell.player.playing() or bell.testing:
         bell.stop()
         return dark, None, {}
@@ -326,9 +326,9 @@ def answer(who, what, cfg, bell, rotation, t, now, dark, ui=None):
     if act == 'alarm':
         if cfg.get('alarm_on'):
             return dark, (au.C_BELL_OFF + ' ' + say('al.off'), '', t + _secs(cfg, 'show_alarm_off', 3), None,
-                          au.NOTE_GLYPHS), {'alarm_on': False}
+                          au.note_glyphs()), {'alarm_on': False}
         top, bottom = au.alarm_on_lines(dict(cfg, alarm_on=True), now)
-        return dark, (top, bottom, t + _secs(cfg, 'show_alarm_on', 3), None, au.NOTE_GLYPHS), {'alarm_on': True}
+        return dark, (top, bottom, t + _secs(cfg, 'show_alarm_on', 3), None, au.note_glyphs()), {'alarm_on': True}
     return dark, None, {}
 
 

@@ -33,7 +33,7 @@ import urllib.parse
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import __version__, bigdigits, discover, lcd, readings, rtc, screens, sound, sources, words, wifi as wifimod
+from . import __version__, bigdigits, discover, lcd, pictures, readings, rtc, screens, sound, sources, words, wifi as wifimod
 from . import light as light_mod
 from .update import newer
 from .font_a00 import FONT
@@ -537,6 +537,23 @@ button.play.onclock .i { width: 16px; height: 16px; fill: none; stroke: currentC
 .wd-reset { border: 0; background: none; color: var(--dim); cursor: pointer; font-size: 15px; padding: 4px 6px; }
 .wd.changed > .t > div { font-weight: 600; }
 .wd-msg { padding: 0 16px 12px; margin: 0; min-height: 1.2em; color: var(--dim); }
+.pic-list, .pic-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 16px 14px; }
+.pic { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 76px; padding: 8px 4px;
+  border: 1px solid var(--line); border-radius: 10px; background: none; color: inherit; cursor: pointer; font-size: 12px; }
+.pic:hover, .pic-chip:hover { border-color: var(--acc); }
+.pic-chip { padding: 4px 6px; border: 1px solid var(--line); border-radius: 8px; background: none; cursor: pointer; }
+.pic-dots { width: 23px; height: 37px; }
+.pic-dots.sm { width: 13px; height: 21px; }
+.pic-dots .on { fill: currentColor; }
+.pic-dots .off { fill: currentColor; opacity: .12; }
+.pic-ed { border-top: 1px solid var(--line); padding: 12px 16px 4px; }
+.pic-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.pic-head input:disabled { display: none; }
+.pic-ed [hidden], .pic-ed[hidden] { display: none !important; }
+.pic-grid { display: grid; grid-template-columns: repeat(5, 34px); gap: 5px; margin-bottom: 12px; }
+.px { width: 34px; height: 34px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg2, rgba(127,127,127,.08)); cursor: pointer; }
+.px.on { background: var(--ink, #222); border-color: transparent; }
+:root[data-theme=dark] .px.on { background: #e9eef2; }
 .ts-num { width: 86px; text-align: right; font-variant-numeric: tabular-nums; }
 .unit, .ts-out { color: var(--dim); font-size: 13.5px; font-variant-numeric: tabular-nums; }
 .ts-out { min-width: 38px; text-align: right; }
@@ -1741,6 +1758,12 @@ GAIN_ROWS = (('Not connected (as wired now)', '9 dB'), ('GND', '12 dB'), ('100k 
              ('VIN', '6 dB'), ('100k resistor to VIN', '3 dB'))
 
 
+PICTURES_TIP = ('The screen holds 8 pictures at a time, and the big digits or the weather pictures already '
+                'use some. A picture in a phrase takes a free one while that phrase is up; with none free it '
+                'shows as a blank. Changing a built-in picture changes it everywhere it shows: the alarm\'s bell, '
+                'the weather pictures, the Network screen. The animated sound waves, the signal bars and the '
+                'big digits are drawn by the clock and are not here.')
+
 WORD_SAMPLE = {'n': '12', 'time': '6:39 AM', 't': '28°F', 'hi': '52°', 'lo': '35°', 'event': 'Tornado Warning'}
 
 WORDS_TIP = ('Type your own wording over any phrase; an empty box keeps the original. Words in curly '
@@ -1755,23 +1778,29 @@ WORDS_JS = r"""
   if (!root) return;
   var OK = /^[\x20-\x7d\u00b0\u2588\u00b7]*$/;
   var SAMPLE = JSON.parse(root.getAttribute("data-sample"));
+  var PICS = JSON.parse(root.getAttribute("data-pics"));
+  function isPic(k) { return PICS.some(function (p) { return p.name === k; }); }
   var msg = document.getElementById("wd-msg"), name = document.getElementById("wd-name");
   var boxes = Array.prototype.slice.call(root.querySelectorAll("input[data-w]"));
   function shown(t) {
-    return t.replace(/\{(\w+)\}/g, function (m, k) { return SAMPLE[k] !== undefined ? SAMPLE[k] : ""; });
+    return t.replace(/\{(\w+)\}/g, function (m, k) { return SAMPLE[k] !== undefined ? SAMPLE[k] : isPic(k) ? "#" : ""; });
   }
   function check(box) {
     var row = box.closest(".wd"), text = box.value || box.placeholder, out = row.querySelector(".wd-n");
     var have = (row.getAttribute("data-fields") || "").split(",");
-    var odd = (box.value.match(/\{(\w+)\}/g) || []).filter(function (m) { return have.indexOf(m.slice(1, -1)) < 0; });
+    var odd = (box.value.match(/\{(\w+)\}/g) || []).filter(function (m) {
+      var k = m.slice(1, -1); return have.indexOf(k) < 0 && !isPic(k);
+    });
     var bad = !OK.test(box.value.replace(/\{\w+\}/g, ""));
     var n = shown(text).length;
     out.textContent = bad ? "Shows ?" : odd.length ? "Unknown " + odd[0] : n + "/16";
     out.className = "wd-n" + (bad || odd.length ? " bad" : n > 16 ? " over" : "");
     row.classList.toggle("changed", box.value !== "");
   }
+  var last = null;
   boxes.forEach(function (box) {
     check(box);
+    box.addEventListener("focus", function () { last = box; });
     box.addEventListener("input", function () { check(box); });
     box.closest(".wd").querySelector(".wd-reset").addEventListener("click", function () {
       box.value = ""; check(box); box.focus();
@@ -1787,13 +1816,14 @@ WORDS_JS = r"""
   function say(text) { msg.textContent = text; }
   document.getElementById("wd-save").addEventListener("click", function () {
     var body = "words=" + encodeURIComponent(JSON.stringify(gather())) + "&language=" + encodeURIComponent(name.value);
+    if (pendingPics) body += "&pictures=" + encodeURIComponent(JSON.stringify(pendingPics));
     fetch("/words", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: body })
       .then(function (r) { return r.json(); })
-      .then(function (j) { say(j.error ? j.error : "Saved. " + j.changed + " phrases in your own words."); })
+      .then(function (j) { say(j.error ? j.error : "Saved. " + j.changed + (j.changed === 1 ? " phrase" : " phrases") + " in your own words."); })
       .catch(function () { say("Could not save. Try again."); });
   });
   document.getElementById("wd-export").addEventListener("click", function () {
-    var file = { format: "weather-clock-words", version: 1, language: name.value, words: gather() };
+    var file = { format: "weather-clock-words", version: 1, language: name.value, words: gather(), pictures: ownPics() };
     var a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: "application/json" }));
     a.download = "weather-clock-words" + (name.value ? "-" + name.value.replace(/[^\w-]+/g, "-") : "") + ".json";
@@ -1819,6 +1849,16 @@ WORDS_JS = r"""
         check(box);
       });
       name.value = file.language || "";
+      if (file.pictures && typeof file.pictures === "object") {
+        pendingPics = file.pictures;
+        PICS = PICS.filter(function (p) { return p.builtin; }).map(function (p) {
+          var r = file.pictures[p.name]; return Object.assign({}, p, { rows: r || p.original, changed: !!r });
+        });
+        Object.keys(file.pictures).forEach(function (k) {
+          if (!isPic(k)) PICS.push({ name: k, label: k, rows: file.pictures[k], builtin: false, changed: false });
+        });
+        drawPics();
+      }
       say("Loaded " + n + " phrases. Press Save to use them.");
     };
     read.readAsText(f);
@@ -1828,6 +1868,103 @@ WORDS_JS = r"""
     boxes.forEach(function (box) { box.value = ""; check(box); });
     say("Every phrase is back to the original. Press Save to use it.");
   });
+  // --- pictures -------------------------------------------------------------
+  var pendingPics = null;
+  function ownPics() {
+    var out = {};
+    PICS.forEach(function (p) { if (!p.builtin || p.changed) out[p.name] = p.rows; });
+    return out;
+  }
+  function dots(rows, cls) {
+    var s = '<svg class="' + cls + '" viewBox="0 0 29 47" aria-hidden="true">';
+    for (var y = 0; y < 8; y++) for (var x = 0; x < 5; x++) {
+      var on = (rows[y] >> (4 - x)) & 1;
+      s += '<rect x="' + (x * 6) + '" y="' + (y * 6) + '" width="5" height="5" rx="1" class="' + (on ? "on" : "off") + '"/>';
+    }
+    return s + "</svg>";
+  }
+  var list = document.getElementById("pic-list"), chips = document.getElementById("pic-insert");
+  var ed = document.getElementById("pic-ed"), grid = document.getElementById("pic-grid");
+  var title = document.getElementById("pic-title"), pname = document.getElementById("pic-name");
+  var pmsg = document.getElementById("pic-msg"), editing = null, rows = [0, 0, 0, 0, 0, 0, 0, 0];
+  function drawPics() {
+    list.innerHTML = ""; chips.innerHTML = "";
+    PICS.forEach(function (p) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "pic"; b.title = p.label;
+      b.innerHTML = dots(p.rows, "pic-dots") + "<span>" + p.label.replace(/[<&]/g, "") + (p.changed ? " *" : "") + "</span>";
+      b.addEventListener("click", function () { open(p); });
+      list.appendChild(b);
+      var c = document.createElement("button");
+      c.type = "button"; c.className = "pic-chip"; c.title = "Insert {" + p.name + "}";
+      c.setAttribute("aria-label", "Insert " + p.label);
+      c.innerHTML = dots(p.rows, "pic-dots sm");
+      c.addEventListener("mousedown", function (ev) { ev.preventDefault(); });
+      c.addEventListener("click", function () {
+        if (!last) { say("Click a phrase box first, then the picture."); return; }
+        var at = last.selectionStart == null ? last.value.length : last.selectionStart;
+        var start = last.value || "";
+        if (!start) start = last.placeholder, at = start.length;
+        last.value = start.slice(0, at) + "{" + p.name + "}" + start.slice(last.selectionEnd == null ? at : Math.max(at, last.selectionEnd));
+        check(last); last.focus();
+      });
+      chips.appendChild(c);
+    });
+  }
+  function drawGrid() {
+    grid.innerHTML = "";
+    for (var y = 0; y < 8; y++) for (var x = 0; x < 5; x++) (function (x, y) {
+      var b = document.createElement("button");
+      var on = (rows[y] >> (4 - x)) & 1;
+      b.type = "button"; b.className = "px" + (on ? " on" : "");
+      b.setAttribute("role", "checkbox"); b.setAttribute("aria-checked", on ? "true" : "false");
+      b.setAttribute("aria-label", "Row " + (y + 1) + ", dot " + (x + 1));
+      b.addEventListener("click", function () { rows[y] ^= 1 << (4 - x); drawGrid(); });
+      grid.appendChild(b);
+    })(x, y);
+  }
+  function open(p) {
+    editing = p; rows = p ? p.rows.slice() : [0, 0, 0, 0, 0, 0, 0, 0];
+    title.textContent = p ? p.label : "New Picture";
+    pname.value = p ? p.name : ""; pname.disabled = !!p;
+    document.getElementById("pic-reset").hidden = !(p && p.builtin);
+    document.getElementById("pic-del").hidden = !(p && !p.builtin);
+    pmsg.textContent = ""; ed.hidden = false; drawGrid();
+    ed.scrollIntoView({ block: "nearest" });
+  }
+  function post(url, data) {
+    return fetch(url, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams(data).toString() }).then(function (r) { return r.json(); });
+  }
+  function adopt(j) {
+    if (j.error) { pmsg.textContent = j.error; return false; }
+    PICS = j.pictures; pendingPics = null; drawPics(); return true;
+  }
+  document.getElementById("pic-new").addEventListener("click", function () { open(null); pname.focus(); });
+  document.getElementById("pic-clear").addEventListener("click", function () { rows = [0, 0, 0, 0, 0, 0, 0, 0]; drawGrid(); });
+  document.getElementById("pic-done").addEventListener("click", function () { ed.hidden = true; editing = null; });
+  document.getElementById("pic-save").addEventListener("click", function () {
+    var n = editing ? editing.name : pname.value.trim().toLowerCase();
+    post("/pictures", [["name", n], ["rows", JSON.stringify(rows)], ["new", editing ? "" : "1"]]).then(function (j) {
+      if (adopt(j)) { editing = PICS.filter(function (p) { return p.name === n; })[0]; open(editing); pmsg.textContent = "Saved. Use it in a phrase as {" + n + "}."; }
+    });
+  });
+  document.getElementById("pic-reset").addEventListener("click", function () {
+    if (!editing) return;
+    rows = editing.original.slice(); drawGrid(); pmsg.textContent = "Back to the original. Press Save to keep it.";
+  });
+  document.getElementById("pic-del").addEventListener("click", function () {
+    if (!editing) return;
+    post("/pictures", [["name", editing.name], ["delete", "1"]]).then(function (j) {
+      if (adopt(j)) { ed.hidden = true; editing = null; }
+    });
+  });
+  document.getElementById("pic-show").addEventListener("click", function () {
+    post("/test/picture", [["label", editing ? editing.label : (pname.value || "New Picture")], ["rows", JSON.stringify(rows)]])
+      .then(function (j) { pmsg.textContent = j.error ? j.error : "On the clock for 10 seconds."; });
+  });
+  drawPics();
+
   var find = document.getElementById("wd-find");
   find.addEventListener("input", function () {
     var q = find.value.toLowerCase();
@@ -1861,9 +1998,29 @@ def words_tab(current):
                '<button type="button" id="wd-import">Import Language File</button>'
                '<button type="button" id="wd-resetall">Reset All</button>'
                '<input type="file" id="wd-file" accept=".json,application/json" hidden></div>'
+               '<div class="row"><span class="ic">%s</span><div class="t"><div>Insert a Picture</div>'
+               '<small>Click a phrase box, then a picture</small></div></div>'
+               '<div class="pic-chips" id="pic-insert"></div>'
                '<p class="wd-msg" id="wd-msg" role="status"></p>'
                % (icon('tag'), q, e(str(current.get('words_language') or '')), tipbox, icon('search')
-                  if 'search' in ICONS else icon('tag')))
+                  if 'search' in ICONS else icon('tag'), icon('screen')))
+    pq, ptip = _q('pictures', PICTURES_TIP, help_mode(current), 'Pictures')
+    pics = card('Pictures', 'screen',
+                '<div class="row"><span class="ic">%s</span><div class="t"><div>The Screen\'s Pictures%s</div>'
+                '<small>Click one to change it, or make your own</small></div>'
+                '<span class="ctl"><button type="button" id="pic-new">New Picture</button></span></div>%s'
+                '<div class="pic-list" id="pic-list"></div>'
+                '<div class="pic-ed" id="pic-ed" hidden><div class="pic-head"><b id="pic-title"></b>'
+                '<input type="text" id="pic-name" maxlength="12" placeholder="name, like cat" aria-label="Picture name">'
+                '</div><div class="pic-grid" id="pic-grid" role="group" aria-label="Dots"></div>'
+                '<div class="buttons"><button type="button" class="pri" id="pic-save">Save</button>'
+                '<button type="button" id="pic-show">Show on Clock</button>'
+                '<button type="button" id="pic-clear">Clear</button>'
+                '<button type="button" id="pic-reset">Reset to Original</button>'
+                '<button type="button" id="pic-del">Delete</button>'
+                '<button type="button" id="pic-done">Done</button></div>'
+                '<p class="wd-msg" id="pic-msg" role="status"></p></div>' % (icon('screen'), pq, ptip))
+    top += pics
     groups = []
     for group, rows in words.CATALOG:
         body = []
@@ -1878,8 +2035,9 @@ def words_tab(current):
                         % (','.join(f), e(default), '<small>%s</small>' % e(sub) if sub else '', key, words.MAX_LEN,
                            e(mine.get(key, '')), e(default), e(default), e(default)))
         groups.append('<div class="wd-group">%s</div>' % card(group, 'tag', ''.join(body)))
-    return ('<div id="words" data-sample="%s">%s%s</div><script>%s</script>'
-            % (e(json.dumps(WORD_SAMPLE)), top, ''.join(groups), WORDS_JS))
+    return ('<div id="words" data-sample="%s" data-pics="%s">%s%s</div><script>%s</script>'
+            % (e(json.dumps(WORD_SAMPLE)), e(json.dumps(pictures.catalog(current.get('pictures')))), top,
+               ''.join(groups), WORDS_JS))
 
 
 def tester(current):
@@ -2249,7 +2407,7 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
 
         def do_POST(self):
             where = urllib.parse.urlparse(self.path).path
-            known = {'/', '/place', '/update', '/words', '/davis/find', '/davis/cloud', '/sound/play', '/sound/stop', '/sound/test',
+            known = {'/', '/place', '/update', '/words', '/pictures', '/test/picture', '/davis/find', '/davis/cloud', '/sound/play', '/sound/stop', '/sound/test',
                      '/test/alert', '/test/alarm', '/test/color'} | \
                     ({'/wifi'} if wifi else set()) | ({'/restart'} if restart else set())
             if where not in known:
@@ -2265,9 +2423,46 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
                     mine = json.loads(form.get('words') or '{}')
                 except ValueError:
                     return self._send(400, json.dumps({'error': 'Those words could not be read'}), 'application/json')
+                if form.get('pictures'):
+                    try:
+                        pics = pictures.clean(json.loads(form['pictures']))
+                    except ValueError:
+                        pics = None
+                    if pics is not None:
+                        pictures.use(settings.update({'pictures': pics}).get('pictures'))
                 kept = settings.update({'words': mine, 'words_language': form.get('language') or ''})
                 return self._send(200, json.dumps({'ok': True, 'changed': len(kept.get('words') or {})}),
                                   'application/json')
+            if where in ('/pictures', '/test/picture'):
+                rows = None
+                if form.get('rows'):
+                    try:
+                        rows = pictures.clean_rows(json.loads(form['rows']))
+                    except ValueError:
+                        rows = None
+                if where == '/test/picture':
+                    if ring is None or rows is None:
+                        return self._send(400, json.dumps({'error': 'Shows on the clock itself'}), 'application/json')
+                    ring.test_picture(str(form.get('label') or '')[:16], rows)
+                    return self._send(200, json.dumps({'ok': True}), 'application/json')
+                name = str(form.get('name') or '').strip().lower()
+                mine = dict(settings.current().get('pictures') or {})
+                if form.get('delete'):
+                    mine.pop(name, None)
+                else:
+                    if not pictures.NAME.match(name) or name in pictures.RESERVED:
+                        return self._send(400, json.dumps({'error': 'A name is lowercase letters and digits, '
+                                                                    'starting with a letter, like cat or arrow2'}),
+                                          'application/json')
+                    if form.get('new') and pictures.known(name):
+                        return self._send(400, json.dumps({'error': 'There is a picture called %s already' % name}),
+                                          'application/json')
+                    if rows is None:
+                        return self._send(400, json.dumps({'error': 'That picture could not be read'}), 'application/json')
+                    mine[name] = rows
+                kept = settings.update({'pictures': mine}).get('pictures') or {}
+                pictures.use(kept)
+                return self._send(200, json.dumps({'ok': True, 'pictures': pictures.catalog(kept)}), 'application/json')
             if where == '/sound/play':
                 if player is None:
                     return self._send(400, json.dumps({'error': 'No speaker here'}), 'application/json')

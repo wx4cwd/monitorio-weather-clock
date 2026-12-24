@@ -95,6 +95,17 @@ class Ring:
         self._color = (name, self._clock() + seconds)
         self.test_mix = list(rgb) if rgb else None
 
+    def test_picture(self, label, rows, seconds=10):
+        """Show one picture big on the screen, from the Pictures card."""
+        self._picture = (label, rows, self._clock() + seconds)
+
+    def picture_test(self):
+        p = getattr(self, '_picture', None)
+        if p and self._clock() < p[2]:
+            return p[0], p[1]
+        self._picture = None
+        return None
+
     def color_test(self):
         if self._color and self._clock() < self._color[1]:
             return self._color[0]

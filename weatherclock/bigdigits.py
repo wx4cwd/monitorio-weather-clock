@@ -111,8 +111,8 @@ def style(name):
 
 def glyphs(name='rounded'):
     if name == 'icons':                 # the weather pictures, for the other layouts
-        from . import icons
-        return icons.GLYPHS
+        from . import pictures
+        return pictures.weather()     # as edited on the Pictures card
     return style(name)[0]
 
 

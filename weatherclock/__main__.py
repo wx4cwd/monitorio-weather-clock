@@ -20,7 +20,7 @@ import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import alarms, alarmui, bigdigits, buttons, glow, netinfo, rtc, words, stopping, history, light, livewind, readings, ring, sound, lcd, screens, settings, sources, timesync, weather, web, wifi
+from . import alarms, alarmui, bigdigits, buttons, glow, netinfo, pictures, rtc, words, stopping, history, light, livewind, readings, ring, sound, lcd, screens, settings, sources, timesync, weather, web, wifi
 
 CONFIG = '/etc/weather-clock.json'
 
@@ -61,23 +61,21 @@ class Display:
             self.light = lcd.RgbBacklight(b['red'], b['green'], b['blue'], b.get('active_low', False))
 
     def draw(self, line1, line2, color, style=None, glyphs=None):
-        """`glyphs`: 8 pictures of this frame's own (the alarm's screens), else
-        the style's: the big digits' pieces or the weather pictures."""
-        if glyphs is not None:
-            key = tuple(map(tuple, glyphs))
-            if key != getattr(self, '_own', None):
-                self._own = key
-                if not self.preview:
-                    self.screen.glyphs = [list(g) for g in glyphs]
-                    self.screen.load_glyphs(self.screen.glyphs)
-        elif getattr(self, '_own', None) is not None or (style and style != self.style):
-            self._own = None                       # back from a frame's own pictures
-            self.style = style or self.style
+        """`glyphs`: 8 pictures of this frame's own (the alarm's screens, a
+        phrase's picture), else the style's: the big digits' pieces or the
+        weather pictures. Loaded only when they differ from what is loaded,
+        which also picks up a picture edited on the settings page."""
+        if style and style != self.style:          # chosen on the settings page
+            self.style = style
             if self.preview:
-                self.preview.pieces = bigdigits.preview_map(self.style)
-            else:
-                self.screen.glyphs = bigdigits.glyphs(self.style)
-                self.screen.load_glyphs(self.screen.glyphs)
+                self.preview.pieces = bigdigits.preview_map(style)
+        if glyphs is None:
+            glyphs = bigdigits.glyphs(self.style)
+        key = tuple(map(tuple, glyphs))
+        if not self.preview and key != getattr(self, '_own', None):
+            self._own = key
+            self.screen.glyphs = [list(g) for g in glyphs]
+            self.screen.load_glyphs(self.screen.glyphs)
         if self.preview:
             self.preview.draw(line1, line2, color)
         else:
@@ -136,6 +134,7 @@ def main():
         color = (alarmui.shutdown_light(cur) if reason == 'poweroff'
                  else light.make(light.calm_name('clock', cur), cur))
         display.draw(screens.center(a), screens.center(b), color, style='icons')
+    pictures.use(live.current().get('pictures'))
     words.use(live.current().get('words'))         # your own words from the first screen on
     say('start')                                   # before the weather and the network are up
 
@@ -242,7 +241,7 @@ def main():
             print('shut down not asked: %s' % e, flush=True)
     ui = buttons.Ui(poweroff=None if args.preview else poweroff)
     board, board_at = {}, -1e9                    # the battery clock module (rtc.board_status)
-    worded = object()                              # the Language tab's words last handed to words.use
+    worded = pictured = object()                   # the Language tab's words and pictures last used
     net = netinfo.NetInfo().start()
     dark, note = False, None                       # Backlight Off/On from a button; a moment's message
     while True:
@@ -283,8 +282,9 @@ def main():
             if w and w.get('station'):
                 w = dict(w, today=past.today(local), month=past.month(local),
                          local_alerts=mine.check(st, now, time.time(), past) if clock.known() else [])
-            if now.get('words') is not worded:
-                worded = now.get('words')
+            if now.get('words') is not worded or now.get('pictures') is not pictured:
+                worded, pictured = now.get('words'), now.get('pictures')
+                pictures.use(pictured)
                 words.use(worded)
             if t - board_at >= 60:
                 board_at = t
@@ -330,6 +330,11 @@ def main():
             label = buttons.hold_label(now, bell, dark)
             if label or held >= alarmui.LONG:
                 frame = alarmui.hold_screen(held, label or '', now, frame[2])
+        trying = bell.picture_test()               # Show on Clock, from the Pictures card
+        if trying:
+            label, rows = trying
+            frame = (screens.center('\x00  \x00  \x00'), screens.center(label), alarmui.normal_light(now),
+                     [rows] + [alarmui.EMPTY] * 7)
         frame = buttons.lit(frame, dark, bell.ringing, now)
         showing = bell.color_test()                # Show on Clock, from the Look tab
         if showing:
@@ -341,8 +346,9 @@ def main():
         # pictures, never both: which one goes by the layout.
         style = now.get('digit_style') if now.get('layout') == 'big' else 'icons'
         glyphs = frame[3] if len(frame) > 3 else None
-        display.draw(*frame[:3], style=style, glyphs=glyphs)
-        shown.set(*frame[:3], style=style, glyphs=glyphs)
+        top, bottom, glyphs = pictures.place(frame[0], frame[1], glyphs, bigdigits.glyphs(style))
+        display.draw(top, bottom, frame[2], style=style, glyphs=glyphs)
+        shown.set(top, bottom, frame[2], style=style, glyphs=glyphs)
         time.sleep(0.1)
 
 

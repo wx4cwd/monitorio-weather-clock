@@ -122,8 +122,8 @@ class OwnPictures(unittest.TestCase):
                 pass
         d = Display.__new__(Display)
         d.preview, d.style, d.screen, d.light = None, 'rounded', Screen(), Light()
-        d.draw('a', 'b', 'white', style='rounded', glyphs=au.NOTE_GLYPHS)
-        d.draw('a', 'b', 'white', style='rounded', glyphs=au.NOTE_GLYPHS)
+        d.draw('a', 'b', 'white', style='rounded', glyphs=au.note_glyphs())
+        d.draw('a', 'b', 'white', style='rounded', glyphs=au.note_glyphs())
         self.assertEqual(len(d.screen.loads), 1)
         d.draw('a', 'b', 'white', style='rounded')
         self.assertEqual(d.screen.loads[-1], bigdigits.glyphs('rounded'))

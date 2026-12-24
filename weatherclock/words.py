@@ -5,7 +5,8 @@ file for another country.
 Code never writes screen words itself: it asks `say(key, **fill)`. A phrase
 with a value in it carries a marker, "Until {time}", and a reworded phrase
 may move the markers anywhere or leave one out, but never name one the
-phrase does not have (it would show as {typo} on the screen).
+phrase does not have (it would show as {typo} on the screen). A picture's
+name, {bell}, goes in any phrase (pictures.py).
 
 What the screen cannot change: the weather service's own alert names
 ("Tornado Warning") come from the weather service, and the screen's
@@ -130,7 +131,9 @@ def clean(words):
         if key not in DEFAULT or not isinstance(text, str):
             continue
         text = ''.join(ch for ch in text if ch >= ' ')[:MAX_LEN]
-        if text == DEFAULT[key] or not fields(text) <= fields(DEFAULT[key]):
+        from . import pictures
+        odd = {f for f in fields(text) - fields(DEFAULT[key]) if not pictures.known(f)}
+        if text == DEFAULT[key] or odd:
             continue
         out[key] = text
     return out
@@ -143,8 +146,15 @@ def use(words):
 
 
 def say(key, **fill):
+    from . import pictures
     text = _mine.get(key, DEFAULT[key])
-    return FIELD.sub(lambda m: str(fill[m.group(1)]) if m.group(1) in fill else '', text)
+
+    def one(m):
+        k = m.group(1)
+        if k in fill:
+            return str(fill[k])
+        return pictures.token(k) if pictures.known(k) else ''
+    return FIELD.sub(one, text)
 
 
 def day(dt, long=False):

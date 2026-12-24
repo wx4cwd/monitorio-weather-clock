@@ -15,6 +15,7 @@ with a z in each top corner.
 from datetime import datetime
 
 from . import light as lit
+from . import pictures
 from .screens import WIDTH, center, clock_time, time_text, _day, _deg, _num
 from .words import say, day as day_name, month as month_name
 
@@ -29,7 +30,9 @@ BLOCK = '█'                           # lcd.encode's full block
 
 # The notes' pictures, by character: \x00 bell, \x01 bell crossed out, \x02 z,
 # \x03 sun, \x04 power.
-NOTE_GLYPHS = [BELL, BELL_OFF, ZZ, SUN, POWER, EMPTY, EMPTY, EMPTY]
+def note_glyphs():
+    """The notes' pictures as the Pictures card has them."""
+    return [pictures.get(n) for n in ('bell', 'belloff', 'zz', 'sun', 'power')] + [EMPTY, EMPTY, EMPTY]
 C_BELL, C_BELL_OFF, C_ZZ, C_SUN, C_POWER = '\x00', '\x01', '\x02', '\x03', '\x04'
 
 HOLD, LONG, OFF = 2.0, 5.0, 10.0      # seconds: Release to, then Shut Down in, then shut down
@@ -64,7 +67,7 @@ def wave_glyphs(t):
     right = _rows10([p for a in WAVE_SETS[int(t / WAVE_STEP) % 4] for p in ARCS[a]])
     r1, r2 = _halves(right)
     l1, l2 = _halves([_flip10(r) for r in right])
-    return [BELL, l1, l2, r1, r2, EMPTY, EMPTY, EMPTY]
+    return [pictures.get('bell'), l1, l2, r1, r2, EMPTY, EMPTY, EMPTY]
 
 
 def wake_line():
@@ -134,7 +137,7 @@ def snoozed(now, cfg, until):
     when it rings again below."""
     fmt = cfg.get('time_format') or '12h'
     top = C_ZZ + center(time_text(now, fmt))[1:WIDTH - 1].ljust(WIDTH - 2) + C_ZZ
-    return top, center(say('al.until', time=clock_time(until, fmt))), snooze_light(cfg), NOTE_GLYPHS
+    return top, center(say('al.until', time=clock_time(until, fmt))), snooze_light(cfg), note_glyphs()
 
 
 def days_word(cfg):
@@ -160,7 +163,7 @@ def good_morning(now, cfg, outlook):
             bottom = say('al.hilo', hi=hi, lo=lo)
     else:
         bottom = '%s %s %d' % (day_name(now), month_name(now), now.day)
-    return center(C_SUN + ' ' + say('al.morning')), center(bottom), normal_light(cfg), NOTE_GLYPHS
+    return center(C_SUN + ' ' + say('al.morning')), center(bottom), normal_light(cfg), note_glyphs()
 
 
 # --- while the button is held -----------------------------------------------------
@@ -169,14 +172,14 @@ def hold_screen(held, label, cfg, light):
     """Release to / what letting go will do, from 2 seconds; from 5, the
     count down to Shut Down with a bar filling the bottom line."""
     if held < LONG:
-        return center(say('b.release')), center(label), light, NOTE_GLYPHS
+        return center(say('b.release')), center(label), light, note_glyphs()
     left = max(0, int(OFF - held + 0.999))
     bar = BLOCK * min(WIDTH, int((held - LONG) / (OFF - LONG) * WIDTH + 0.5))
-    return C_POWER + ' ' + say('b.offin', n=left), bar, shutdown_light(cfg), NOTE_GLYPHS
+    return C_POWER + ' ' + say('b.offin', n=left), bar, shutdown_light(cfg), note_glyphs()
 
 
 def shut_down_screen(cfg):
-    return center(say('stop.off')), center(say('stop.off2')), shutdown_light(cfg), NOTE_GLYPHS
+    return center(say('stop.off')), center(say('stop.off2')), shutdown_light(cfg), note_glyphs()
 
 
 # --- the Network screen --------------------------------------------------------------
@@ -253,8 +256,7 @@ def network(info, cfg, since):
         i += 1
     top, bottom, _ = pages[i]
     m1, m2 = meter_glyphs(bars_for((info.get('wifi') or {}).get('rssi')))
-    w1, w2 = _halves(WIFI_ROWS)
-    glyphs = [m1, m2, w1, w2, PLUG, EMPTY, EMPTY, EMPTY]
+    glyphs = [m1, m2, pictures.get('wifil'), pictures.get('wifir'), pictures.get('plug'), EMPTY, EMPTY, EMPTY]
     # Always the whole line: the screen keeps what a shorter line leaves uncovered
     # (a network name drawn over the address kept its last digits, 24 Dec 2026).
     return top.ljust(WIDTH)[:WIDTH], slide(bottom, t).ljust(WIDTH), normal_light(cfg), glyphs
