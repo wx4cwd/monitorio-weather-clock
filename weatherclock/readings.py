@@ -26,6 +26,8 @@ A reading the source did not send is left out, never shown as 0.
 import math
 from datetime import datetime, timezone
 
+from .words import say
+
 WIDTH = 16
 
 READINGS = ('temp', 'wind', 'hilo', 'records', 'humidity', 'rain', 'pressure', 'solar', 'indoor')
@@ -96,63 +98,65 @@ def lines_for(key, s, w, cfg, pic=''):
         if t is None:
             return []
         if feels is not None and feels != t:
-            texts = ['%s%s  feels %s%s' % (t, u, feels, u), '%s%s feels %s%s' % (t, u, feels, u),
-                     '%s%s feels %s°' % (t, u, feels)]
-            value = '%s%s feels %s°' % (t, u, feels)
+            fl = say('r.feels')
+            texts = ['%s%s  %s %s%s' % (t, u, fl, feels, u), '%s%s %s %s%s' % (t, u, fl, feels, u),
+                     '%s%s %s %s°' % (t, u, fl, feels)]
+            value = '%s%s %s %s°' % (t, u, fl, feels)
         else:
             texts, value = ['%s%s' % (t, u)], '%s%s' % (t, u)
         if pic:
             texts = [pic + ' ' + x for x in texts] + texts
         line = _fit(*texts)
-        return [Line(line, 'Temperature', value, alone=(line, None))]
+        return [Line(line, say('r.temp'), value, alone=(line, None))]
     if key == 'wind':
         mph, gust = s.get('wind_mph'), s.get('wind_gust_mph')
         if mph is None:
             return []
         if mph < 1:                    # the website's rule: under 1 mph is calm
-            return [Line('Wind calm', 'Wind', 'Calm')]
+            return [Line(say('r.windcalm'), say('r.wind'), say('r.calm'))]
         unit = WIND.get(cfg.get('wind_unit') or 'mph', WIND['mph'])[1]
         frm = s.get('wind_from') or ''
         sp, g = wind(mph, cfg), wind(gust, cfg)
         gusty = gust is not None and g is not None and int(g) > int(sp)
-        tail = ' g%s' % g if gusty else ' ' + unit
-        paired = ' '.join(('Wind %s %s' % (frm, sp)).split()) + tail
-        value = ' '.join(('%s %s %s' % (frm, sp, unit)).split()) + (' g%s' % g if gusty else '')
-        return [Line(paired, 'Wind', value)]
+        tail = ' %s%s' % (say('r.gust'), g) if gusty else ' ' + unit
+        paired = ' '.join(('%s %s %s' % (say('r.wind'), frm, sp)).split()) + tail
+        value = ' '.join(('%s %s %s' % (frm, sp, unit)).split()) + (' %s%s' % (say('r.gust'), g) if gusty else '')
+        return [Line(paired, say('r.wind'), value)]
     if key == 'humidity':
         out = []
         if s.get('humidity_pct') is not None:
             h = _n(s['humidity_pct'])
-            out.append(Line('Humidity %s%%' % h, 'Humidity', '%s%%' % h))
+            out.append(Line('%s %s%%' % (say('r.hum'), h), say('r.hum'), '%s%%' % h))
         d = temp(s.get('dew_point_f'), cfg)
         if d is not None:
-            out.append(Line('Dew point %s%s' % (d, u), 'Dew point', '%s%s' % (d, u)))
+            out.append(Line('%s %s%s' % (say('r.dew'), d, u), say('r.dew'), '%s%s' % (d, u)))
         return out
     if key == 'rain':
         today, rate = rain(s.get('rain_today_in'), cfg), s.get('rain_rate_in_hr')
         out = []
         if today is not None:
-            out.append(Line('Rain today ' + today, 'Rain today', today))
+            out.append(Line(say('r.raintoday') + ' ' + today, say('r.raintoday'), today))
         if rate:
             r = rain(rate, cfg)
-            out.append(Line(_fit('Now %s/hr' % r.replace('"', ' in'), 'Now ' + r), 'Rain rate', r + '/hr'))
+            now = say('r.now')
+            out.append(Line(_fit('%s %s/hr' % (now, r.replace('"', ' in')), now + ' ' + r), say('r.rainrate'), r + '/hr'))
         return out
     if key == 'pressure':
         p = pressure(s.get('pressure_in_hg'), cfg)
         if p is None:
             return []
-        text = ('%s %s' % (p, s.get('pressure_trend') or '')).strip()
-        return [Line(text, 'Pressure', text)]
+        text = ('%s %s' % (p, trend_word(s.get('pressure_trend')))).strip()
+        return [Line(text, say('r.pressure'), text)]
     if key == 'hilo':
         day = (w or {}).get('today') or {}
         out = []
-        for k, name in (('high', 'High'), ('low', 'Low')):
+        for k, name, long in (('high', say('r.high'), say('r.thigh')), ('low', say('r.low'), say('r.tlow'))):
             v = temp(day.get(k + '_f'), cfg)
             if v is None:
                 continue
             at = day.get(k + '_at') or ''
             out.append(Line(_fit('%s %s° %s' % (name, v, at), '%s %s%s' % (name, v, u)),
-                            'Today\'s ' + name.lower(), _fit('%s%s at %s' % (v, u, at), '%s%s' % (v, u))))
+                            long, _fit('%s%s %s %s' % (v, u, say('r.at'), at), '%s%s' % (v, u))))
         return out
     if key == 'records':
         day, month = (w or {}).get('today') or {}, (w or {}).get('month') or {}
@@ -160,28 +164,30 @@ def lines_for(key, s, w, cfg, pic=''):
         g = wind(day.get('gust_mph'), cfg)
         if g is not None:
             unit = WIND.get(cfg.get('wind_unit') or 'mph', WIND['mph'])[1]
-            out.append(Line(_fit('Top gust %s %s' % (g, unit), 'Top gust %s' % g), 'Top gust today',
-                            _fit('%s %s at %s' % (g, unit, day.get('gust_at') or ''), '%s %s' % (g, unit))))
+            top = say('r.topgust')
+            out.append(Line(_fit('%s %s %s' % (top, g, unit), '%s %s' % (top, g)), say('r.topgusttoday'),
+                            _fit('%s %s %s %s' % (g, unit, say('r.at'), day.get('gust_at') or ''), '%s %s' % (g, unit))))
         lo, hi = (month.get('coldest') or {}).get('value'), (month.get('warmest') or {}).get('value')
         if lo is not None and hi is not None:
-            out.append(Line(_fit('Month %s°/%s°' % (temp(lo, cfg), temp(hi, cfg))), 'This month',
-                            'Low %s° high %s°' % (temp(lo, cfg), temp(hi, cfg))))
+            lo_t, hi_t = temp(lo, cfg), temp(hi, cfg)
+            out.append(Line(_fit('%s %s°/%s°' % (say('r.month'), lo_t, hi_t)), say('r.thismonth'),
+                            say('r.monthlohi', lo='%s°' % lo_t, hi='%s°' % hi_t)))
         return out
     if key == 'solar':
         out = []
         if s.get('solar_wm2') is not None:
-            out.append(Line('Solar %s W/m2' % _n(s['solar_wm2']), 'Solar', '%s W/m2' % _n(s['solar_wm2'])))
+            out.append(Line('%s %s W/m2' % (say('r.solar'), _n(s['solar_wm2'])), say('r.solar'), '%s W/m2' % _n(s['solar_wm2'])))
         if s.get('uv_index') is not None:
-            out.append(Line('UV index %s' % _n(s['uv_index'], 1), 'UV index', _n(s['uv_index'], 1)))
+            out.append(Line('%s %s' % (say('r.uv'), _n(s['uv_index'], 1)), say('r.uv'), _n(s['uv_index'], 1)))
         return out
     if key == 'indoor':
         out = []
         t = temp(s.get('indoor_f'), cfg)
         if t is not None:
-            out.append(Line('Indoor %s%s' % (t, u), 'Indoor', '%s%s' % (t, u)))
+            out.append(Line('%s %s%s' % (say('r.indoor'), t, u), say('r.indoor'), '%s%s' % (t, u)))
         if s.get('indoor_humidity_pct') is not None:
             h = _n(s['indoor_humidity_pct'])
-            out.append(Line('Indoor hum %s%%' % h, 'Indoor humidity', '%s%%' % h))
+            out.append(Line('%s %s%%' % (say('r.indoorhum'), h), say('r.indoorhumidity'), '%s%%' % h))
         return out
     return []
 
@@ -231,8 +237,15 @@ NAMES = ('New moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous',
          'Full moon', 'Waning gibbous', 'Last quarter', 'Waning crescent')
 
 
+def trend_word(trend):
+    """A pressure trend as worded (Language tab); one the catalog does not
+    know is shown as the source sent it."""
+    key = {'rising': 'r.rising', 'falling': 'r.falling', 'steady': 'r.steady'}.get(trend or '')
+    return say(key) if key else (trend or '')
+
+
 def moon(ts):
     """(name, percent lit) at a Unix time."""
     age = ((ts - NEW_MOON) / 86400.0) % SYNODIC
     lit = (1 - math.cos(2 * math.pi * age / SYNODIC)) / 2
-    return NAMES[int(age / SYNODIC * 8 + 0.5) % 8], int(math.floor(lit * 100 + 0.5))
+    return say('moon.%d' % (int(age / SYNODIC * 8 + 0.5) % 8)), int(math.floor(lit * 100 + 0.5))

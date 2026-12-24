@@ -27,6 +27,7 @@ import time
 from datetime import datetime
 
 from . import lcd
+from .words import say
 
 KEY_POWER = 116
 EV_KEY = 1
@@ -251,14 +252,14 @@ def _secs(cfg, key, default):
 def hold_label(cfg, bell, dark=False):
     """What letting go of a hold will do, for Release to, or None."""
     if bell.ringing or bell.snoozed:
-        return 'Stop Alarm'
+        return say('b.stop')
     act = cfg.get('button_hold') or 'alarm'
     if act == 'alarm':
-        return 'Alarm Off' if cfg.get('alarm_on') else 'Alarm On'
+        return say('al.off') if cfg.get('alarm_on') else say('al.on')
     if act == 'next':
-        return 'Next Screen'
+        return say('b.next')
     if act == 'light':
-        return 'Backlight On' if dark else 'Backlight Off'
+        return say('b.lighton') if dark else say('b.lightoff')
     return None
 
 
@@ -275,7 +276,8 @@ def answer(who, what, cfg, bell, rotation, t, now, dark, ui=None):
     from . import alarmui as au, screens
     fmt = cfg.get('time_format') or '12h'
 
-    def stopped(top='Alarm', bottom='Stopped'):
+    def stopped(top=None, bottom=None):
+        top, bottom = top or say('al.alarm'), bottom or say('al.stopped')
         bell.stop()
         shown = _secs(cfg, 'show_stopped', 2)
         if ui:
@@ -285,25 +287,25 @@ def answer(who, what, cfg, bell, rotation, t, now, dark, ui=None):
     if what == 'shutdown':
         if ui and ui.poweroff:
             ui.poweroff()
-        return dark, ('Shut Down', 'Safe to Unplug', t + 120, au.shutdown_light(cfg), None), {}
+        return dark, (say('stop.off'), say('stop.off2'), t + 120, au.shutdown_light(cfg), None), {}
     if what == 'cancel':
-        return dark, ('Shut Down', 'Canceled', t + 2, None, None), {}
+        return dark, (say('b.off'), say('b.canceled'), t + 2, None, None), {}
     if bell.ringing:
         if what == 'hold' or cfg.get('button_ringing') == 'stop':
             return stopped()
         limit = int(_secs(cfg, 'snooze_limit', 0))
         if limit and bell.snoozes >= limit:
-            return stopped('Snooze Limit', 'Alarm Stopped')
+            return stopped(say('al.limit'), say('al.limitstop'))
         until = bell.snooze(int(_secs(cfg, 'snooze_minutes', 9)))
         at = datetime.fromtimestamp(-(-until // 60) * 60, now.tzinfo)       # the minute it rings
-        return dark, (au.C_ZZ + ' Snoozed', 'Until ' + screens.clock_time(at, fmt),
+        return dark, (au.C_ZZ + ' ' + say('al.snoozed'), say('al.until', time=screens.clock_time(at, fmt)),
                       t + _secs(cfg, 'show_snoozed', 3), None, au.NOTE_GLYPHS), {}
     if bell.snoozed:
         if what == 'hold':
             return stopped()
         at = datetime.fromtimestamp(-(-bell.snooze_wall // 60) * 60, now.tzinfo)
         left = max(1, int(-(-(bell.snooze_wall - now.timestamp()) // 60)))
-        return dark, (au.C_ZZ + ' Until ' + screens.clock_time(at, fmt), 'In %d Min' % left,
+        return dark, (au.C_ZZ + ' ' + say('al.until', time=screens.clock_time(at, fmt)), say('al.inmin', n=left),
                       t + 3, None, au.NOTE_GLYPHS), {}
     if bell.player.playing() or bell.testing:
         bell.stop()
@@ -323,7 +325,7 @@ def answer(who, what, cfg, bell, rotation, t, now, dark, ui=None):
         return not dark, None, {}
     if act == 'alarm':
         if cfg.get('alarm_on'):
-            return dark, (au.C_BELL_OFF + ' Alarm Off', '', t + _secs(cfg, 'show_alarm_off', 3), None,
+            return dark, (au.C_BELL_OFF + ' ' + say('al.off'), '', t + _secs(cfg, 'show_alarm_off', 3), None,
                           au.NOTE_GLYPHS), {'alarm_on': False}
         top, bottom = au.alarm_on_lines(dict(cfg, alarm_on=True), now)
         return dark, (top, bottom, t + _secs(cfg, 'show_alarm_on', 3), None, au.NOTE_GLYPHS), {'alarm_on': True}

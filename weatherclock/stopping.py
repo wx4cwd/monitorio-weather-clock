@@ -22,13 +22,20 @@ import subprocess
 
 MARK = '/run/weather-clock/updating'
 
-LINES = {
-    'start': ('Starting Up', ''),
-    'update': ('Updating', 'Back in a Minute'),
-    'restart': ('Restarting', 'One Moment'),
-    'reboot': ('Restarting', 'Back in a Minute'),
-    'poweroff': ('Shut Down', 'Safe to Unplug'),
+# Phrase keys (words.py), so the Language tab rewords these too.
+KEYS = {
+    'start': ('stop.start', None),
+    'update': ('stop.update', 'stop.update2'),
+    'restart': ('stop.restart', 'stop.restart2'),
+    'reboot': ('stop.restart', 'stop.reboot2'),
+    'poweroff': ('stop.off', 'stop.off2'),
 }
+
+
+def lines(reason):
+    from .words import say
+    a, b = KEYS[reason]
+    return say(a), say(b) if b else ''
 
 
 def jobs():

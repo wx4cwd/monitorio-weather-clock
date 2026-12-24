@@ -33,7 +33,7 @@ import urllib.parse
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import __version__, bigdigits, discover, lcd, readings, rtc, screens, sound, sources, wifi as wifimod
+from . import __version__, bigdigits, discover, lcd, readings, rtc, screens, sound, sources, words, wifi as wifimod
 from . import light as light_mod
 from .update import newer
 from .font_a00 import FONT
@@ -46,6 +46,7 @@ TABS = [
     ('lights', 'Lights', 'What the Home Lights screen shows.', 'Home Lights screen'),
     ('sound', 'Sound', 'Weather alert sounds, the alarm clock, and sounds of your own.', 'Alerts and alarm clock'),
     ('network', 'Network', 'Wi-Fi and the network cable.', 'Wi-Fi and cable'),
+    ('words', 'Language', 'Every word the screen shows, in your own words.', 'Screen wording'),
     ('system', 'System', 'This clock, its version and updates.', 'Updates and restart'),
 ]
 
@@ -528,6 +529,14 @@ button.play.onclock .i { width: 16px; height: 16px; fill: none; stroke: currentC
          border-radius: 11px; background: var(--bg); }
 .tuner[hidden] { display: none; }
 .ts-range { width: 150px; accent-color: var(--acc); }
+.wd .ctl { gap: 6px; }
+.wd input[type=text] { width: 190px; font-family: ui-monospace, Menlo, monospace; }
+.wd-n { min-width: 64px; text-align: right; color: var(--dim); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.wd-n.over { color: #c98a00; }
+.wd-n.bad { color: #d64545; font-weight: 600; }
+.wd-reset { border: 0; background: none; color: var(--dim); cursor: pointer; font-size: 15px; padding: 4px 6px; }
+.wd.changed > .t > div { font-weight: 600; }
+.wd-msg { padding: 0 16px 12px; margin: 0; min-height: 1.2em; color: var(--dim); }
 .ts-num { width: 86px; text-align: right; font-variant-numeric: tabular-nums; }
 .unit, .ts-out { color: var(--dim); font-size: 13.5px; font-variant-numeric: tabular-nums; }
 .ts-out { min-width: 38px; text-align: right; }
@@ -1732,6 +1741,147 @@ GAIN_ROWS = (('Not connected (as wired now)', '9 dB'), ('GND', '12 dB'), ('100k 
              ('VIN', '6 dB'), ('100k resistor to VIN', '3 dB'))
 
 
+WORD_SAMPLE = {'n': '12', 'time': '6:39 AM', 't': '28°F', 'hi': '52°', 'lo': '35°', 'event': 'Tornado Warning'}
+
+WORDS_TIP = ('Type your own wording over any phrase; an empty box keeps the original. Words in curly '
+             'brackets, like {time}, are where the clock puts a value: move them anywhere in the phrase. '
+             'The count shows how long the phrase is with a sample value, against the screen\'s 16 '
+             'characters. The screen has no accented letters, so é shows as ?. Alert names such as Tornado '
+             'Warning come from the weather service and cannot be changed here.')
+
+WORDS_JS = r"""
+(function () {
+  var root = document.getElementById("words");
+  if (!root) return;
+  var OK = /^[\x20-\x7d\u00b0\u2588\u00b7]*$/;
+  var SAMPLE = JSON.parse(root.getAttribute("data-sample"));
+  var msg = document.getElementById("wd-msg"), name = document.getElementById("wd-name");
+  var boxes = Array.prototype.slice.call(root.querySelectorAll("input[data-w]"));
+  function shown(t) {
+    return t.replace(/\{(\w+)\}/g, function (m, k) { return SAMPLE[k] !== undefined ? SAMPLE[k] : ""; });
+  }
+  function check(box) {
+    var row = box.closest(".wd"), text = box.value || box.placeholder, out = row.querySelector(".wd-n");
+    var have = (row.getAttribute("data-fields") || "").split(",");
+    var odd = (box.value.match(/\{(\w+)\}/g) || []).filter(function (m) { return have.indexOf(m.slice(1, -1)) < 0; });
+    var bad = !OK.test(box.value.replace(/\{\w+\}/g, ""));
+    var n = shown(text).length;
+    out.textContent = bad ? "Shows ?" : odd.length ? "Unknown " + odd[0] : n + "/16";
+    out.className = "wd-n" + (bad || odd.length ? " bad" : n > 16 ? " over" : "");
+    row.classList.toggle("changed", box.value !== "");
+  }
+  boxes.forEach(function (box) {
+    check(box);
+    box.addEventListener("input", function () { check(box); });
+    box.closest(".wd").querySelector(".wd-reset").addEventListener("click", function () {
+      box.value = ""; check(box); box.focus();
+    });
+  });
+  function gather() {
+    var out = {};
+    boxes.forEach(function (box) {
+      if (box.value !== "" && box.value !== box.placeholder) out[box.getAttribute("data-w")] = box.value;
+    });
+    return out;
+  }
+  function say(text) { msg.textContent = text; }
+  document.getElementById("wd-save").addEventListener("click", function () {
+    var body = "words=" + encodeURIComponent(JSON.stringify(gather())) + "&language=" + encodeURIComponent(name.value);
+    fetch("/words", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: body })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { say(j.error ? j.error : "Saved. " + j.changed + " phrases in your own words."); })
+      .catch(function () { say("Could not save. Try again."); });
+  });
+  document.getElementById("wd-export").addEventListener("click", function () {
+    var file = { format: "weather-clock-words", version: 1, language: name.value, words: gather() };
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: "application/json" }));
+    a.download = "weather-clock-words" + (name.value ? "-" + name.value.replace(/[^\w-]+/g, "-") : "") + ".json";
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+  var pick = document.getElementById("wd-file");
+  document.getElementById("wd-import").addEventListener("click", function () { pick.click(); });
+  pick.addEventListener("change", function () {
+    var f = pick.files[0];
+    if (!f) return;
+    var read = new FileReader();
+    read.onload = function () {
+      var file;
+      try { file = JSON.parse(read.result); } catch (e) { file = null; }
+      if (!file || file.format !== "weather-clock-words" || typeof file.words !== "object") {
+        say("That is not a weather clock language file."); return;
+      }
+      var n = 0;
+      boxes.forEach(function (box) {
+        var k = box.getAttribute("data-w");
+        box.value = typeof file.words[k] === "string" ? file.words[k] : "";
+        if (box.value) n++;
+        check(box);
+      });
+      name.value = file.language || "";
+      say("Loaded " + n + " phrases. Press Save to use them.");
+    };
+    read.readAsText(f);
+    pick.value = "";
+  });
+  document.getElementById("wd-resetall").addEventListener("click", function () {
+    boxes.forEach(function (box) { box.value = ""; check(box); });
+    say("Every phrase is back to the original. Press Save to use it.");
+  });
+  var find = document.getElementById("wd-find");
+  find.addEventListener("input", function () {
+    var q = find.value.toLowerCase();
+    root.querySelectorAll(".wd-group").forEach(function (g) {
+      var any = false;
+      g.querySelectorAll(".wd").forEach(function (row) {
+        var box = row.querySelector("input");
+        var hit = !q || (box.placeholder + " " + box.value).toLowerCase().indexOf(q) >= 0;
+        row.hidden = !hit; any = any || hit;
+      });
+      g.hidden = !any;
+    });
+  });
+})();
+"""
+
+
+def words_tab(current):
+    """The Language tab: every phrase of words.CATALOG, a box each."""
+    mine = words.clean(current.get('words'))
+    q, tipbox = _q('words', WORDS_TIP, help_mode(current), 'Your Own Words')
+    top = card('Language File', 'tag',
+               '<div class="row"><span class="ic">%s</span><div class="t"><div>Language Name%s</div>'
+               '<small>Saved in the file you export</small></div><span class="ctl"><input type="text" id="wd-name" '
+               'maxlength="40" value="%s" aria-label="Language name" placeholder="English"></span></div>%s'
+               '<div class="row"><span class="ic">%s</span><div class="t"><div>Find a Phrase</div></div>'
+               '<span class="ctl"><input type="text" id="wd-find" aria-label="Find a phrase" placeholder="Search">'
+               '</span></div>'
+               '<div class="buttons pad"><button type="button" class="pri" id="wd-save">Save</button>'
+               '<button type="button" id="wd-export">Export Language File</button>'
+               '<button type="button" id="wd-import">Import Language File</button>'
+               '<button type="button" id="wd-resetall">Reset All</button>'
+               '<input type="file" id="wd-file" accept=".json,application/json" hidden></div>'
+               '<p class="wd-msg" id="wd-msg" role="status"></p>'
+               % (icon('tag'), q, e(str(current.get('words_language') or '')), tipbox, icon('search')
+                  if 'search' in ICONS else icon('tag')))
+    groups = []
+    for group, rows in words.CATALOG:
+        body = []
+        for key, default, note in rows:
+            f = sorted(words.fields(default))
+            sub = ' · '.join(x for x in (note, ' '.join('{%s}' % x for x in f)) if x)
+            body.append('<div class="row wd" data-fields="%s"><div class="t"><div>%s</div>%s</div>'
+                        '<span class="ctl"><input type="text" data-w="%s" maxlength="%d" value="%s" '
+                        'placeholder="%s" aria-label="%s"><span class="wd-n"></span>'
+                        '<button type="button" class="wd-reset" aria-label="Reset %s" title="Reset">&#8634;</button>'
+                        '</span></div>'
+                        % (','.join(f), e(default), '<small>%s</small>' % e(sub) if sub else '', key, words.MAX_LEN,
+                           e(mine.get(key, '')), e(default), e(default), e(default)))
+        groups.append('<div class="wd-group">%s</div>' % card(group, 'tag', ''.join(body)))
+    return ('<div id="words" data-sample="%s">%s%s</div><script>%s</script>'
+            % (e(json.dumps(WORD_SAMPLE)), top, ''.join(groups), WORDS_JS))
+
+
 def tester(current):
     """The Sound Tester: tones, sweeps and steps on the clock's speaker at
     any volume, to find what the speaker in its case does best."""
@@ -1879,6 +2029,7 @@ def page(current, state, saved=False, find='', results=None, error=None, status=
         'network': network_tab(st, facts.get('wired'), wifi_note) if wifi else
                    '<p class="note">Network settings are not available here.</p>',
         'system': system_tab(current, status, facts, can_restart),
+        'words': words_tab(current),
     }
     html_tabs = ''.join('<section class="tab" id="tab-%s"><h2>%s</h2><p class="lead">%s</p>%s</section>'
                         % (k, e(name), e(lead), bodies[k]) for k, name, lead, _ in tabs)
@@ -2098,17 +2249,25 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
 
         def do_POST(self):
             where = urllib.parse.urlparse(self.path).path
-            known = {'/', '/place', '/update', '/davis/find', '/davis/cloud', '/sound/play', '/sound/stop', '/sound/test',
+            known = {'/', '/place', '/update', '/words', '/davis/find', '/davis/cloud', '/sound/play', '/sound/stop', '/sound/test',
                      '/test/alert', '/test/alarm', '/test/color'} | \
                     ({'/wifi'} if wifi else set()) | ({'/restart'} if restart else set())
             if where not in known:
                 return self._send(404, 'Not found', 'text/plain; charset=utf-8')
             n = int(self.headers.get('content-length') or 0)
-            if n > 4096:
+            if n > (65536 if where == '/words' else 4096):
                 return self._send(413, 'Too large', 'text/plain; charset=utf-8')
             form = urllib.parse.parse_qs(self.rfile.read(n).decode('utf-8', 'replace'),
                                          keep_blank_values=True)
             form = {k: v[-1] for k, v in form.items()}
+            if where == '/words':
+                try:
+                    mine = json.loads(form.get('words') or '{}')
+                except ValueError:
+                    return self._send(400, json.dumps({'error': 'Those words could not be read'}), 'application/json')
+                kept = settings.update({'words': mine, 'words_language': form.get('language') or ''})
+                return self._send(200, json.dumps({'ok': True, 'changed': len(kept.get('words') or {})}),
+                                  'application/json')
             if where == '/sound/play':
                 if player is None:
                     return self._send(400, json.dumps({'error': 'No speaker here'}), 'application/json')

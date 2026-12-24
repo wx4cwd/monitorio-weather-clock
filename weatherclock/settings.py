@@ -335,6 +335,18 @@ def clean(changes):
             if kept is not None:
                 out['color_mix'] = kept
             continue
+        if key == 'words':
+            if isinstance(value, str):
+                try:
+                    value = json.loads(value or '{}')
+                except ValueError:
+                    continue
+            from . import words
+            out['words'] = words.clean(value)
+            continue
+        if key == 'words_language':
+            out['words_language'] = ''.join(ch for ch in str(value or '') if ch >= ' ')[:40]
+            continue
         if key == 'custom_sounds':
             kept = sound.clean_custom(value)
             if kept is not None:

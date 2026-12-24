@@ -311,15 +311,18 @@ def board_status(rtc_dir='/sys/class/rtc', state=STATE):
     now = probe(rtc, rtc_dir) if rtc else 'gone'
     if now == 'gone':
         if known.get('seen'):
-            return {'state': 'missing', 'note': ('Clock Board', 'Not Found'),
+            from .words import say
+            return {'state': 'missing', 'note': (say('c.board'), say('c.notfound')),
                     'line': 'Not found (it was fitted before). Check that it is seated on the header.'}
         return {'state': 'none', 'note': None, 'line': 'Not fitted'}
     if known.get('battery') == 'dead':
-        return {'state': 'battery', 'note': ('Clock Battery', 'Dead, Replace It'),
+        from .words import say
+        return {'state': 'battery', 'note': (say('c.battery'), say('c.dead')),
                 'line': 'Battery dead: it lost the time when the power was off. After a new CR2032, '
                         'unplug the clock for a minute to check it.'}
     if known.get('stops_on_battery'):
-        return {'state': 'battery', 'note': ('Clock Board', 'Stops on Battery'),
+        from .words import say
+        return {'state': 'battery', 'note': (say('c.board'), say('c.stops')),
                 'line': 'Set to stop on battery (its EOSC bit), so it loses the time at every power cut.'}
     line = 'Found'
     temp = board_temp(rtc, rtc_dir)

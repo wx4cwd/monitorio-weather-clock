@@ -23,7 +23,7 @@ class Alarm(unittest.TestCase):
         sets = [au.wave_glyphs(k * au.WAVE_STEP) for k in range(4)]
         self.assertEqual(len({tuple(map(tuple, s)) for s in sets}), 4)
         self.assertEqual(sets[3][1:5], [au.EMPTY] * 4)          # the beat with none
-        self.assertEqual(au.ringing(datetime(2026, 12, 24, 6, 30, tzinfo=CST), CFG, 0)[1].strip(), au.WAKE_LINE)
+        self.assertEqual(au.ringing(datetime(2026, 12, 24, 6, 30, tzinfo=CST), CFG, 0)[1].strip(), au.wake_line())
 
     def test_a_warning_outranks_the_alarms_light(self):
         warn = object()

@@ -21,7 +21,7 @@ class Why(unittest.TestCase):
         self.assertEqual(stopping.why(none, ask=lambda: ''), 'restart')
 
     def test_every_message_fits_the_screen(self):
-        for a, b in stopping.LINES.values():
+        for a, b in (stopping.lines(r) for r in stopping.KEYS):
             self.assertLessEqual(len(a), 16)
             self.assertLessEqual(len(b), 16)
             self.assertEqual(len(screens.center(a)), 16)

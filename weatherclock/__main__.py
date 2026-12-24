@@ -20,7 +20,7 @@ import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import alarms, alarmui, bigdigits, buttons, glow, netinfo, rtc, stopping, history, light, livewind, readings, ring, sound, lcd, screens, settings, sources, timesync, weather, web, wifi
+from . import alarms, alarmui, bigdigits, buttons, glow, netinfo, rtc, words, stopping, history, light, livewind, readings, ring, sound, lcd, screens, settings, sources, timesync, weather, web, wifi
 
 CONFIG = '/etc/weather-clock.json'
 
@@ -131,11 +131,12 @@ def main():
 
     def say(reason):
         """Put what is happening on the screen (stopping.py)."""
-        a, b = stopping.LINES[reason]
+        a, b = stopping.lines(reason)
         cur = live.current()
         color = (alarmui.shutdown_light(cur) if reason == 'poweroff'
                  else light.make(light.calm_name('clock', cur), cur))
         display.draw(screens.center(a), screens.center(b), color, style='icons')
+    words.use(live.current().get('words'))         # your own words from the first screen on
     say('start')                                   # before the weather and the network are up
 
     # Stopping: SIGTERM from systemd (a restart, an update, a reboot or a
@@ -241,6 +242,7 @@ def main():
             print('shut down not asked: %s' % e, flush=True)
     ui = buttons.Ui(poweroff=None if args.preview else poweroff)
     board, board_at = {}, -1e9                    # the battery clock module (rtc.board_status)
+    worded = object()                              # the Language tab's words last handed to words.use
     net = netinfo.NetInfo().start()
     dark, note = False, None                       # Backlight Off/On from a button; a moment's message
     while True:
@@ -281,6 +283,9 @@ def main():
             if w and w.get('station'):
                 w = dict(w, today=past.today(local), month=past.month(local),
                          local_alerts=mine.check(st, now, time.time(), past) if clock.known() else [])
+            if now.get('words') is not worded:
+                worded = now.get('words')
+                words.use(worded)
             if t - board_at >= 60:
                 board_at = t
                 try:

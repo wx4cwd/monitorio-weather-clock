@@ -16,6 +16,7 @@ from datetime import datetime
 
 from . import light as lit
 from .screens import WIDTH, center, clock_time, time_text, _day, _deg, _num
+from .words import say, day as day_name, month as month_name
 
 EMPTY = [0] * 8
 BELL = [0b00100, 0b01110, 0b01110, 0b01110, 0b11111, 0b00000, 0b00100, 0]
@@ -66,7 +67,8 @@ def wave_glyphs(t):
     return [BELL, l1, l2, r1, r2, EMPTY, EMPTY, EMPTY]
 
 
-WAKE_LINE = '\x01\x02\x00 Wake Up \x00\x03\x04'
+def wake_line():
+    return '\x01\x02\x00 %s \x00\x03\x04' % say('al.wake')
 
 
 # --- the backlight for each screen -----------------------------------------------
@@ -124,7 +126,7 @@ def ringing(now, cfg, t, alert_light=None):
     warning's or an emergency's color outranks the alarm's light."""
     return (center(time_text(now, '12h_seconds' if (cfg.get('time_format') or '12h').startswith('12h')
                              else '24h_seconds')),
-            center(WAKE_LINE), alert_light or ring_light(cfg), wave_glyphs(t))
+            center(wake_line()), alert_light or ring_light(cfg), wave_glyphs(t))
 
 
 def snoozed(now, cfg, until):
@@ -132,11 +134,12 @@ def snoozed(now, cfg, until):
     when it rings again below."""
     fmt = cfg.get('time_format') or '12h'
     top = C_ZZ + center(time_text(now, fmt))[1:WIDTH - 1].ljust(WIDTH - 2) + C_ZZ
-    return top, center('Until ' + clock_time(until, fmt)), snooze_light(cfg), NOTE_GLYPHS
+    return top, center(say('al.until', time=clock_time(until, fmt))), snooze_light(cfg), NOTE_GLYPHS
 
 
 def days_word(cfg):
-    return {'every': 'Daily', 'weekdays': 'Weekdays', 'weekends': 'Weekends'}.get(cfg.get('alarm_days') or 'every', '')
+    k = {'every': 'al.daily', 'weekdays': 'al.weekdays', 'weekends': 'al.weekends'}.get(cfg.get('alarm_days') or 'every')
+    return say(k) if k else ''
 
 
 def alarm_on_lines(cfg, now):
@@ -144,7 +147,7 @@ def alarm_on_lines(cfg, now):
     h, m = (int(x) for x in (cfg.get('alarm_time') or '6:30').split(':'))
     at = clock_time(now.replace(hour=h, minute=m, second=0, microsecond=0), fmt)
     line = '%s %s' % (at, days_word(cfg))
-    return C_BELL + ' Alarm On', line if len(line) <= WIDTH else at
+    return C_BELL + ' ' + say('al.on'), line if len(line) <= WIDTH else at
 
 
 def good_morning(now, cfg, outlook):
@@ -152,12 +155,12 @@ def good_morning(now, cfg, outlook):
     day = _day(outlook, now.date()) if outlook else None
     if day and day.get('high_f') is not None and day.get('low_f') is not None:
         hi, lo = _num(day['high_f']), _num(day['low_f'])
-        bottom = 'High %s Low %s' % (_deg(hi), _deg(lo))
+        bottom = say('al.hilo', hi=_deg(hi), lo=_deg(lo))
         if len(bottom) > WIDTH:
-            bottom = 'High %d Low %d' % (hi, lo)
+            bottom = say('al.hilo', hi=hi, lo=lo)
     else:
-        bottom = now.strftime('%a %b ') + str(now.day)
-    return center(C_SUN + ' Good Morning'), center(bottom), normal_light(cfg), NOTE_GLYPHS
+        bottom = '%s %s %d' % (day_name(now), month_name(now), now.day)
+    return center(C_SUN + ' ' + say('al.morning')), center(bottom), normal_light(cfg), NOTE_GLYPHS
 
 
 # --- while the button is held -----------------------------------------------------
@@ -166,14 +169,14 @@ def hold_screen(held, label, cfg, light):
     """Release to / what letting go will do, from 2 seconds; from 5, the
     count down to Shut Down with a bar filling the bottom line."""
     if held < LONG:
-        return center('Release to'), center(label), light, NOTE_GLYPHS
+        return center(say('b.release')), center(label), light, NOTE_GLYPHS
     left = max(0, int(OFF - held + 0.999))
     bar = BLOCK * min(WIDTH, int((held - LONG) / (OFF - LONG) * WIDTH + 0.5))
-    return C_POWER + ' Shut Down in %d' % left, bar, shutdown_light(cfg), NOTE_GLYPHS
+    return C_POWER + ' ' + say('b.offin', n=left), bar, shutdown_light(cfg), NOTE_GLYPHS
 
 
 def shut_down_screen(cfg):
-    return center('Shut Down'), center('Safe to Unplug'), shutdown_light(cfg), NOTE_GLYPHS
+    return center(say('stop.off')), center(say('stop.off2')), shutdown_light(cfg), NOTE_GLYPHS
 
 
 # --- the Network screen --------------------------------------------------------------
@@ -221,22 +224,22 @@ def network_pages(info, cfg):
     and network name under its signal, then Ethernet's address."""
     host = info.get('host') or 'Weather Clock'
     wifi, wired = info.get('wifi'), info.get('wired')
-    first = (wifi or wired or {}).get('ip') or 'No Network'
+    first = (wifi or wired or {}).get('ip') or say('n.none')
     pages = [(center(host), center(first), 3.0)]
     if wifi:
         how, rssi = cfg.get('network_signal') or 'bars', wifi.get('rssi')
         if how == 'percent' and rssi is not None:
-            top = ('\x02\x03 Wi-Fi'.ljust(WIDTH - 4) + ('%d%%' % percent_for(rssi)).rjust(4))
+            top = ('\x02\x03 ' + say('n.wifi')).ljust(WIDTH - 4)[:WIDTH - 4] + ('%d%%' % percent_for(rssi)).rjust(4)
         elif how == 'rssi' and rssi is not None:
-            top = ('\x02\x03 Wi-Fi'.ljust(WIDTH - 7) + ('%d dBm' % rssi).rjust(7))
+            top = ('\x02\x03 ' + say('n.wifi')).ljust(WIDTH - 7)[:WIDTH - 7] + ('%d dBm' % rssi).rjust(7)
         else:
-            top = center('Wi-Fi \x00\x01')
+            top = center(say('n.wifi') + ' \x00\x01')
         ssid = wifi.get('ssid') or ''
         pages.append((top, center(wifi.get('ip') or ''), 3.0))
         if ssid:
             pages.append((top, ssid, 2 * REST + (len(ssid) - WIDTH) * STEP if len(ssid) > WIDTH else 3.0))
     if wired:
-        pages.append((center('\x04 Ethernet'), center(wired.get('ip') or ''), 3.0))
+        pages.append((center('\x04 ' + say('n.ethernet')), center(wired.get('ip') or ''), 3.0))
     return pages
 
 

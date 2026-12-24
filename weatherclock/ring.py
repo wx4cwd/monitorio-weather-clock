@@ -70,7 +70,8 @@ class Ring:
         if self._clock() >= until:
             self._test = None
             return w
-        test = {'event': 'Test ' + TEST_EVENTS[tier], 'tier': tier, 'test': True,
+        from .words import say
+        test = {'event': say('a.test', event=TEST_EVENTS[tier]), 'tier': tier, 'test': True,
                 'ends': datetime.fromtimestamp(ends, timezone.utc).isoformat()}
         base = dict(w) if w else {'status': 'offline'}
         top = max([base.get('highest_tier') or 'none', tier], key=lambda x: screens.TIER_RANK.get(x, 0))

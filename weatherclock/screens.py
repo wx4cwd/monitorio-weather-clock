@@ -27,6 +27,7 @@ import re
 from datetime import datetime, timedelta
 
 from . import bigdigits, icons, readings
+from .words import say, day as day_name, month as month_name
 from . import light as lit
 
 WIDTH = 16
@@ -138,20 +139,20 @@ def time_text(now, fmt='12h_seconds'):
     if fmt.endswith('seconds'):
         t += ':%02d' % now.second
     if not fmt.startswith('24h'):
-        t += ' AM' if now.hour < 12 else ' PM'
+        t += ' ' + say('time.am' if now.hour < 12 else 'time.pm')
     return t
 
 
 def date_text(now, fmt='dow_mdy'):
-    day = now.strftime('%a')
+    day = day_name(now)
     if fmt == 'dow_mdy_zero':
         return '%s %02d/%02d/%d' % (day, now.month, now.day, now.year)
     if fmt == 'long':
         # "Wednesday, Dec 30" is 17: the one case that drops the comma
-        text = '%s, %s %d' % (now.strftime('%A'), now.strftime('%b'), now.day)
+        text = '%s, %s %d' % (day_name(now, True), month_name(now), now.day)
         return text if len(text) <= WIDTH else text.replace(',', '', 1)
     if fmt == 'short':
-        return '%s %s %d' % (day, now.strftime('%b'), now.day)
+        return '%s %s %d' % (day, month_name(now), now.day)
     if fmt == 'mdy':
         return '%d/%d/%d' % (now.month, now.day, now.year)
     return '%s %d/%d/%d' % (day, now.month, now.day, now.year)
@@ -166,7 +167,7 @@ def fit(text):
 def clock_line(now, h24=False):
     """'Sat 12/20  12:56p'. Numeric month on purpose: "Sat Dec 20 12:56p" is
     17 characters, one too many, at the very time of day people look most."""
-    date = '%s %d/%d' % (now.strftime('%a'), now.month, now.day)
+    date = '%s %d/%d' % (day_name(now), now.month, now.day)
     if h24:
         t = '%d:%02d' % (now.hour, now.minute)
     else:
@@ -198,54 +199,54 @@ def reading_pages(w, cfg=None):
                  for k in readings.order(cfg) for ln in readings.lines_for(k, w['station'], w, cfg)]
         if w.get('status') == 'stale' and cfg['station_warnings']:
             age = w['station'].get('age_seconds')
-            pages.append('Old: %d min' % _num(age / 60) if age else 'Readings old')
-        return pages or ['No readings']
+            pages.append(say('w.oldmin', n=_num(age / 60)) if age else say('w.old'))
+        return pages or [say('w.none')]
     if w is not None and w.get('status') == 'loading':
-        return ['Loading weather']
+        return [say('w.loading')]
     if w is None or w.get('station') is None:
-        return ['Weather offline']
+        return [say('w.offline')]
     if w.get('status') == 'down':
-        return ['Station offline']
+        return [say('w.stoff')]
     s = w['station']
     pages = []
     t, feels = _num(s.get('temperature_f')), _num(s.get('feels_like_f'))
     if t is not None:
         if feels is not None and feels != t:
-            pages.append('%d°F feels %d°' % (t, feels))
+            pages.append('%d°F %s %d°' % (t, say('r.feels'), feels))
         else:
             pages.append('%d°F' % t)
     wind, gust = s.get('wind_mph'), s.get('wind_gust_mph')
     if wind is not None:
         if wind < 1:                 # the website's rule: under 1 mph is calm
-            pages.append('Wind calm')
+            pages.append(say('r.windcalm'))
         else:
-            p = 'Wind %s %d' % (s.get('wind_from') or '', _num(wind))
+            p = '%s %s %d' % (say('r.wind'), s.get('wind_from') or '', _num(wind))
             if gust and _num(gust) > _num(wind):
-                p += ' g%d' % _num(gust)
+                p += ' %s%d' % (say('r.gust'), _num(gust))
             pages.append(' '.join(p.split()))
     hum, dew = _num(s.get('humidity_pct')), _num(s.get('dew_point_f'))
     if hum is not None:
-        pages.append('Hum %d%%' % hum + (' Dew %d°' % dew if dew is not None else ''))
+        pages.append('%s %d%%' % (say('r.humshort'), hum) + (' %s %d°' % (say('r.dewshort'), dew) if dew is not None else ''))
     rain, rate = s.get('rain_today_in'), s.get('rain_rate_in_hr')
     if rain is not None:
-        p = 'Rain %.2f"' % rain
+        p = '%s %.2f"' % (say('r.rain'), rain)
         if rate:
             p += ' %.2f/h' % rate
         pages.append(p)
     pr, trend = s.get('pressure_in_hg'), s.get('pressure_trend')
     if pr is not None:
-        pages.append(('%.2f %s' % (pr, trend or '')).strip())
+        pages.append(('%.2f %s' % (pr, readings.trend_word(trend))).strip())
     if w.get('status') == 'stale':
         age = s.get('age_seconds')
-        pages.append('Old: %d min' % _num(age / 60) if age else 'Readings old')
-    return pages or ['No readings']
+        pages.append(say('w.oldmin', n=_num(age / 60)) if age else say('w.old'))
+    return pages or [say('w.none')]
 
 
 def clock_time(dt, fmt='12h_seconds'):
     """'4:45 PM', or '16:45' when the clock is set to 24-hour."""
     if fmt.startswith('24h'):
         return '%d:%02d' % (dt.hour, dt.minute)
-    return '%d:%02d %s' % (dt.hour % 12 or 12, dt.minute, 'AM' if dt.hour < 12 else 'PM')
+    return '%d:%02d %s' % (dt.hour % 12 or 12, dt.minute, say('time.am' if dt.hour < 12 else 'time.pm'))
 
 
 def when(value, now):
@@ -272,7 +273,7 @@ def until_text(ends, now, fmt='12h_seconds'):
     ref = now if now.tzinfo or end.tzinfo is None else now.replace(tzinfo=end.tzinfo)
     if end <= ref:
         return ''
-    day = '' if end.date() == ref.date() else end.strftime('%a') + ' '
+    day = '' if end.date() == ref.date() else day_name(end) + ' '
     return ' until %s%s' % (day, clock_time(end, fmt))
 
 
@@ -312,7 +313,9 @@ PAGE_HOLD = 8
 
 _CLOCK = re.compile(r'\d{1,2}:\d{2}(:\d{2})?$')
 _AMPM = {'AM', 'PM', 'A.M.', 'P.M.', 'am', 'pm'}
-_DAYS = {'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Today', 'Tomorrow'}
+def _day_words():
+    """The day names as worded now (Language tab), which keep a time with them."""
+    return {say('day.' + d) for d in ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')} | {say('today'), say('tomorrow')}
 
 
 def _units(text):
@@ -322,7 +325,7 @@ def _units(text):
     out, i = [], 0
     while i < len(words):
         unit, j = [words[i]], i + 1
-        if words[i] in _DAYS and j < len(words) and _CLOCK.match(words[j]):
+        if words[i] in _day_words() and j < len(words) and _CLOCK.match(words[j]):
             unit.append(words[j])
             j += 1
         if _CLOCK.match(unit[-1]) and j < len(words) and words[j].rstrip('.,;') in _AMPM:
@@ -464,7 +467,7 @@ def time_seconds(now, h24=False, style='rounded'):
     top, bottom = bigdigits.big('%02d' % now.second, 1, style)
     left = WIDTH - len(top)
     clock = clock_line(now, h24).split()[-1]
-    day = '%s %d' % (now.strftime('%a'), now.day)
+    day = '%s %d' % (day_name(now), now.day)
     return clock[:left].ljust(left) + top, day[:left].ljust(left) + bottom
 
 
@@ -483,7 +486,7 @@ def time_temp(now, w, h24=False, style='rounded'):
     top, bottom = top + '°', bottom + ' '
     left = WIDTH - len(top)
     clock = clock_line(now, h24).split()[-1]    # "12:56p"
-    day = '%s %d' % (now.strftime('%a'), now.day)
+    day = '%s %d' % (day_name(now), now.day)
     return (clock[:left].ljust(left) + top, day[:left].ljust(left) + bottom)
 
 
@@ -505,21 +508,21 @@ def weather_screens(w, pic='', cfg=None):
     temperature when a form of the line has room for it."""
     cfg = dict(DEFAULTS, **(cfg or {}))
     if w is not None and w.get('status') == 'loading':
-        return [('Weather', 'Loading')]
+        return [(say('w.weather'), say('w.loading2'))]
     if w is None or w.get('station') is None:
-        return [('Weather', 'offline')]
+        return [(say('w.weather'), say('w.offline2'))]
     if w.get('status') == 'down':
-        return [('Weather station', 'not reporting')]
+        return [(say('w.station'), say('w.notrep'))]
     s = w['station']
     out = readings.screens(s, w, cfg, pic)
     if cfg['station_warnings']:
         if w.get('status') == 'stale':
             age = s.get('age_seconds')
-            out.append(('Readings are', '%d minutes old' % _num(age / 60) if age else 'old'))
+            out.append((say('w.are'), say('w.minold', n=_num(age / 60)) if age else say('w.old2')))
         if s.get('battery_low'):
-            out.append(('Station battery', 'low'))
+            out.append((say('w.battery'), say('w.low')))
     out = [(a, b) for a, b in out if a or b]
-    return out or [('No readings', '')]
+    return out or [(say('w.none'), '')]
 
 
 def _deg(n):
@@ -544,7 +547,7 @@ def forecast_screens(outlook, now, pictures=True, days=2, rain_min=0):
         d = today + timedelta(days=i)
         if d == today and now.hour >= 15:
             continue
-        name = 'Today' if d == today else d.strftime('%a')
+        name = say('today') if d == today else day_name(d)
         day = _day(outlook, d)
         if not day or day.get('high_f') is None or day.get('low_f') is None:
             continue
@@ -559,7 +562,7 @@ def forecast_screens(outlook, now, pictures=True, days=2, rain_min=0):
                 top = text
                 break
         rain = day.get('rain_pct')
-        bottom = 'Rain chance %d%%' % _num(rain) if rain is not None and rain >= (rain_min or 0) else None
+        bottom = say('f.rain', n=_num(rain)) if rain is not None and rain >= (rain_min or 0) else None
         out.append((top, bottom))
     return out
 
@@ -576,7 +579,7 @@ def sun_screen(outlook, now, fmt='12h_seconds'):
         ref = now if sets.tzinfo is None or now.tzinfo else now.replace(tzinfo=sets.tzinfo)
         if d == now.date() and sets <= ref:
             continue
-        return ('Sunrise ' + clock_time(rise, fmt), 'Sunset ' + clock_time(sets, fmt))
+        return (say('f.sunrise', time=clock_time(rise, fmt)), say('f.sunset', time=clock_time(sets, fmt)))
     return None
 
 
@@ -598,7 +601,7 @@ def lights_screens(lights, now, cfg):
     away = lights.get('away') and cfg.get('lights_away', True)
     if n == 0 and not away and cfg.get('lights_hide_off'):
         return []
-    top = 'Away mode' if away else ('Lights all off' if n == 0 else 'Lights: %d on' % n)
+    top = say('l.away') if away else (say('l.alloff') if n == 0 else say('l.on', n=n))
     nxt = lights.get('next') or {}
     at = when(nxt.get('at'), now)
     show_next = cfg.get('lights_next', 'always')
@@ -609,9 +612,9 @@ def lights_screens(lights, now, cfg):
     out = [(top, bottom)]
     names = [x for x in lights.get('names') or [] if x][:cfg.get('lights_names') or 0]
     if n and names:
-        out.append(('Lights on', ', '.join(names)))
+        out.append((say('l.lightson'), ', '.join(names)))
     if lights_late(lights, now, cfg):
-        out.append(('%d light%s' % (n, '' if n == 1 else 's'), 'still on'))
+        out.append((say('l.one' if n == 1 else 'l.many', n=n), say('l.still')))
     return out
 
 
@@ -622,7 +625,7 @@ def lights_screen(lights, now, fmt='12h_seconds'):
 
 def moon_screen(now):
     name, lit = readings.moon(now.timestamp())
-    return (name.capitalize() if len(name) <= WIDTH else name, 'Moon %d%% lit' % lit)
+    return (name, say('moon.lit', n=lit))
 
 
 def extra_screens(now, cfg, outlook, lights, kinds=False):
@@ -717,8 +720,8 @@ def _time_date(now, w, cfg, t, tier, outlook=None, lights=None, rotation=None):
     weather = [(sc, 'weather') for sc in weather_screens(w, pic if w and w.get('status') == 'live' else '', cfg)]
     screens = [(None, 'clock')] + weather + extra_screens(now, cfg, outlook, lights, kinds=True)
     if tier == 'unknown' and w is not None:
-        screens.insert(1, (("Can't check", 'for alerts'), 'weather'))
-    shown = ('Alert', alert)
+        screens.insert(1, ((say('w.cant'), say('w.foralerts')), 'weather'))
+    shown = (say('w.alert'), alert)
     if alert:
         screens.insert(1, (shown, 'weather'))
     lengths = [cfg['time_seconds'] if s is None
@@ -770,17 +773,15 @@ def _alert(light, tier):
     return light
 
 
-SETUP = (('Weather clock', 'needs your town'), ('Open in browser:', None))
 
 
 def setup_frame(address, t, calm='white'):
     """A new box with no town and no feed: where to go to set one. The
     address is the box's own (or 'No network' when it has none)."""
-    top, bottom = SETUP[int(t // 4) % 2]
+    top, bottom = ((say('setup.top'), say('setup.bottom')), (say('setup.open'), None))[int(t // 4) % 2]
     return center(top), center(bottom or address), ('white' if calm == 'off' else calm)
 
 
-UNSET = ('Setting the time', 'Needs internet')
 
 
 def unset_frame(w, cfg, t, tier):
@@ -789,13 +790,13 @@ def unset_frame(w, cfg, t, tier):
     screens still take turns, because an alert matters more than the hour."""
     alert = alert_text(w) if tier not in ('unknown', 'none') else None
     if alert and TIER_RANK[tier] >= TIER_RANK['warning']:
-        return center(UNSET[0]), long_line(alert, t, cfg)
+        return center(say('unset.top')), long_line(alert, t, cfg)
     # No time to keep on line 1 yet, so the readings show in pairs.
     style = 'pairs' if cfg.get('weather_style') == 'with_time' else cfg.get('weather_style')
-    screens = [UNSET] + weather_screens(w, '', dict(cfg, weather_style=style))
+    screens = [(say('unset.top'), say('unset.bottom'))] + weather_screens(w, '', dict(cfg, weather_style=style))
     if alert:
         first = (w.get('alerts') or [{}])[0]
-        screens.insert(1, ('Alert', first.get('event') or alert))
+        screens.insert(1, (say('w.alert'), first.get('event') or alert))
     lengths = [cfg['time_seconds']] + [cfg['weather_seconds']] * (len(screens) - 1)
     at = t % sum(lengths)
     for sc, n in zip(screens, lengths):
@@ -861,7 +862,7 @@ def frame(now, w, settings=None, t=None, time_known=True, outlook=None, lights=N
     line1 = clock_line(now, cfg['clock_24h'])
     pages = reading_pages(w, cfg)
     if tier == 'unknown' and w is not None and w.get('station') is not None:
-        pages = pages + ['No alert check']
+        pages = pages + [say('w.noalert')]
     alert = alert_text(w, now, cfg['time_format']) if tier not in ('unknown', 'none') else None
     for top, bottom in extra_screens(now, dict(cfg, show_icons=False), outlook, lights):
         pages += [p for p in (top, bottom) if p and len(p) <= WIDTH]

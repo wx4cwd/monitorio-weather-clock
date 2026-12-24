@@ -379,6 +379,23 @@ beside the driver, like `i2cget -f`) to catch a module set to stop on battery
 Warnings turns it off. What it remembers is in
 `/var/lib/weather-clock/clock-board.json`.
 
+## Your own words, or another language
+
+The settings page's **Language** tab lists every phrase the screen shows,
+grouped by screen (days and months, readings, the alarm, the button, the
+Network screen and so on), each with a box. Type over a phrase to reword it;
+an empty box keeps the original. Words in curly brackets, like `{time}`, are
+where the clock puts a value, and may be moved anywhere in the phrase or left
+out, but not renamed. The count beside each box is the phrase's length with a
+sample value against the screen's 16 characters, and it says **Shows ?** for
+a character the screen does not have: its character set has no accented
+letters.
+
+**Export Language File** downloads only the phrases changed, with the
+language's name, as `weather-clock-words-<name>.json`; **Import Language
+File** loads one into the boxes (press Save to use it). Alert names such as
+Tornado Warning come from the weather service and are not on the list.
+
 ## Network cable plugged in late
 
 The Orange Pi One's network port cannot start with no cable in, and Linux
