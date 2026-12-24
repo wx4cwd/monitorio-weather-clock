@@ -244,7 +244,8 @@ ring_x   = -29;                      // guide ring for the paperclip, short of t
 hook_y = [yi1 - 2 - hook_w, yi1 - 2];
 hook_z0 = 2.6;                       // the tab's bottom
 
-feet = [[X0 + 9, 9], [X1 - 9, 9], [X0 + 9, D - 9], [X1 - 9, D - 9]];
+// where the bumpers go: in from the corners, clear of the three screw heads
+feet = [[X0 + 16, 9], [X1 - 16, 9], [X0 + 16, D - 9], [X1 - 16, D - 9]];
 
 // ---------- helpers ----------
 module csk4(len = 10) {   // 82 deg countersink, head at z = 0 facing -Z, shank going +Z
@@ -538,7 +539,8 @@ assert(lcd_low_z > wall + 0.5, "screen hits the floor: raise lcd_u0");
 assert(rtc_x0 + rtc_in[0] + rtc_finger_t < power_at[0] - 1, "clock pocket hits the Pi's power button: widen W_in");
 assert(power_at[2] - power_hole / 2 - 1.2 > rtc_pcb_top + 0.4, "power guide ring hits the clock module");
 assert(rtc_y1 + 1 < pillars[2][1] - pillar_d / 2, "clock pocket hits the back left pillar");
-assert(min([for (f = feet) norm([f[0] - rtc_led_x, f[1] - rtc_led_y])]) > (foot_d + rtc_led_d) / 2 + 1, "clock LED hole cuts a foot pocket");
+assert(min([for (f = feet) norm([f[0] - rtc_led_x, f[1] - rtc_led_y])]) > (foot_d + rtc_led_d) / 2 + 1, "clock LED hole sits under a foot");
+assert(min([for (f = feet, p = pillars) norm([f[0] - p[0], f[1] - p[1]])]) > (foot_d + s4_head) / 2 + 1, "a foot covers a screw head");
 assert(power_at[1] + power_hole / 2 < pillars[2][1] - pillar_d / 2, "power hole cuts the back left pillar");
 // the screen's harness plug, its top back corner (the plug model below)
 plug_u = lcd_u0 + lcd_pcb[1] - 2.5 + 1.3;

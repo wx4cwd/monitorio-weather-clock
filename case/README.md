@@ -45,6 +45,7 @@ as power input".
 | `stl/shell_button.stl` | The same top with a hole for the 16 mm button. Print this one instead of `shell.stl` if you want the button. |
 | `stl/fit_test.stl` | Only the back and right walls with the Pi's standoffs. **Print this first.** |
 | `stl/speaker_test.stl` | A square of the lid with only the speaker's holder on it, about 15 minutes. Print it to try the speaker's click before the shell. |
+| `screw_guide.pdf` | Which screw goes where, with pictures: a page to print and keep by the bench. |
 | `previews/` | The pictures on this page. `section.png` is a cut through the speaker, `clip.png` the clock module's clip, `clock_led.png` where its LED hole is, `wifi.png` the Wi-Fi dongle, `speaker.png` the lid from underneath with the speaker, `speaker_test.png` the test piece, `window_ribs.png` the window's snap-off ribs, `button.png` the button. |
 
 ## Print the fit test first
@@ -129,7 +130,8 @@ overtighten them.
    straight down. Its notches drop over the ports, and the tab in the back right corner
    clicks into the tray.
 7. **Screw it shut.** Turn it over and fit the three flat head screws. Stick the four
-   bumpers on near the corners, clear of the screw heads and the small LED hole.
+   bumpers on about 16 mm in from the sides, clear of the screw heads and the small LED
+   hole. `screw_guide.pdf` shows where each screw and foot goes.
 
 To open it again, take out the three screws, then put a small flat screwdriver under the
 tab at the back right corner and ease it outward as you lift the shell.
