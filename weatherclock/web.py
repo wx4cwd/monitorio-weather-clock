@@ -501,6 +501,23 @@ button.play.onclock .i { width: 16px; height: 16px; fill: none; stroke: currentC
 .tuner { display: grid; gap: 10px; margin: 0 16px 14px; padding: 12px; border: 1px solid var(--line);
          border-radius: 11px; background: var(--bg); }
 .tuner[hidden] { display: none; }
+.ts-range { width: 150px; accent-color: var(--acc); }
+.ts-num { width: 86px; text-align: right; font-variant-numeric: tabular-nums; }
+.unit, .ts-out { color: var(--dim); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.ts-out { min-width: 38px; text-align: right; }
+.ts-now { padding: 0 16px 10px; font-weight: 600; font-variant-numeric: tabular-nums; min-height: 1.4em; }
+.ts-now:empty { display: none; }
+#ts-chips:empty { display: none; }
+#ts-chips button { font-variant-numeric: tabular-nums; }
+#ts-chips button.on { background: var(--acc); border-color: var(--acc); color: var(--on-acc); }
+.ts-gain { margin: 0 16px 14px; border-top: 1px solid var(--line); padding-top: 10px; font-size: 13.5px; }
+.ts-gain summary { cursor: pointer; font-weight: 500; }
+.ts-gain p { color: var(--dim); margin: 8px 0; }
+.ts-gain table { width: 100%; border-collapse: collapse; }
+.ts-gain th, .ts-gain td { text-align: left; padding: 6px 0; border-top: 1px solid var(--line); }
+.ts-gain th { color: var(--dim); font-weight: 500; }
+.ts-gain td:last-child, .ts-gain th:last-child { text-align: right; }
+@media (max-width: 560px) { .ts-range { width: 100px; } }
 .tn-head { display: flex; gap: 12px; align-items: center; }
 .tn-head small { display: block; color: var(--dim); font-size: 12.5px; }
 .tn-swatch { width: 52px; height: 34px; border-radius: 8px; flex: none; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
@@ -882,6 +899,106 @@ document.querySelectorAll('[data-test-alert]').forEach(b => b.addEventListener('
   testOnClock('/test/alert', [['tier', b.dataset.testAlert]], 'Test ' + b.textContent.trim().toLowerCase() + ' on the clock')));
 document.querySelectorAll('[data-test-stop]').forEach(b => b.addEventListener('click', () =>
   testOnClock('/sound/stop', [], 'Stopped')));
+// The Sound Tester: tones, sweeps and steps on the clock, and what is playing now.
+const tsBox = document.getElementById('ts-play');
+if (tsBox) {
+  const $ = id => document.getElementById(id);
+  const pick = n => (document.querySelector('input[name="' + n + '"]:checked') || {}).value;
+  const LO = 50, HI = 12000;
+  const toR = hz => Math.round(1000 * Math.log(hz / LO) / Math.log(HI / LO));
+  const toHz = r => Math.round(LO * Math.pow(HI / LO, r / 1000));
+  const fmt = hz => Math.round(hz).toLocaleString('en-US') + ' Hz';
+  const hzBox = $('ts-hz'), hzRange = $('ts-hz-r'), vol = $('ts-vol'), now = $('ts-now'), chips = $('ts-chips');
+  hzRange.value = toR(+hzBox.value);
+  hzRange.addEventListener('input', () => { hzBox.value = toHz(+hzRange.value); });
+  hzBox.addEventListener('change', () => {
+    hzBox.value = Math.min(HI, Math.max(LO, Math.round(+hzBox.value || 1000)));
+    hzRange.value = toR(+hzBox.value);
+  });
+  const volShow = () => { $('ts-vol-o').textContent = vol.value + '%'; };
+  vol.addEventListener('input', volShow);
+  const showMode = () => {
+    const m = pick('ts-mode');
+    document.querySelectorAll('[data-ts]').forEach(d => { d.hidden = !d.dataset.ts.split(' ').includes(m); });
+  };
+  document.querySelectorAll('input[name="ts-mode"]').forEach(r => r.addEventListener('change', showMode));
+  let timers = [], frame = 0;
+  const quiet = () => {
+    timers.forEach(clearTimeout); timers = []; cancelAnimationFrame(frame);
+    chips.querySelectorAll('button.on').forEach(b => b.classList.remove('on'));
+  };
+  // Walk the schedule the clock answered with, so the page names the pitch
+  // the speaker is playing as it plays it.
+  function follow(schedule, played, stepChips) {
+    quiet();
+    const start = performance.now();
+    let at = 0;
+    const total = schedule.reduce((t, s) => t + s[2], 0);
+    const capped = played < +vol.value ? ' at ' + played + "% (the amp's most)" : '';
+    schedule.forEach(([a, b, ms], i) => {
+      const t0 = at;
+      timers.push(setTimeout(() => {
+        chips.querySelectorAll('button.on').forEach(c => c.classList.remove('on'));
+        if (!a) return;
+        const chip = stepChips && chips.querySelector('[data-hz="' + Math.round(a) + '"]');
+        if (chip) chip.classList.add('on');
+        if (a === b) { now.textContent = 'Playing ' + fmt(a) + capped; return; }
+        const tick = () => {
+          const k = Math.min(1, (performance.now() - start - t0) / ms);
+          now.textContent = 'Playing ' + fmt(a * Math.pow(b / a, k)) + capped;
+          if (k < 1) frame = requestAnimationFrame(tick);
+        };
+        tick();
+      }, t0));
+      at += ms;
+    });
+    timers.push(setTimeout(() => { quiet(); now.textContent = 'Done'; }, total + 50));
+  }
+  async function play(pairs, stepChips) {
+    tsBox.disabled = true;
+    now.textContent = 'Starting…';
+    try {
+      const r = await fetch('/sound/test', {method: 'POST', body: new URLSearchParams(pairs)});
+      const t = await r.json();
+      if (!r.ok) { now.textContent = ''; toast(false, t.error); return; }
+      if (stepChips) {
+        chips.innerHTML = '';
+        t.schedule.filter(s => s[0]).forEach(s => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.dataset.hz = Math.round(s[0]); b.textContent = fmt(s[0]);
+          b.title = 'Play this pitch again';
+          chips.appendChild(b);
+        });
+      }
+      follow(t.schedule, t.volume, true);
+    } catch (e) { now.textContent = ''; toast(false, 'Not sent'); }
+    finally { tsBox.disabled = false; }
+  }
+  const common = () => [['wave', pick('ts-wave')], ['volume', vol.value],
+                        ['use', $('ts-use') ? $('ts-use').value : 'alerts']];
+  tsBox.addEventListener('click', () => {
+    const m = pick('ts-mode');
+    const pairs = common().concat([['mode', m]]);
+    if (m === 'tone') pairs.push(['hz', hzBox.value]);
+    else pairs.push(['from', $('ts-from').value], ['to', $('ts-to').value]);
+    if (m === 'steps') pairs.push(['steps', $('ts-steps').value]);
+    else pairs.push(['seconds', $('ts-seconds').value], ['bursts', $('ts-bursts').checked ? '1' : '0']);
+    if (m !== 'steps') chips.innerHTML = '';
+    play(pairs, m === 'steps');
+  });
+  // A pitch from Step Through, again, as one tone of the chosen length.
+  chips.addEventListener('click', ev => {
+    const b = ev.target.closest('button[data-hz]');
+    if (!b) return;
+    hzBox.value = b.dataset.hz; hzRange.value = toR(+b.dataset.hz);
+    play(common().concat([['mode', 'tone'], ['hz', b.dataset.hz], ['seconds', $('ts-seconds').value],
+                          ['bursts', $('ts-bursts').checked ? '1' : '0']]), false);
+  });
+  $('ts-stop').addEventListener('click', async () => {
+    quiet(); now.textContent = '';
+    try { await fetch('/sound/stop', {method: 'POST'}); } catch (e) {}
+  });
+}
 // The Color Tuner: the picked color on the clock, live as its sliders move.
 const tunerBox = document.getElementById('tuner');
 if (tunerBox) {
@@ -1583,6 +1700,75 @@ def sound_picker(key, current, use='alerts'):
     return '<div class="sounds" role="radiogroup" aria-label="%s">%s</div>' % (e(LABELS[key]), ''.join(rows))
 
 
+TESTER_TIP = ('Plays short test sounds on the clock so you can hear where its speaker is loudest. Nothing '
+              'here is saved. A pin speaker plays every wave as a square wave. Each wave '
+              'is held to the same power as a sine wave, so the loudest wave at a volume is the one that suits '
+              'the speaker best, not the one that draws the most from the amp. Step Through plays a beep at each '
+              'pitch and shows which one is playing; tap a pitch afterward to hear it again. No test sound '
+              'lasts longer than 3 seconds of tone, to keep the board and speaker cool.')
+
+GAIN_ROWS = (('Not connected (as wired now)', '9 dB'), ('GND', '12 dB'), ('100k resistor to GND', '15 dB'),
+             ('VIN', '6 dB'), ('100k resistor to VIN', '3 dB'))
+
+
+def tester(current):
+    """The Sound Tester: tones, sweeps and steps on the clock's speaker at
+    any volume, to find what the speaker in its case does best."""
+    q, tipbox = _q('sound_tester', TESTER_TIP, help_mode(current), 'Sound Tester')
+
+    def row(ic, label, ctl, sub='', mark=''):
+        return ('<div class="row"><span class="ic">%s</span><div class="t"><div>%s%s</div>%s</div>'
+                '<span class="ctl">%s</span></div>' % (icon(ic), e(label), mark,
+                                                       '<small>%s</small>' % e(sub) if sub else '', ctl))
+
+    def seg(name, opts, have):
+        return '<span class="seg">%s</span>' % ''.join(
+            '<label><input type="radio" name="%s" value="%s"%s aria-label="%s"><span>%s</span></label>'
+            % (name, v, ' checked' if v == have else '', e(n), e(n)) for v, n in opts)
+
+    def hz(id_, value, label):
+        return ('<input type="number" id="%s" min="%d" max="%d" step="1" value="%d" aria-label="%s" '
+                'class="ts-num"><span class="unit">Hz</span>' % (id_, sound.TEST_HZ[0], sound.TEST_HZ[1], value,
+                                                                  e(label)))
+
+    alarm_own = (current.get('alarm_out') or 'same') != 'same'
+    volume = int(current.get('sound_volume') or 100)
+    lengths = ''.join('<option value="%g"%s>%g s</option>' % (v / 2, ' selected' if v == 3 else '', v / 2)
+                      for v in range(1, 7))
+    counts = ''.join('<option value="%d"%s>%d</option>' % (v, ' selected' if v == 12 else '', v)
+                     for v in (4, 6, 8, 10, 12, 16))
+    gain = ''.join('<tr><td>%s</td><td>%s</td></tr>' % (e(a), e(b)) for a, b in GAIN_ROWS)
+    body = (
+        ('<div>%s</div>' % row('sound', 'Play Through', '<select id="ts-use" aria-label="Play through">'
+                                 '<option value="alerts">Alert Speaker</option><option value="alarm">Alarm Speaker'
+                                 '</option></select>') if alarm_own else '')
+        + row('list', 'Play', seg('ts-mode', sound.TEST_MODES, 'tone'), mark=q) + tipbox
+        + row('note', 'Wave', seg('ts-wave', sound.TEST_WAVES, 'sine'))
+        + '<div data-ts="tone">%s</div>' % row(
+            'gauge', 'Pitch', '<input type="range" id="ts-hz-r" min="0" max="1000" step="1" aria-label="Pitch" '
+            'class="ts-range">' + hz('ts-hz', 1000, 'Pitch in hertz'))
+        + '<div data-ts="sweep steps" hidden>%s%s</div>' % (row('gauge', 'From', hz('ts-from', 200, 'From, in hertz')),
+                                                             row('gauge', 'To', hz('ts-to', 6000, 'To, in hertz')))
+        + '<div data-ts="steps" hidden>%s</div>' % row('list', 'Steps', '<select id="ts-steps" aria-label="Steps">'
+                                                       '%s</select>' % counts, 'A beep at each pitch')
+        + '<div data-ts="tone sweep">%s%s</div>' % (
+            row('clock', 'Length', '<select id="ts-seconds" aria-label="Length">%s</select>' % lengths),
+            row('radio', 'Bursts', '<label class="sw"><input type="checkbox" id="ts-bursts" aria-label="Bursts">'
+                '<span></span></label>', 'On and off every %d ms instead of steady' % sound.BURST_MS))
+        + row('sound', 'Volume', '<input type="range" id="ts-vol" min="1" max="100" step="1" value="%d" '
+              'aria-label="Volume" class="ts-range"><output id="ts-vol-o" class="ts-out">%d%%</output>'
+              % (volume, volume), 'Amp maximum: %d%%' % sound.I2S_MAX_VOLUME)
+        + '<div class="buttons pad"><button type="button" class="pri" id="ts-play">%sPlay on Clock</button>'
+          '<button type="button" id="ts-stop">%sStop</button></div>' % (icon('play'), icon('stop'))
+        + '<div class="ts-now" id="ts-now" aria-live="polite"></div>'
+        + '<div class="buttons pad" id="ts-chips"></div>'
+        + '<details class="ts-gain"><summary>Amp Gain Wiring</summary><p>The MAX98357A amp\'s gain is set by '
+          'where its GAIN pin is wired, not in software. More gain is louder, and draws more from the board: '
+          'if you raise it, keep the volume lower.</p><table><thead><tr><th>GAIN pin wired to</th><th>Gain</th>'
+          '</tr></thead><tbody>%s</tbody></table></details>' % gain)
+    return card('Sound Tester', 'gauge', body, 'Plays on the clock')
+
+
 def sound_tab(current):
     how = current.get('sound_out') or 'off'
     speaker = auto(card('Speaker', 'sound',
@@ -1640,7 +1826,7 @@ def sound_tab(current):
                     ''.join('<option value="%s">%s</option>' % (e(i), e(n)) for i, n, _ in sound.BUILTIN),
                     icon('plus'), icon('plus'), icon('play'), icon('sound'), icon('plus')),
                  'Plays on every speaker')
-    return speaker + alerts + alarm + keys + maker
+    return speaker + alerts + alarm + keys + tester(current) + maker
 
 
 def nav_html(tabs):
@@ -1882,7 +2068,7 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
 
         def do_POST(self):
             where = urllib.parse.urlparse(self.path).path
-            known = {'/', '/place', '/update', '/davis/find', '/davis/cloud', '/sound/play', '/sound/stop',
+            known = {'/', '/place', '/update', '/davis/find', '/davis/cloud', '/sound/play', '/sound/stop', '/sound/test',
                      '/test/alert', '/test/alarm', '/test/color'} | \
                     ({'/wifi'} if wifi else set()) | ({'/restart'} if restart else set())
             if where not in known:
@@ -1908,6 +2094,19 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
                 use = 'alarm' if form.get('use') == 'alarm' else 'alerts'
                 why = player.play(form.get('id') or '', settings.current(), steps=steps, use=use)
                 return self._send(400 if why else 200, json.dumps({'error': why} if why else {'ok': True}),
+                                  'application/json')
+            if where == '/sound/test':
+                if player is None:
+                    return self._send(400, json.dumps({'error': 'No speaker here'}), 'application/json')
+                try:
+                    plan = sound.clean_test(form)
+                except ValueError:
+                    return self._send(400, json.dumps({'error': 'Check the pitches and volume'}), 'application/json')
+                why, played = player.play_test(plan, settings.current())
+                if why:
+                    return self._send(400, json.dumps({'error': why}), 'application/json')
+                schedule = [[round(a), round(b), ms] for a, b, ms in sound.test_schedule(plan)]
+                return self._send(200, json.dumps({'ok': True, 'volume': played, 'schedule': schedule}),
                                   'application/json')
             if where in ('/test/alert', '/test/alarm', '/test/color'):
                 if ring is None:

@@ -277,6 +277,17 @@ then reboot). Pin 37 is the monitor-io screen's D4, so that wire moves to pin
 Sound Card, and never above 75%: a full-volume steady tone browned out the
 board and heated the transducer.
 
+**Sound Tester.** The Sound tab's Sound Tester plays short test sounds on the
+clock to find where the speaker in its case is loudest: one tone, a sweep from
+one pitch to another, or Step Through, a beep at each of up to 16 pitches with
+the one playing lit on the page (tap one to hear it again). Sine, square,
+sawtooth or triangle waves, each held to a sine's power at the same volume, so
+the loudest wave is the best match for the speaker rather than the one drawing
+most from the amp; volume in 1% steps; steady or in bursts. No test sound has
+more than 3 seconds of tone, and the amp's 75% cap still applies. The amp's
+gain is wiring, not software, and the card lists it: GAIN unconnected 9 dB, to
+GND 12 dB, 100k to GND 15 dB, to VIN 6 dB, 100k to VIN 3 dB.
+
 **Restarts and shutdowns say so on the screen.** Updating, Restarting, or
 Shut Down / Safe to Unplug stays up while the clock is away, and Starting Up
 shows as soon as it runs, before the network or the time.

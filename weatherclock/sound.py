@@ -28,6 +28,7 @@ loop, which must not wait on the clock's own work (and the clock's screen
 must not wait on it). Starting another sound, or Stop, ends the one playing.
 """
 
+import array
 import io
 import json
 import math
@@ -254,6 +255,152 @@ def card_volume(volume, name):
     return volume
 
 
+# --- the Sound Tester ---------------------------------------------------------
+
+# Waves, ways to play them, and the limits a tester sound keeps to. Short on
+# purpose: a 4-second steady tone at full volume is what browned the board
+# out (23 Dec 2026), so nothing here lasts longer than 3 seconds of sound.
+TEST_WAVES = (('sine', 'Sine'), ('square', 'Square'), ('sawtooth', 'Sawtooth'), ('triangle', 'Triangle'))
+TEST_MODES = (('tone', 'One Tone'), ('sweep', 'Sweep'), ('steps', 'Step Through'))
+TEST_RATE = 32000
+TEST_HZ = (50, 12000)          # a sound card; a pin plays 100 to 5000 Hz
+TEST_SECONDS = (0.5, 3.0)
+TEST_STEPS = (2, 16)
+BURST_MS = 200                 # Bursts: this long on, this long off
+STEP_ON_MS, STEP_OFF_MS = 300, 200
+
+# Each wave is scaled to the power of a sine at the same volume, so the
+# loudest one at a setting is the one that suits the speaker best, rather
+# than the one that simply draws the most from the amp. A square wave left at
+# full height carries twice a sine's power.
+_WAVE_SCALE = {'sine': 1.0, 'square': 0.5 ** 0.5, 'sawtooth': 1.5 ** 0.5, 'triangle': 1.5 ** 0.5}
+
+
+def _num(value, low, high, kind=float):
+    try:
+        v = kind(float(value))
+    except (TypeError, ValueError):
+        raise ValueError
+    if v != v or not low <= v <= high:
+        raise ValueError
+    return v
+
+
+def clean_test(form):
+    """A Sound Tester request as numbers and known words, or ValueError.
+    Nothing from the page reaches the player any other way."""
+    wave_ = form.get('wave') or 'sine'
+    mode = form.get('mode') or 'tone'
+    if wave_ not in dict(TEST_WAVES) or mode not in dict(TEST_MODES):
+        raise ValueError
+    lo, hi = TEST_HZ
+    plan = {'wave': wave_, 'mode': mode,
+            'volume': _num(form.get('volume', 50), 1, 100, int),
+            'use': 'alarm' if form.get('use') == 'alarm' else 'alerts'}
+    if mode == 'tone':
+        plan['hz'] = _num(form.get('hz', 1000), lo, hi, int)
+    else:
+        plan['from'] = _num(form.get('from', 200), lo, hi, int)
+        plan['to'] = _num(form.get('to', 6000), lo, hi, int)
+        if plan['from'] == plan['to']:
+            raise ValueError
+    if mode == 'steps':
+        plan['steps'] = _num(form.get('steps', 12), TEST_STEPS[0], TEST_STEPS[1], int)
+    else:
+        plan['seconds'] = _num(form.get('seconds', 1.5), TEST_SECONDS[0], TEST_SECONDS[1])
+        plan['bursts'] = form.get('bursts') in ('1', 'on', 'true')
+    return plan
+
+
+def step_freqs(start, end, n):
+    """n pitches from start to end, evenly spaced to the ear (a fixed ratio
+    apart, not a fixed number of Hz), rounded to whole Hz."""
+    if n < 2:
+        return [start]
+    k = (end / start) ** (1 / (n - 1))
+    return [int(round(start * k ** i)) for i in range(n)]
+
+
+def test_schedule(plan):
+    """[(hz at start, hz at end, ms), ...] with 0 Hz for silence: what the
+    tester plays, in order. The page uses the same list to show what is
+    playing as it plays."""
+    mode = plan['mode']
+    if mode == 'steps':
+        out = []
+        for f in step_freqs(plan['from'], plan['to'], plan['steps']):
+            out += [(f, f, STEP_ON_MS), (0, 0, STEP_OFF_MS)]
+        return out[:-1]
+    total = int(plan['seconds'] * 1000)
+    a, b = (plan['hz'], plan['hz']) if mode == 'tone' else (plan['from'], plan['to'])
+    if not plan['bursts']:
+        return [(a, b, total)]
+    out, t = [], 0
+    while t < total:
+        on = min(BURST_MS, total - t)
+        fa = a * (b / a) ** (t / total)
+        fb = a * (b / a) ** ((t + on) / total)
+        out.append((fa, fb, on))
+        t += on
+        if t < total:
+            off = min(BURST_MS, total - t)
+            out.append((0, 0, off))
+            t += off
+    return out
+
+
+def test_samples(schedule, wave_='sine', volume=50, rate=TEST_RATE):
+    """The schedule as 16-bit samples. Each note glides from its first
+    pitch to its last on a curve the ear hears as even, keeps its phase so a
+    sweep does not click, and eases in and out over 5 ms."""
+    gain = volume / 100 * _WAVE_SCALE[wave_]
+    ramp = int(rate * 0.005)
+    out = array.array('h')
+    phase = 0.0
+    sin, tau = math.sin, 2 * math.pi
+    for fa, fb, ms in schedule:
+        n = int(rate * ms / 1000)
+        if not fa:
+            out.extend([0] * n)
+            phase = 0.0
+            continue
+        ratio = fb / fa
+        for i in range(n):
+            f = fa * ratio ** (i / n) if ratio != 1 else fa
+            phase = (phase + f / rate) % 1.0
+            if wave_ == 'square':
+                v = 1.0 if phase < 0.5 else -1.0
+            elif wave_ == 'sawtooth':
+                v = 2 * phase - 1
+            elif wave_ == 'triangle':
+                v = 4 * abs(phase - 0.5) - 1
+            else:
+                v = sin(tau * phase)
+            v *= gain
+            if i < ramp or n - 1 - i < ramp:
+                v *= min(i, n - 1 - i) / ramp
+            out.append(int(32767 * (1.0 if v > 1 else -1.0 if v < -1 else v)))
+    if sys.byteorder != 'little':
+        out.byteswap()
+    return out.tobytes()
+
+
+def test_pin_steps(schedule):
+    """The schedule as a pin's [hz, ms] steps: a glide becomes 25 ms steps,
+    and every pitch is held to what a pin can play (100 to 5000 Hz). A pin
+    only plays a square wave."""
+    out = []
+    for fa, fb, ms in schedule:
+        if not fa:
+            out.append([0, max(10, int(ms))])
+            continue
+        parts = max(1, int(ms // 25)) if fa != fb else -(-int(ms) // 2000)   # a pin step is at most 2 s
+        for i in range(parts):
+            f = fa * (fb / fa) ** ((i + 0.5) / parts)
+            out.append([int(round(min(MAX_HZ, max(MIN_HZ, f)))), max(10, int(ms / parts))])
+    return out
+
+
 class Player:
     """Plays one sound at a time; starting another ends the one playing."""
 
@@ -308,6 +455,36 @@ class Player:
         with self._lock:
             self._proc = p
         return None
+
+    def play_test(self, plan, cfg):
+        """Play a Sound Tester sound on the alerts' speaker or the alarm's.
+        Answers (why it could not or None, the volume it played at)."""
+        how, pin = output(cfg, plan['use'])
+        if how == 'off':
+            return 'Pick a speaker first', None
+        volume = plan['volume']
+        schedule = test_schedule(plan)
+        self.stop()
+        if how == 'usb':
+            found = sound_card()
+            if not found:
+                return 'No sound card found', None
+            card, name = found
+            volume = card_volume(volume, name)
+            data = wav(test_samples(schedule, plan['wave'], volume), TEST_RATE)
+            p = self._run(['aplay', '-q', '-D', card, '-'], stdin=subprocess.PIPE,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            threading.Thread(target=self._feed, args=(p, data), daemon=True).start()
+        else:
+            steps = clean_steps(test_pin_steps(schedule))
+            if not steps:
+                return 'That sound has a step it cannot play', None
+            p = self._run([sys.executable, '-m', 'weatherclock.sound', how, pin, str(volume), json.dumps(steps)],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                          cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        with self._lock:
+            self._proc = p
+        return None, volume
 
     @staticmethod
     def _feed(p, data):
