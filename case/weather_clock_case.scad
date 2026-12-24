@@ -10,9 +10,10 @@
 // Power comes in on the barrel jack, 5 V 2 A. The micro USB is OTG only: the Orange Pi One
 // user manual says it "cannot be used as power input".
 // The clock module snaps into a clip on the floor, left of the Pi, battery side up.
-// Speaker: an Adafruit 1785 surface transducer sticks under a thinner panel on the lid's
-// left half and makes the lid the speaker; its MAX98357A I2S amp screws to two short
-// standoffs on the floor in front of the Pi, under the 40-pin header. An optional 16 mm button goes through the lid at the
+// Speaker: a Dell OptiPlex internal speaker (029MKK) slides in under the lid's left half,
+// cone up under a grille, and clicks in (speaker = "transducer" keeps the older Adafruit
+// 1785 option); its MAX98357A I2S amp screws to two short standoffs on the floor in front
+// of the Pi, under the 40-pin header. An optional 16 mm button goes through the lid at the
 // back right (button = true).
 // A 3 mm hole in the left wall lines up with the Pi's power button: push a paperclip or a
 // 2 mm hex key straight in, about 30 mm, and a ring inside guides it onto the button.
@@ -20,7 +21,8 @@
 // Parts
 //   tray    Floor, the low walls, the Pi's standoffs, and the clips for the clock module
 //           and the amp's standoffs.
-//           Underneath: four rubber foot pockets and three countersunk screw holes.
+//           Underneath: three countersunk screw holes, and a small hole under the clock
+//           module's power LED. The rubber feet stick straight on.
 //   shell   Everything above the board: the walls, the top, the screen face with the
 //           screen's window and posts, and three pillars that come down to the floor and
 //           take the screws from underneath. The port openings are notches open at the
@@ -28,6 +30,8 @@
 //           corner, where the Pi leaves no room for a screw, has a springy tab in the right
 //           wall that clicks into a groove in the tray. To open the case, take out the three
 //           screws, then ease the tab out from below with a small flat screwdriver.
+//   speaker_test  A square of the lid with only the Dell speaker's holder, about 15 min:
+//           try the speaker's click on it first.
 //   fit_test  The back and right walls with the Pi's standoffs only, about 45 min to print.
 //           Print this first: if the Pi drops onto its standoffs and every plug goes in,
 //           print the rest.
@@ -44,13 +48,13 @@
 //   3x #4 x 3/8" flat head           shell to tray, from underneath (or M2.5 x 10)
 //   4x rubber bumpers                8 mm across, about 2 mm tall (3M SJ5302 or similar)
 //   2x M2.5 x 5 pan head              amp to its standoffs (self tapping)
-//   Adafruit 1785 transducer, MAX98357A amp, and optionally an Adafruit 1505 16 mm button
+//   Dell 029MKK speaker, MAX98357A amp, and optionally an Adafruit 1505 16 mm button
 //
 // Units mm. X across (+X = right, facing the screen), Y front to back (0 = the front
 // bottom edge), Z up (0 = the desk, not counting the feet).
 
 /* [Part] */
-part = "assembly"; // [assembly, exploded, lid_inside, tray, shell, fit_test, tray_print, shell_print, fit_test_print, section]
+part = "assembly"; // [assembly, exploded, lid_inside, led_check, speaker_test, speaker_test_view, tray, shell, fit_test, tray_print, shell_print, fit_test_print, speaker_test_print, section]
 cut_x = -37;       // section: where the cut is (-37 = through the clock module)
 
 /* [Case] */
@@ -91,6 +95,10 @@ lcd_post_d = 4.6;  // the pads are 5.0; the frame starts 4.95 in from the left e
 m2_tap    = 1.7;
 win_bevel = 45;    // the window's edges slope this far from straight through the whole wall,
                    // so looking down at the screen the edge doesn't hide the top row
+win_sill  = 70;    // the bottom edge slopes more: printed upside down, it is the window's ceiling
+win_ribs  = 7;     // snap-off ribs across the window that hold its bottom edge up while it
+                   // prints (0 = none); cut them off after printing
+win_rib   = [0.8, 1.0];  // each rib's width, and how far it comes out from the inside of the wall
 
 /* [Clock module: ZS-042 / HW-84] */
 rtc_size  = [22, 38];   // measure yours: sellers list 37-38 x 22
@@ -98,6 +106,10 @@ rtc_fit   = 0.6;
 rtc_ledge = 3.5;   // the board rests on corner ledges, components down, battery up
 rtc_finger_t = 1.0;     // the four snap fingers: thin enough to bend in PETG
 rtc_lip   = 0.6;   // how far each finger's lip reaches over the board's edge
+rtc_led   = [3, 12.75];   // its power LED, looking down on the board as it sits (battery up):
+                          // from the board's right edge and its front edge. A hole in the
+                          // floor under it lets the LED show underneath
+rtc_led_d = 3;
 
 /* [Power button] */
 power_hole = 3.0;  // a paperclip or a 2 mm hex key goes through it to the Pi's power button
@@ -108,9 +120,24 @@ hook_t    = 1.4;
 hook_lip  = 0.7;
 hook_top  = 18;    // where the tab joins the wall: taller bends more easily
 
-/* [Speaker: Adafruit 1785 surface transducer + MAX98357A amp] */
-// The transducer has no cone: stuck to the lid, it makes the lid the speaker. Its size is
-// from its datasheet: a 26 mm body 7.5 mm tall with an 18 mm step, 12.5 mm overall.
+/* [Speaker + MAX98357A amp] */
+speaker   = "dell";  // [dell, transducer]
+// dell: a Dell OptiPlex internal speaker (Dell part 029MKK, 8 ohm, 23 mm) slides in under
+// the lid, cone up under a grille, like it slid into the OptiPlex. Its numbers are calipered.
+dell_cup   = [23.06, 15.85];       // the cup: diameter, depth from the front rim
+dell_wings = [28.3, 6.35, 0.9];    // the two side wings: tip to tip, width, thickness
+dell_tab   = [1.6, 3];             // the small tab opposite the latch: width, how far it sticks out
+dell_latch = [7.75, 5, 13.35, 6, 1.56];   // the latch: width, reach out from the cup,
+                                   // front rim to under its foot, foot length, upright's thickness
+dell_wire  = 6.5;                  // front rim down to where the wire comes out
+dell_at    = [-21, 61];            // the cup's centre on the lid. It goes in tab first, toward
+                                   // the front, latch last
+dell_slide = 3.8;                  // how far it slides from where it drops in
+dell_catch = 0.6;                  // the bump behind the latch: taller holds harder. The latch
+                                   // has to bend this far to get over it
+dell_fit   = 0.3;
+// transducer: an Adafruit 1785 surface transducer sticks to a thinner panel and makes the lid
+// the speaker. Its size is from its datasheet: a 26 mm body 7.5 mm tall with an 18 mm step.
 spk_d     = 26;
 spk_h     = 12.5;
 spk_at    = [-27, D - 30];   // its centre on the lid, off the panel's centre: an off-centre
@@ -149,7 +176,8 @@ pillar_d = 6.5;
 
 /* [Underneath] */
 foot_d   = 8.6;
-foot_dep = 0.6;
+foot_dep = 0;      // pockets for the bumpers: 0 = none, they stick straight on the flat floor
+                   // (shallow pockets didn't print cleanly)
 
 /* [Vents] */
 vent_w = 1.6;
@@ -205,6 +233,8 @@ rtc_x0 = xi0 + 1 + rtc_finger_t;     // inside of the pocket
 rtc_y1 = pillars[2][1] - pillar_d / 2 - 0.4 - 1;   // 1 mm end stops behind it
 rtc_y0 = rtc_y1 - rtc_in[1];
 rtc_pcb_top = wall + rtc_ledge + pcb_t;
+rtc_led_x = rtc_x0 + rtc_fit / 2 + rtc_size[0] - rtc_led[0];
+rtc_led_y = rtc_y0 + rtc_fit / 2 + rtc_led[1];
 
 // the Pi's power button sticks out of its left edge, 8.2 mm from the port edge (estimate)
 power_at = [Xb - 69 - 1.8, Yb - 8.2, pcb_top + 1.75];   // the button's face
@@ -262,11 +292,21 @@ module lcd_post_holes() {
 module lcd_window() {
     va0 = [lcd_x0 + lcd_va_at[0], lcd_u0 + lcd_pcb[1] - lcd_va_at[1] - lcd_va[1]];
     b = wall * tan(win_bevel);
-    // one sloped frame on all four sides. Printed upside down, the bottom edge's slope is
-    // 25 deg from flat, a bit steeper than the 20 deg of a straight cut, so it bridges as well
-    on_face() hull() {
-        translate([va0[0], va0[1], -wall - 1]) cube([lcd_va[0], lcd_va[1], 1]);
-        translate([va0[0] - b, va0[1] - b, -eps]) cube([lcd_va[0] + 2 * b, lcd_va[1] + 2 * b, 1]);
+    b2 = wall * tan(win_sill);
+    // a sloped frame: 45 deg on the top and sides, steeper on the bottom edge. Printed upside
+    // down that edge is the window's ceiling; at 45 deg it was 25 deg from flat and sagged,
+    // at win_sill = 70 it is about 50 deg from flat and builds up without supports
+    // Even so, the ceiling's first layer starts in mid air along the inside edge, 66 mm wide.
+    // win_ribs thin ribs across the window, on the inside of the wall, hold that edge up while it
+    // prints; snip them off flush with side cutters afterwards
+    on_face() difference() {
+        hull() {
+            translate([va0[0], va0[1], -wall - 1]) cube([lcd_va[0], lcd_va[1], 1]);
+            translate([va0[0] - b, va0[1] - b2, -eps]) cube([lcd_va[0] + 2 * b, lcd_va[1] + b + b2, 1]);
+        }
+        if (win_ribs > 0) for (i = [1 : win_ribs])
+            translate([va0[0] + i * lcd_va[0] / (win_ribs + 1) - win_rib[0] / 2, va0[1] - b2 - 1, -wall - 2])
+                cube([win_rib[0], lcd_va[1] + b + b2 + 2, 2 + win_rib[1]]);
     }
 }
 
@@ -315,7 +355,8 @@ module shell() {
         port_cuts();
         power_cuts();
         hook_frees();
-        speaker_panel();
+        if (speaker == "transducer") speaker_panel();
+        if (speaker == "dell") dell_grille();
         lcd_window();
         lcd_post_holes();
         for (p = pillars) translate([p[0], p[1], wall]) cylinder(d = s4_pilot, h = 12);
@@ -330,7 +371,8 @@ module shell() {
         for (i = [0:9]) translate([X0 - 1, 18 + i * 6 - vent_w / 2, split + 3]) cube([wall + 2, vent_w, 14]);
     }
     hook_tab();
-    spk_guides();
+    if (speaker == "transducer") spk_guides();
+    if (speaker == "dell") dell_holder();
 }
 module button_hole() {
     translate([btn_at[0], btn_at[1], H - wall - 1]) linear_extrude(wall + 2)
@@ -346,6 +388,44 @@ module spk_guides() {
     translate([spk_at[0], spk_at[1], H - panel_t - 1]) for (a = [30, 150, 270]) rotate(a - 20)
         rotate_extrude(angle = 40) translate([spk_d / 2 + 0.4, 0]) square([0.8, 1 + eps]);
 }
+
+// ---------- the Dell speaker's holder, under the lid ----------
+// Built in the speaker's own frame: x across, y along the slide (the latch end +y, toward the
+// back), z down from the lid's underside. The wings slide under two rails, the small tab
+// under a bridge at the front, and at the end the latch's upright rides over a low bump
+// and drops in front of it. To take it out, pull the latch's foot away from the lid (the
+// latch bends off the bump) and slide it back.
+dell_r  = dell_cup[0] / 2;
+dell_wt = dell_wings[0] / 2;                  // a wing's tip, from the centre
+dell_up = dell_r + dell_latch[1];             // the latch upright's back face, from the centre
+dell_tab_y = dell_r + dell_tab[1];            // the tab's tip, from the centre
+dell_lip_z = dell_wings[2] + dell_fit;        // under the rails' and bridge's lips
+dell_rail_z = dell_lip_z + 1.2;               // how far the rails hang below the lid
+module at_dell() { translate([dell_at[0], dell_at[1], H - wall]) mirror([0, 0, 1]) children(); }
+module dell_holder() difference() { dell_holder_solid(); dell_slots(); }
+module dell_holder_solid() at_dell() {
+    c = dell_fit; w0 = -dell_wings[1] / 2; w1 = dell_wings[1] / 2;
+    for (sx = [-1, 1]) mirror([sx < 0 ? 1 : 0, 0, 0]) {
+        // rail: a post beside the wing's tip, a stop in front, a lip over the wing's front part
+        translate([dell_wt + c, w0 - c - 1.2, -eps]) cube([2, w1 - w0 + dell_slide + 2 * c + 1.2, dell_rail_z + eps]);
+        translate([dell_r + 1, w0 - c - 1.2, -eps]) cube([dell_wt + c - dell_r - 1 + eps, 1.2, dell_rail_z + eps]);
+        translate([dell_r + 0.8, w0 - c, dell_lip_z]) cube([dell_wt + c - dell_r - 0.8 + eps, dell_slide - 0.3, 1.2]);
+    }
+    // the small tab's bridge, with its stop
+    bw2 = dell_tab[0] / 2 + c;
+    translate([-bw2 - 1.4, -dell_tab_y - c - 1.2, -eps]) cube([2 * bw2 + 2.8, dell_tab_y + c + 1.2 - (dell_r + 0.4), dell_rail_z + eps]);
+    // the latch's bump: a ramp the upright climbs, a flat, and a straight drop in front of it
+    translate([0, 0, 0]) rotate([90, 0, 90]) translate([0, 0, -3]) linear_extrude(6)
+        polygon([[dell_up + c, -eps], [dell_up + c, dell_catch], [dell_up + c + 0.5, dell_catch], [dell_up + c + 2, -eps]]);
+}
+// cut from the holder: the slot under each rail's lip, and under the tab's bridge
+module dell_slots() at_dell() {
+    c = dell_fit; bw2 = dell_tab[0] / 2 + c;
+    translate([-bw2, -dell_tab_y - c, -1]) cube([2 * bw2, dell_tab_y + c, dell_lip_z + 1]);
+}
+// the grille over the cone: 2 mm holes, 3.2 apart
+module dell_grille() at_dell() for (i = [-3:3], j = [-3:3]) let(x = (i + (j % 2) / 2) * 3.2, y = j * 3.2 * 0.866)
+    if (norm([x, y]) < dell_r - 3.5) translate([x, y, -wall - 1]) cylinder(d = 2, h = wall + 2, $fn = 16);
 
 // ---------- tray ----------
 // The board sits on four corner ledges, components down, battery up. A stop at each corner
@@ -397,8 +477,9 @@ module tray() {
         translate([X1 - hook_t - 0.1 - hook_lip - 0.2, hook_y[0] - 0.2, hook_z0 - 0.2]) cube([hook_lip + 0.2 + eps, hook_w + 0.4, hook_lip + 0.9 + 0.5]);
         for (h = pi_holes) let(c = bw(h[0], h[1])) translate([c[0], c[1], pcb_bot - 6]) cylinder(d = m25_tap, h = 7);
         for (h = amp_holes) translate([amp_at[0] + h[0], amp_at[1] + h[1], 0.8]) cylinder(d = m25_tap, h = 5);
+        translate([rtc_led_x, rtc_led_y, -1]) cylinder(d = rtc_led_d, h = wall + 2);
         for (p = pillars) translate([p[0], p[1], 0]) csk4(wall + 1);
-        for (f = feet) translate([f[0], f[1], -1]) cylinder(d = foot_d, h = foot_dep + 1);
+        if (foot_dep > 0) for (f = feet) translate([f[0], f[1], -1]) cylinder(d = foot_d, h = foot_dep + 1);
     }
 }
 
@@ -443,6 +524,7 @@ module lcd() {
 module rtc() {
     x0 = rtc_x0 + rtc_fit / 2; y0 = rtc_y0 + rtc_fit / 2; z0 = wall + rtc_ledge;
     color("MediumBlue") translate([x0, y0, z0]) cube([rtc_size[0], rtc_size[1], pcb_t]);
+    color("Red") translate([rtc_led_x - 0.8, rtc_led_y - 0.4, z0 - 0.8]) cube([1.6, 0.8, 0.8]);   // power LED, underneath
     color("Silver") translate([x0 + rtc_size[0] / 2, y0 + rtc_size[1] / 2 + 3, z0 + pcb_t]) cylinder(d = 21, h = 5.5);
     hx = x0 + (rtc_size[0] - 6 * 2.54) / 2;   // 6 pins, 2.54 apart, centred on the end
     color("Black") translate([hx, y0 - 6, z0 - 2.5]) cube([6 * 2.54, 8, 2.5]);    // angled header, front
@@ -456,27 +538,55 @@ assert(lcd_low_z > wall + 0.5, "screen hits the floor: raise lcd_u0");
 assert(rtc_x0 + rtc_in[0] + rtc_finger_t < power_at[0] - 1, "clock pocket hits the Pi's power button: widen W_in");
 assert(power_at[2] - power_hole / 2 - 1.2 > rtc_pcb_top + 0.4, "power guide ring hits the clock module");
 assert(rtc_y1 + 1 < pillars[2][1] - pillar_d / 2, "clock pocket hits the back left pillar");
+assert(min([for (f = feet) norm([f[0] - rtc_led_x, f[1] - rtc_led_y])]) > (foot_d + rtc_led_d) / 2 + 1, "clock LED hole cuts a foot pocket");
 assert(power_at[1] + power_hole / 2 < pillars[2][1] - pillar_d / 2, "power hole cuts the back left pillar");
 // the screen's harness plug, its top back corner (the plug model below)
 plug_u = lcd_u0 + lcd_pcb[1] - 2.5 + 1.3;
 plug_w = wall + bezel_h + pcb_t + 20;
 plug_y = plug_u * st + plug_w * ct;
-assert(spk_at[1] - spk_d / 2 > plug_y - 1 || spk_z1 - spk_h > plug_u * ct - plug_w * st + 1, "transducer hits the screen's plug");
-assert(spk_at[1] + spk_d / 2 + 1 < power_at[1] - (power_hole + 2.4) / 2, "transducer hits the power button guide");
-assert(panel_y[1] < power_at[1] - (power_hole + 2.4) / 2, "speaker panel cuts the power button guide's post");
-assert(panel_x[1] < bw(h3_bx[0], h3_bx[1])[0] - 20 - vent_w / 2 - 1, "speaker panel runs into the chip vents");
-assert(spk_at[0] - spk_d / 2 > panel_x[0] && spk_at[0] + spk_d / 2 < panel_x[1] && spk_at[1] - spk_d / 2 > panel_y[0] && spk_at[1] + spk_d / 2 < panel_y[1], "transducer is off its panel");
+assert(speaker != "transducer" || spk_at[1] - spk_d / 2 > plug_y - 1 || spk_z1 - spk_h > plug_u * ct - plug_w * st + 1, "transducer hits the screen's plug");
+assert(speaker != "transducer" || spk_at[1] + spk_d / 2 + 1 < power_at[1] - (power_hole + 2.4) / 2, "transducer hits the power button guide");
+assert(speaker != "transducer" || panel_y[1] < power_at[1] - (power_hole + 2.4) / 2, "speaker panel cuts the power button guide's post");
+assert(speaker != "transducer" || panel_x[1] < bw(h3_bx[0], h3_bx[1])[0] - 20 - vent_w / 2 - 1, "speaker panel runs into the chip vents");
+assert(speaker != "transducer" || spk_at[0] - spk_d / 2 > panel_x[0] && spk_at[0] + spk_d / 2 < panel_x[1] && spk_at[1] - spk_d / 2 > panel_y[0] && spk_at[1] + spk_d / 2 < panel_y[1], "transducer is off its panel");
 assert(amp_at[1] + amp_size[1] <= Yb - 48 - 0.2, "amp runs under the Pi");
 // the button: clear of the Ethernet jack, the transducer and the back wall
 assert(!button || H - wall - btn_depth > pcb_top + 13.5 + 0.5 || btn_at[0] + 7.75 < Xb - 17.8, "button hits the Ethernet jack");
 assert(!button || btn_at[1] + btn_nut / 2 <= yi1 + 0.01, "button's nut hits the back wall");
-assert(!button || btn_at[0] - btn_nut / 2 > panel_x[1] + 2, "button's nut sits on the speaker panel");
+assert(speaker != "transducer" || !button || btn_at[0] - btn_nut / 2 > panel_x[1] + 2, "button's nut sits on the speaker panel");
 // the screen's back face, its height above the floor at depth y
 function lcd_back_z(y) = let(w = wall + lcd_depth, u = (y - w * ct) / st) u * ct - w * st;
 assert(lcd_back_z(amp_at[1]) > amp_pcb_top + amp_parts + 0.5, "amp's parts hit the screen");
 assert(lcd_back_z(amp_at[1] + 3) > amp_pcb_top + 5, "wires on the amp's speaker pads hit the screen");
 echo(str("Above the amp's front edge: ", lcd_back_z(amp_at[1]) - amp_pcb_top, " mm"));
 assert((lcd_u0 + lcd_holes[1] + 2.5 + lcd_post_d * 0.71) * ct < H - wall, "screen's top posts reach the top: raise H");
+
+// the Dell speaker where it ends up (at = 0) or where it drops in (at = dell_slide)
+module dell_speaker(at = 0) at_dell() translate([0, at, 0]) {
+    color("DimGray") cylinder(r = dell_r, h = dell_cup[1]);
+    color("DimGray") translate([-dell_wt, -dell_wings[1] / 2, 0]) cube([2 * dell_wt, dell_wings[1], dell_wings[2]]);
+    color("DimGray") translate([-dell_tab[0] / 2, -dell_tab_y, 0]) cube([dell_tab[0], dell_tab[1] + 1, dell_wings[2]]);
+    color("Black") {   // the latch: arm, upright and foot. The arm sits about 1 mm in from the rim
+        translate([-dell_latch[0] / 2, dell_r - 1, 1.1]) cube([dell_latch[0], dell_latch[1] + 1, 1.3]);
+        translate([-dell_latch[0] / 2, dell_up - dell_latch[4], 0]) cube([dell_latch[0], dell_latch[4], dell_latch[2]]);
+        translate([-dell_latch[0] / 2, dell_up - eps, dell_latch[2] - 1.5]) cube([dell_latch[0], dell_latch[3], 1.5]);
+    }
+    %rotate(215) translate([dell_r - 1, -2, dell_wire - 2]) cube([9, 4, 4]);   // wire and its glue
+}
+module speaker_model() {
+    if (speaker == "dell") dell_speaker();
+    if (speaker == "transducer") transducer();
+}
+// the Dell speaker clears the screen's plug, the power button guide and the chip vents
+dell_back = dell_at[1] + dell_up + dell_latch[3];
+assert(speaker != "dell" || dell_at[1] - dell_r > plug_y + 1 || H - wall - dell_cup[1] > plug_u * ct - plug_w * st + 1, "Dell speaker hits the screen's plug");
+assert(speaker != "dell" || dell_at[1] + dell_r + dell_slide < power_at[1] - (power_hole + 2.4) / 2 - 1 || dell_at[0] - dell_r > ring_x + 2 + 1, "Dell speaker hits the power button guide");
+assert(speaker != "dell" || dell_at[0] - dell_latch[0] / 2 > ring_x + 2 + 1 || dell_back + dell_slide < power_at[1] - (power_hole + 2.4) / 2 - 1, "Dell speaker's latch hits the power button guide");
+assert(speaker != "dell" || dell_at[0] + dell_wt + dell_fit + 2 < bw(h3_bx[0], h3_bx[1])[0] - 20 - vent_w / 2 - 0.4, "Dell speaker's rails run into the chip vents");
+assert(speaker != "dell" || dell_at[0] - dell_wt - dell_fit - 2 > xi0 + 1, "Dell speaker's rails hit the left wall");
+assert(speaker != "dell" || dell_at[1] - dell_tab_y - dell_fit - 1.2 > (H - wall) * tt + wall / ct + 1, "Dell speaker's front bridge runs into the screen face");
+assert(speaker != "dell" || !button || btn_at[0] - btn_nut / 2 > dell_at[0] + dell_wt + dell_fit + 2 + 1 || btn_at[1] - btn_nut / 2 > dell_back + 1, "button's nut sits on the Dell speaker's rail");
+echo(str("Dell speaker: cup bottom ", H - wall - dell_cup[1], " mm above the desk; latch's foot ends at y ", dell_back, "; plug ends at y ", plug_y));
 
 // the transducer, its 26 mm face taped to the panel
 spk_z1 = H - panel_t;                 // the panel's underside
@@ -513,12 +623,12 @@ module dongle() {
 if (part == "assembly") {
     color("SteelBlue") tray();
     color("LightSteelBlue") shell();
-    pi_one(); lcd(); rtc(); dongle(); transducer(); amp(); button_model();
+    pi_one(); lcd(); rtc(); dongle(); speaker_model(); amp(); button_model();
 }
 if (part == "exploded") {
     color("SteelBlue") tray();
     pi_one(); rtc(); amp();
-    translate([0, 0, 45]) { color("LightSteelBlue") shell(); lcd(); transducer(); button_model(); }
+    translate([0, 0, 45]) { color("LightSteelBlue") shell(); lcd(); speaker_model(); button_model(); }
 }
 if (part == "section") {   // everything right of cut_x, seen from the left
     intersection() {
@@ -526,12 +636,29 @@ if (part == "section") {   // everything right of cut_x, seen from the left
         translate([cut_x, -5, -5]) cube([100, D + 10, H + 10]);
     }
     intersection() {
-        union() { pi_one(); lcd(); rtc(); transducer(); amp(); button_model(); }
+        union() { pi_one(); lcd(); rtc(); speaker_model(); amp(); button_model(); }
         translate([cut_x, -5, -5]) cube([100, D + 10, H + 10]);
     }
 }
-if (part == "lid_inside") {   // the shell from underneath, with the transducer on its panel
-    color("LightSteelBlue") shell(); transducer(); button_model();
+if (part == "lid_inside") {   // the shell from underneath, with the speaker in place
+    color("LightSteelBlue") shell(); speaker_model(); button_model();
+}
+if (part == "led_check") {   // the tray from above, the clock module see-through, its LED in red
+    color("SteelBlue") tray();
+    %translate([rtc_x0 + rtc_fit / 2, rtc_y0 + rtc_fit / 2, wall + rtc_ledge]) cube([rtc_size[0], rtc_size[1], pcb_t]);
+    color("Red") translate([rtc_led_x, rtc_led_y, wall + rtc_ledge - 0.8]) cylinder(d = 2, h = 0.8);
+    color("Black") translate([0, -9, 0]) linear_extrude(1) text("FRONT (screen side)", size = 5, halign = "center");
+}
+// a piece of the lid with only the Dell speaker's holder, upside down as it prints: try the
+// speaker's click on it before printing the shell (about 15 min)
+module speaker_test() translate([0, 0, H]) rotate([180, 0, 0]) intersection() {
+    shell();
+    translate([dell_at[0] - 17.5, dell_at[1] - 16.5, H - wall - 4]) cube([35, 36, wall + 5]);
+}
+if (part == "speaker_test") speaker_test();
+if (part == "speaker_test_view") {   // the test piece with the speaker in place, and where it drops in
+    color("LightSteelBlue") speaker_test();
+    translate([0, 0, H]) rotate([180, 0, 0]) { dell_speaker(); %dell_speaker(dell_slide); }
 }
 if (part == "tray") tray();
 if (part == "shell") shell();
@@ -539,3 +666,4 @@ if (part == "fit_test") fit_test();
 if (part == "tray_print") tray();
 if (part == "shell_print") translate([0, 0, H]) rotate([180, 0, 0]) shell();
 if (part == "fit_test_print") fit_test();
+if (part == "speaker_test_print") speaker_test();

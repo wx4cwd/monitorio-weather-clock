@@ -5,8 +5,8 @@ A 3D-printed desk case for a monitor-io box turned weather clock. It holds:
 - the Orange Pi One;
 - the monitor-io 16x2 screen (Winstar WH1602B-CFH-JT#, RGB backlight);
 - a ZS-042 / HW-84 DS3231 clock module;
-- a speaker: an Adafruit 1785 surface transducer on the lid and an Adafruit MAX98357A
-  I2S amp board;
+- a speaker: a Dell OptiPlex internal speaker (Dell part 029MKK) that slides in under the
+  lid, and an Adafruit MAX98357A I2S amp board;
 - optionally, a 16 mm push button (Adafruit 1505) on the lid.
 
 The original monitor-io case covers every port. This one leaves all of them open:
@@ -44,7 +44,8 @@ as power input".
 | `stl/shell.stl` | The top: walls, screen face and top. Already flipped upside down for printing. |
 | `stl/shell_button.stl` | The same top with a hole for the 16 mm button. Print this one instead of `shell.stl` if you want the button. |
 | `stl/fit_test.stl` | Only the back and right walls with the Pi's standoffs. **Print this first.** |
-| `previews/` | The pictures on this page. `section.png` is a cut down the middle, `clip.png` the clock module's clip, `wifi.png` the Wi-Fi dongle, `speaker.png` the lid from underneath, with the transducer, `button.png` the button. |
+| `stl/speaker_test.stl` | A square of the lid with only the speaker's holder on it, about 15 minutes. Print it to try the speaker's click before the shell. |
+| `previews/` | The pictures on this page. `section.png` is a cut through the speaker, `clip.png` the clock module's clip, `clock_led.png` where its LED hole is, `wifi.png` the Wi-Fi dongle, `speaker.png` the lid from underneath with the speaker, `speaker_test.png` the test piece, `window_ribs.png` the window's snap-off ribs, `button.png` the button. |
 
 ## Print the fit test first
 
@@ -71,10 +72,17 @@ These are for a Bambu Lab printer with a 0.4 mm nozzle:
 - 0.2 mm layers, 3 walls, 15-20 % infill.
 - **No supports**, on either part.
 - The shell prints upside down, standing on its top, as the STL is laid out.
-- The speaker panel on the lid's left half is 1.6 mm thick, the rest of the lid 2.5. It
-  prints first, flat on the bed, and needs nothing special.
-- The screen window's edges are bevelled at 45 degrees. Its bottom edge prints as a 66 mm
-  bridge; Bambu Studio's default bridge settings handle it.
+- The screen window's top and side edges are bevelled at 45 degrees. Its bottom edge
+  slopes further, about 7 mm down the face: upside down it is the window's ceiling, and at
+  45 degrees it sagged. Now it slopes at about 50 degrees from flat.
+- That edge's first layer still starts in mid air, so seven thin ribs (0.8 mm) across the
+  window hold it up while it prints. They sit on the inside of the wall. **After printing,
+  snip them off flush with side cutters** and clean up with a knife or file. Set `win_ribs`
+  to 0 if you'd rather use the slicer's supports.
+
+  ![The window's ribs, seen from inside the shell](previews/window_ribs.png)
+- The speaker's rails under the lid have short overhangs, under 2 mm, that print without
+  supports.
 
 ## Hardware
 
@@ -83,9 +91,9 @@ These are for a Bambu Lab printer with a 0.4 mm nozzle:
 | 4 | M2.5 x 6 pan or socket head | Pi to its standoffs |
 | 4 | M2 x 6 pan or socket head | screen to its posts |
 | 3 | #4 x 3/8" flat head (or M2.5 x 10 countersunk) | shell to tray, from underneath |
-| 4 | rubber bumpers, about 8 mm across and 2 mm tall (3M SJ5302 or similar) | feet |
-| 1 | Adafruit 1785 surface transducer, 26 mm | speaker, stuck under the lid |
-| 1 | Adafruit MAX98357A I2S amp (product 3006, or a clone of the same size) | drives the transducer |
+| 4 | rubber bumpers, about 8 mm across and 2 mm tall (3M SJ5302 or similar) | feet, stuck on the flat floor |
+| 1 | Dell OptiPlex internal speaker, Dell part 029MKK (8 ohm, 23 mm, sold for the 390 to 9020) | speaker, slides in under the lid |
+| 1 | Adafruit MAX98357A I2S amp (product 3006, or a clone of the same size) | drives the speaker |
 | 2 | M2.5 x 5 pan head | amp to its standoffs |
 | 5 | jumper wires, female end | amp to the 40-pin header |
 | 1 | Adafruit 1505 16 mm momentary button (optional) | in `shell_button.stl` only |
@@ -95,8 +103,9 @@ overtighten them.
 
 ## Putting it together
 
-1. **Screen into the shell.** Set the screen face down onto its four posts, with its pin
-   row at the top, then fit the four M2 screws. Leave its wires on.
+1. **Screen into the shell.** Snip the seven ribs out of the window first, if you haven't.
+   Set the screen face down onto its four posts, with its pin row at the top, then fit the
+   four M2 screws. Leave its wires on.
 2. **Pi into the tray.** Fit the microSD first if you like. Put the Pi on its standoffs,
    ports to the back and right, then fit the four M2.5 screws.
 3. **Clock module into its clip.** It goes battery side up, with its angled pins toward
@@ -115,12 +124,12 @@ overtighten them.
    that one now goes on pin 32, because the amp uses pin 37. Pin 1 is at the end
    of the header nearest the clock module.
 5. **Speaker.** See [Speaker](#speaker) below: the amp screws to the floor in front of
-   the Pi, and the transducer sticks under the lid.
+   the Pi, and the speaker slides in under the lid.
 6. **Close it.** Fold the spare wire into the space above the board, then lower the shell
    straight down. Its notches drop over the ports, and the tab in the back right corner
    clicks into the tray.
 7. **Screw it shut.** Turn it over and fit the three flat head screws. Stick the four
-   bumpers in their pockets.
+   bumpers on near the corners, clear of the screw heads and the small LED hole.
 
 To open it again, take out the three screws, then put a small flat screwdriver under the
 tab at the back right corner and ease it outward as you lift the shell.
@@ -144,12 +153,29 @@ better behind the board's metal ports.
 
 ## Speaker
 
-The transducer has no cone. Stuck to the inside of the lid, it shakes the lid, and the lid
-makes the sound. The lid's left half is thinner there (1.6 mm, against 2.5 elsewhere) and
-has no ribs, so it can flex. The chip vents right beside it let the sound inside the case
-out too.
+The speaker is the one from a Dell OptiPlex desktop (Dell part 029MKK): a 23 mm cone in a
+small black cup, 8 ohm, about 1 W, with two side wings and a springy latch. Used ones are
+cheap. It slides in under the lid's left half, cone up under a round grille, the same way
+it slid into the OptiPlex:
 
-![The lid from underneath: the thin panel, its three guides and the transducer](previews/speaker.png)
+1. Turn the shell upside down. Hold the speaker cone down, with its small tab (opposite
+   the latch) toward the screen.
+2. Set it flat on the lid between the two rails, then slide it toward the screen, about
+   4 mm. Its wings go under the rails and the small tab under the little bridge.
+3. At the end its latch rides over a low bump and clicks down in front of it.
+
+To take it out, pull the latch's foot away from the lid, so it lifts off the bump, and
+slide the speaker back.
+
+How hard it holds depends on how far the latch has to bend: `dell_catch` in the `.scad`
+file (0.6 mm). Print `stl/speaker_test.stl` first, about 15 minutes, and try it. If the
+speaker won't click in, make it 0.4; if it slides out too easily, 0.8. Then print the shell.
+
+![The lid from underneath, with the speaker in its holder](previews/speaker.png)
+![The test piece, upside down as it prints](previews/speaker_test.png)
+
+The earlier Adafruit 1785 transducer still works: set `speaker` to `"transducer"` for its
+thin panel and guides.
 
 The amp is the purple board in front of the Pi in the opened-up picture at the top.
 
@@ -164,7 +190,7 @@ two holes) goes toward the screen and its row of seven pins toward the Pi. There
 about 5 mm of room above the board's front edge, under the back of the screen, so leave
 the terminal block and the header strip off and solder wires straight on:
 
-- the transducer's two wires to the **+** and **-** pads beside the holes;
+- the speaker's two wires (red and black) to the **+** and **-** pads beside the holes;
 - jumper wires with a female end on the other end to the pin row, so they go straight up
   to the header.
 
@@ -177,8 +203,9 @@ Then fit the two M2.5 x 5 screws. Longer screws come out through the floor.
 | BCLK | 27 |
 | LRC | 28 |
 | DIN | 37 |
-| GAIN, SD | not connected |
-| + and - | the transducer's two wires |
+| SD | 12, optional: the clock's Amp Switch Pin setting turns the amp off between sounds |
+| GAIN | not connected |
+| + and - | the speaker's two wires |
 
 The MAX98357A has no volume knob: the clock sets the volume in software. With GAIN left
 unconnected it runs at 9 dB of gain.
@@ -193,7 +220,7 @@ inside.
 
 It needs about 22 mm below the lid for its body, tabs and wires, so it sits over the
 Pi's HDMI port, where nothing below it is that tall. Wire its two tabs to header pins 19
-and 20 (20 is a ground); the clock uses it for snooze and alarm on/off.
+and 34 (34 is a ground); the clock uses it for snooze and alarm on/off.
 
 To have the hole somewhere else, change `btn_at` in the
 `.scad` file, and the checks there tell you if it hits anything.
@@ -212,7 +239,12 @@ To have the hole somewhere else, change `btn_at` in the
   - four 2.5 mm holes, 75 x 31 apart;
   - frame 8.6 mm deep on that sheet, 8.9 mm on later drawings (the posts suit both).
 - **Clock module:** 38 x 22 mm, the size sellers give. Measure yours and change
-  `rtc_size` if it differs.
+  `rtc_size` if it differs. Its power LED, measured on one: 12.75 mm from the front edge
+  and 3 mm from the right edge, looking down at it battery side up (`rtc_led`). The tray
+  has a 3 mm hole under it, so the LED shows underneath.
+- **Dell speaker:** calipered: cup 23.06 across and 15.85 deep; wings 28.3 tip to tip,
+  6.35 wide, 0.9 thick; latch 7.75 wide, reaching 5 mm out from the cup, its foot 13.35
+  below the rim and 6 mm long.
 - **Transducer:** its datasheet, linked from Adafruit's page for product 1785: 26 mm
   across and 12.5 mm tall, with an 18 mm step on one face.
 - **Amp:** 19.4 x 17.8 x 3.0 mm from Adafruit's page for product 3006; the two holes,
