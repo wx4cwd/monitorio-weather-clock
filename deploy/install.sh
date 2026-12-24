@@ -58,6 +58,7 @@ fi
 
 for unit in weather-clock.service weather-clock-update.service \
             weather-clock-update.timer weather-clock-update.path \
+            weather-clock-poweroff.service weather-clock-poweroff.path \
             weather-clock-rtc.service weather-clock-rtc-save.service \
             weather-clock-rtc-save.timer weather-clock-link.service \
             weather-clock-wifi.service; do
@@ -83,10 +84,11 @@ install -m 0644 deploy/50-weather-clock-logind.conf /etc/systemd/logind.conf.d/
 # file it wrote empty, so the clock could not start at all (24 Dec 2026).
 sync
 systemctl daemon-reload
-systemctl enable weather-clock weather-clock-update.timer weather-clock-update.path \
+rm -f /var/lib/weather-clock/poweroff-request    # never left over from before
+systemctl enable weather-clock weather-clock-update.timer weather-clock-update.path weather-clock-poweroff.path \
   weather-clock-rtc.service weather-clock-rtc-save.timer weather-clock-link.service \
   weather-clock-wifi.service
-systemctl start weather-clock-update.timer weather-clock-update.path weather-clock-rtc-save.timer
+systemctl start weather-clock-update.timer weather-clock-update.path weather-clock-poweroff.path weather-clock-rtc-save.timer
 [ "$(was /etc/systemd/system/weather-clock-link.service /opt/weather-clock/weatherclock/link.py)" = "$link_was" ] \
   || systemctl restart weather-clock-link.service
 [ "$(was /etc/systemd/system/weather-clock-wifi.service /opt/weather-clock/weatherclock/wifi.py)" = "$wifi_was" ] \

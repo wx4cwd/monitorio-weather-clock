@@ -1,0 +1,8 @@
+[Unit]
+Description=Weather clock: shut down, asked by the button
+
+[Service]
+Type=oneshot
+# The request goes first, and onto the card, or the box would shut itself
+# down again the moment it next starts.
+ExecStart=/bin/sh -c 'rm -f /var/lib/weather-clock/poweroff-request && sync && systemctl poweroff'

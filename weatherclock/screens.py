@@ -96,6 +96,11 @@ DEFAULTS = {
     'alarm_out': 'same', 'alarm_pin': 'PA13', 'alarm_gap': 0.5,
     'button_board': 'next', 'button_pin': 'off', 'button_press': 'next', 'button_hold': 'alarm',
     'button_ringing': 'snooze',
+    'snooze_minutes': 9, 'snooze_limit': 3,
+    'alarm_ring_light': 'flash', 'alarm_ring_color': 'orange', 'alarm_snooze_light': 'dim',
+    'alarm_snooze_color': 'warm', 'alarm_stop_color': 'green', 'shutdown_color': 'normal',
+    'show_snoozed': 3, 'show_alarm_on': 3, 'show_alarm_off': 3, 'show_stopped': 2,
+    'network_signal': 'bars',
     'alert_sound_for': 'warning', 'alert_sound': 'weather-radio', 'sound_quiet_night': False,
     'alarm_on': False, 'alarm_time': '6:30', 'alarm_days': 'weekdays', 'alarm_sound': 'alarm-clock',
     'alarm_minutes': 3, 'custom_sounds': [],
@@ -733,19 +738,6 @@ def _time_date(now, w, cfg, t, tier, outlook=None, lights=None, rotation=None):
     if top is None:                      # with_time: the time stays on line 1
         return clock, long_line(bottom, at, cfg), kind
     return long_line(top, at, cfg), long_line(bottom, at, cfg), kind
-
-
-def alarm_frame(now, cfg, t):
-    """The alarm clock ringing: the time on top, "Alarm" flashing below, in
-    the calm color (never an alert's) at full brightness, flashing or warm
-    white as the Wake Light setting says."""
-    calm = cfg.get('calm_color') or 'white'
-    calm = 'white' if calm == 'off' else calm
-    how = cfg.get('alarm_light') or 'none'
-    color = (lit.make('warm', cfg) if how == 'sunrise'
-             else lit.make(calm, cfg, 1.0, 'flash' if how == 'flash' else 'steady'))
-    return (center(time_text(now, cfg.get('time_format', '12h_seconds'))),
-            center('Alarm' if int(t * 2) % 2 == 0 else ''), color)
 
 
 def pick_light(now, tier, kind, cfg, lights=None):

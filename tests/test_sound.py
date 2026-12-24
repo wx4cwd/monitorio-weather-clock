@@ -209,9 +209,11 @@ class Ringing(unittest.TestCase):
         self.assertFalse(self.ring.ringing)
         self.assertEqual(self.played[-1], 'stop')
 
-    def test_the_screen_says_alarm_in_the_calm_color(self):
-        a, b, color = screens.alarm_frame(MON_630, {'calm_color': 'green'}, 0)
-        self.assertEqual((b.strip(), color), ('Alarm', 'green'))
+    def test_the_screen_says_wake_up_between_two_bells(self):
+        from weatherclock import alarmui
+        a, b, color, glyphs = alarmui.ringing(MON_630, {'calm_color': 'green', 'alarm_ring_light': 'normal'}, 0)
+        self.assertIn('Wake Up', b)
+        self.assertEqual((a.strip()[:5], color, len(glyphs)), ('6:30:', 'green', 8))
 
 
 class Saving(unittest.TestCase):

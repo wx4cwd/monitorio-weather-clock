@@ -49,6 +49,8 @@ class Ring:
         self._ring_len = 180           # how long the alarm rings, for a snooze to ring as long
         self.test_mix = None           # the mix being tuned, or None
         self._looping = False          # the alarm is playing as one stream
+        self.snoozes = 0               # snoozes since it first rang, for the Snooze Limit
+        self.snooze_wall = None        # when a snooze ends, in seconds since 1970
         self._gap = GAP                # the pause after the sound playing now
 
     # --- tests from the settings page -----------------------------------------
@@ -142,6 +144,7 @@ class Ring:
         self._rung = key
         self._ring_len = 60 * (cfg.get('alarm_minutes') or 3)
         self.ringing_until = self._clock() + self._ring_len
+        self.snoozes = 0
         return True
 
     def snooze(self, minutes=9):
@@ -152,7 +155,9 @@ class Ring:
         self._looping = False
         self.player.stop()
         self._snooze_at = self._clock() + 60 * minutes
-        return time.time() + 60 * minutes
+        self.snoozes += 1
+        self.snooze_wall = time.time() + 60 * minutes
+        return self.snooze_wall
 
     @property
     def snoozed(self):
@@ -183,6 +188,7 @@ class Ring:
         self.ringing_until = None
         self._repeat = []
         self._looping = False
+        self.snoozes, self.snooze_wall = 0, None
         self.player.stop()
 
     @property

@@ -30,37 +30,48 @@ from . import lcd
 
 KEY_POWER = 116
 EV_KEY = 1
-TAP_MAX = 1.5          # a press longer than this is a hold, not a tap
-HOLD = 2.0             # the extra button's hold fires after this long
+HOLD = 2.0             # let go after this long: the hold; before it: a press
+LONG = 5.0             # past this the screen counts down to Shut Down
+OFF = 10.0             # held this long: Shut Down
 DEBOUNCE = 0.03
 
 
 class Presses:
-    """Turns down/up into taps and holds. A tap is reported when it lets go
-    (inside TAP_MAX); a hold when it has been down HOLD seconds, once, without
-    waiting for it to let go, so it acts while the finger is still on it."""
+    """Turns down/up into what a button did. Everything acts when the button
+    lets go, so the screen can say beforehand what letting go will do (Release
+    to Stop Alarm): under 2 seconds a press, 2 to 5 a hold, 5 to 10 Shut Down
+    canceled. Held 10 seconds it is Shut Down, at once. `holds=False` (the
+    board's own button, whose long press is systemd's) only ever presses."""
 
     def __init__(self, holds=True):
         self.holds = holds
         self._down_at = None
-        self._held = False
+        self._off = False
+
+    def held(self, t):
+        """Seconds it has been down, or None while it is up."""
+        return None if self._down_at is None else t - self._down_at
 
     def feed(self, down, t):
         if down and self._down_at is None:
-            self._down_at, self._held = t, False
+            self._down_at, self._off = t, False
             return None
         if down:
-            if self.holds and not self._held and t - self._down_at >= HOLD:
-                self._held = True
-                return 'hold'
+            if self.holds and not self._off and t - self._down_at >= OFF:
+                self._off = True
+                return 'shutdown'
             return None
         if self._down_at is None:
             return None
-        took, held = t - self._down_at, self._held
+        took, off = t - self._down_at, self._off
         self._down_at = None
-        if held or took > TAP_MAX or took < DEBOUNCE:
+        if off or took < DEBOUNCE:
             return None
-        return 'press'
+        if took < HOLD:
+            return 'press'
+        if not self.holds:
+            return None
+        return 'hold' if took < LONG else 'cancel'
 
 
 def board_key_path(root='/sys/class/input'):
@@ -116,6 +127,7 @@ class Buttons:
         self.events = queue.Queue()
         self.board = None
         self.pin = None
+        self._live = None          # the extra button's Presses, for how long it is held
 
     def start(self, cfg):
         path = board_key_path()
@@ -134,6 +146,11 @@ class Buttons:
         self.pin = pin
         if pin:
             threading.Thread(target=self._read_pin, args=(pin,), daemon=True).start()
+
+    def held(self):
+        """Seconds the extra button has been held, or None."""
+        p = self._live
+        return p.held(self._clock()) if p else None
 
     def take(self):
         """Every (button, what) since the last call: ('board', 'press'),
@@ -167,6 +184,7 @@ class Buttons:
             print('button: %s not read: %s' % (name, e), flush=True)
             return
         p = Presses()
+        self._live = p
         try:
             while self.pin == name:
                 try:
@@ -179,6 +197,8 @@ class Buttons:
                     self.events.put(('pin', what))
                 time.sleep(0.02)
         finally:
+            if self._live is p:
+                self._live = None
             close()
 
 
@@ -201,46 +221,112 @@ def pin_reader(name, consumer='weather-clock-button'):
 # --- what a press does ----------------------------------------------------------
 
 ACTIONS = ('next', 'light', 'alarm', 'nothing')
-NOTE_SECONDS = 3
-SNOOZE_MINUTES = 9
+NETWORK_SECONDS = 20       # the Network stop, reached by pressing past the last screen
+MORNING_SECONDS = 8        # Good Morning, after Alarm Stopped
 
 
-def answer(who, what, cfg, bell, rotation, t, now, dark):
-    """What a press does: (dark, note, changes). `note` is (line 1, line 2,
-    until) to show for a moment, or None; `changes` are settings to save.
+class Ui:
+    """What the buttons put up beyond a moment's note: the Network stop, Good
+    Morning after Stop Alarm, and Shut Down (`poweroff` asks for it)."""
 
-    A ringing alarm comes first: Snooze (or Stop, by the Buttons card; the
-    extra button's hold always stops it). A snoozed alarm is stopped by the
-    next press. A sound or test playing is stopped. Only then does the
-    button do what it is mapped to."""
-    from . import screens
+    def __init__(self, poweroff=None):
+        self.poweroff = poweroff
+        self.network_since = self.network_until = 0.0
+        self.morning_until = 0.0
+
+    def network_on(self, t):
+        return t < self.network_until
+
+    def show_network(self, t, seconds=NETWORK_SECONDS):
+        self.network_since, self.network_until = t, t + seconds
+
+
+def _secs(cfg, key, default):
+    try:
+        return float(cfg.get(key) or default)
+    except (TypeError, ValueError):
+        return float(default)
+
+
+def hold_label(cfg, bell, dark=False):
+    """What letting go of a hold will do, for Release to, or None."""
+    if bell.ringing or bell.snoozed:
+        return 'Stop Alarm'
+    act = cfg.get('button_hold') or 'alarm'
+    if act == 'alarm':
+        return 'Alarm Off' if cfg.get('alarm_on') else 'Alarm On'
+    if act == 'next':
+        return 'Next Screen'
+    if act == 'light':
+        return 'Backlight On' if dark else 'Backlight Off'
+    return None
+
+
+def answer(who, what, cfg, bell, rotation, t, now, dark, ui=None):
+    """What a button did: (dark, note, changes). `note` is (line 1, line 2,
+    until, backlight or None, glyphs or None) to show for a moment, or None;
+    `changes` are settings to save.
+
+    Shut Down (held 10 seconds) comes first. A ringing alarm next: a press
+    snoozes it (or stops it, by the Buttons card, or past the Snooze Limit),
+    a hold stops it. Snoozed, a press says when it rings again and a hold
+    stops it. A sound or test playing is stopped. Only then does the button
+    do what it is mapped to."""
+    from . import alarmui as au, screens
     fmt = cfg.get('time_format') or '12h'
+
+    def stopped(top='Alarm', bottom='Stopped'):
+        bell.stop()
+        shown = _secs(cfg, 'show_stopped', 2)
+        if ui:
+            ui.morning_until = t + shown + MORNING_SECONDS
+        return dark, (top, bottom, t + shown, au.stop_light(cfg), None), {}
+
+    if what == 'shutdown':
+        if ui and ui.poweroff:
+            ui.poweroff()
+        return dark, ('Shut Down', 'Safe to Unplug', t + 120, au.shutdown_light(cfg), None), {}
+    if what == 'cancel':
+        return dark, ('Shut Down', 'Canceled', t + 2, None, None), {}
     if bell.ringing:
         if what == 'hold' or cfg.get('button_ringing') == 'stop':
-            bell.stop()
-            return dark, ('Alarm Stopped', '', t + NOTE_SECONDS), {}
-        at = datetime.fromtimestamp(bell.snooze(SNOOZE_MINUTES), now.tzinfo)
-        return dark, ('Snoozed', 'Until ' + screens.clock_time(at, fmt), t + NOTE_SECONDS), {}
+            return stopped()
+        limit = int(_secs(cfg, 'snooze_limit', 0))
+        if limit and bell.snoozes >= limit:
+            return stopped('Snooze Limit', 'Alarm Stopped')
+        until = bell.snooze(int(_secs(cfg, 'snooze_minutes', 9)))
+        at = datetime.fromtimestamp(-(-until // 60) * 60, now.tzinfo)       # the minute it rings
+        return dark, (au.C_ZZ + ' Snoozed', 'Until ' + screens.clock_time(at, fmt),
+                      t + _secs(cfg, 'show_snoozed', 3), None, au.NOTE_GLYPHS), {}
     if bell.snoozed:
-        bell.stop()
-        return dark, ('Alarm Stopped', '', t + NOTE_SECONDS), {}
+        if what == 'hold':
+            return stopped()
+        at = datetime.fromtimestamp(-(-bell.snooze_wall // 60) * 60, now.tzinfo)
+        left = max(1, int(-(-(bell.snooze_wall - now.timestamp()) // 60)))
+        return dark, (au.C_ZZ + ' Until ' + screens.clock_time(at, fmt), 'In %d Min' % left,
+                      t + 3, None, au.NOTE_GLYPHS), {}
     if bell.player.playing() or bell.testing:
         bell.stop()
         return dark, None, {}
     key = 'button_board' if who == 'board' else ('button_hold' if what == 'hold' else 'button_press')
     act = cfg.get(key) or 'nothing'
     if act == 'next':
-        rotation.skip(t)
+        if ui and ui.network_on(t):                      # back from Network to the first screen
+            ui.network_until = 0.0
+            rotation.idx, rotation.since = 0, t
+        elif ui and rotation.n and rotation.idx == rotation.n - 1:
+            ui.show_network(t)                           # past the last screen: Network
+        else:
+            rotation.skip(t)
         return dark, None, {}
     if act == 'light':
         return not dark, None, {}
     if act == 'alarm':
-        on = not cfg.get('alarm_on')
-        if not on:
-            return dark, ('Alarm Off', '', t + NOTE_SECONDS), {'alarm_on': False}
-        h, m = (int(x) for x in (cfg.get('alarm_time') or '6:30').split(':'))
-        at = now.replace(hour=h, minute=m, second=0, microsecond=0)
-        return dark, ('Alarm On', screens.clock_time(at, fmt), t + NOTE_SECONDS), {'alarm_on': True}
+        if cfg.get('alarm_on'):
+            return dark, (au.C_BELL_OFF + ' Alarm Off', '', t + _secs(cfg, 'show_alarm_off', 3), None,
+                          au.NOTE_GLYPHS), {'alarm_on': False}
+        top, bottom = au.alarm_on_lines(dict(cfg, alarm_on=True), now)
+        return dark, (top, bottom, t + _secs(cfg, 'show_alarm_on', 3), None, au.NOTE_GLYPHS), {'alarm_on': True}
     return dark, None, {}
 
 
@@ -251,4 +337,4 @@ def lit(frame, dark, ringing, cfg):
     from . import light
     if not dark or ringing or getattr(frame[2], 'tier', None) in ('warning', 'emergency'):
         return frame
-    return frame[:2] + (light.make('off', cfg),)
+    return frame[:2] + (light.make('off', cfg),) + tuple(frame[3:])

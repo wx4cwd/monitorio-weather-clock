@@ -202,11 +202,28 @@ ROW = {
     'button_board': ('grip', 'The button beside the power jack',
                      'A short press does this. Hold it for five seconds to shut the clock down safely.'),
     'button_pin': ('cable', 'Wired between this pin and ground',
-                   'Any push button works. PC0 on header pin 19 sits beside a ground on pin 20.'),
+                   'Any push button works, between the pin and any ground pin (14, 30 or 34 are free).'),
     'button_press': ('grip', '', ''),
-    'button_hold': ('grip', 'Held for two seconds', ''),
-    'button_ringing': ('alarm', 'Any button', 'Snooze rings again in 9 minutes; press again while snoozed to '
-                                             'stop it. Holding the extra button always stops it.'),
+    'button_hold': ('grip', 'Held 2 seconds, then let go', 'The screen says what letting go will do. Held 10 '
+                    'seconds, the clock shuts down, counting down from 5; let go before then to cancel.'),
+    'button_ringing': ('alarm', 'Holding the button always stops it', 'While snoozed, a press shows when it '
+                       'rings again and holding the button stops it.'),
+    'snooze_minutes': ('clock', '', ''),
+    'snooze_limit': ('alarm', 'Then a press stops it', ''),
+    'alarm_ring_light': ('look', '', 'A weather warning or emergency still shows in its own color.'),
+    'alarm_ring_color': ('look', 'For Full Brightness, Flash and Pulse', ''),
+    'alarm_snooze_light': ('moon', '', ''),
+    'alarm_snooze_color': ('look', 'For Dim and Slow Pulse', ''),
+    'alarm_stop_color': ('check', 'Alarm Stopped', 'Good Morning, with today\'s high and low, follows in the '
+                         'normal backlight.'),
+    'shutdown_color': ('look', 'Shut Down and Safe to Unplug', ''),
+    'show_snoozed': ('clock', '', ''),
+    'show_alarm_on': ('clock', '', ''),
+    'show_alarm_off': ('clock', '', ''),
+    'show_stopped': ('clock', '', ''),
+    'network_signal': ('network', 'On the Network screen', 'Press the button past the last screen to see '
+                       'the Network screen: the clock\'s name, its address and how it is connected. It also '
+                       'shows by itself for 10 seconds when the clock starts or its address changes.'),
     'sound_volume': ('sound', '', 'A MAX98357A amp on the header never plays above 75%, whatever this '
                                              'says: full volume through it can knock the board\'s power over.'),
     'alert_sound_for': ('alert', '', 'Each alert sounds once, when it starts. An emergency sounds three times.'),
@@ -227,13 +244,14 @@ SWITCH = {'sound_quiet_night', 'alarm_on', 'davis_live', 'alarm_rain', 'alarm_pr
 SEGMENT = {'help_text', 'brightness', 'night_level', 'change_effect', 'fade_seconds', 'effect_emergency', 'effect_warning',
            'effect_watch', 'effect_advisory', 'flash_on', 'flash_off', 'breathe_seconds', 'cycle_seconds',
            'alarm_light', 'sunrise_minutes', 'long_text', 'scroll_step', 'alert_sound_for', 'alarm_days', 'temp_unit', 'temp_decimals', 'rain_unit', 'pressure_unit', 'forecast_days',
-           'lights_next'}
+           'lights_next', 'network_signal'}
 SWATCH = {'lights_late_color': {'blue': '#4f7fe6', 'green': '#46c46c', 'white': '#e4ecef'}}
 
 # Which settings go where: (tab, card heading, card icon, keys)
 CARDS = [
     ('screen', 'What It Shows', 'screen', ['layout', 'time_format', 'date_format']),
     ('screen', 'Timing', 'clock', ['time_seconds', 'weather_seconds', 'alert_hold', 'long_text', 'scroll_step']),
+    ('screen', 'Network Screen', 'network', ['network_signal']),
     ('look', 'Colors', 'look', ['calm_color', 'color_weather', 'color_forecast', 'color_lights']),
     ('look', 'Color Tuner', 'look', ['balance_red', 'balance_green', 'balance_blue']),
     ('look', 'Alert Colors', 'alert', ['color_emergency', 'color_warning', 'color_watch', 'color_advisory',
@@ -1802,6 +1820,7 @@ def sound_tab(current):
                         '<span class="ctl"><input type="time" name="alarm_time" value="%02d:%02d" '
                         'aria-label="Alarm time" required></span></div>' % (icon('clock'), e(LABELS['alarm_time']), h, m)
                       + field('alarm_days', current) + field('alarm_minutes', current) + field('alarm_gap', current)
+                      + field('snooze_minutes', current) + field('snooze_limit', current)
                       + field('alarm_light', current) + field('sunrise_minutes', current)
                       + sound_picker('alarm_sound', current, use='alarm')
                       + '<div class="buttons pad"><button type="button" id="test-alarm">%sTest Alarm</button>'
@@ -1809,7 +1828,7 @@ def sound_tab(current):
                         '<button class="save" type="submit">Save</button>' % (icon('alarm'), icon('stop'))))
     extra = current.get('button_pin') or 'off'
     keys = auto(card('Buttons', 'grip',
-                     field('button_board', current) + field('button_ringing', current)
+                     field('button_board', current) + field('button_ringing', current) + field('shutdown_color', current)
                      + field('button_pin', current)
                      + '<div data-when-button%s>%s</div>' % ('' if extra != 'off' else ' hidden',
                                                             field('button_press', current) + field('button_hold', current))
@@ -1834,7 +1853,14 @@ def sound_tab(current):
                     ''.join('<option value="%s">%s</option>' % (e(i), e(n)) for i, n, _ in sound.BUILTIN),
                     icon('plus'), icon('plus'), icon('play'), icon('sound'), icon('plus')),
                  'Plays on every speaker')
-    return speaker + alerts + alarm + keys + tester(current) + maker
+    screens_card = auto(card('Alarm Screens', 'eye',
+                             ''.join(field(k, current) for k in ('alarm_ring_light', 'alarm_ring_color',
+                                                                   'alarm_snooze_light', 'alarm_snooze_color',
+                                                                   'alarm_stop_color'))
+                             + ''.join(field(k, current) for k in ('show_snoozed', 'show_alarm_on',
+                                                                   'show_alarm_off', 'show_stopped'))
+                             + '<button class="save" type="submit">Save</button>'))
+    return speaker + alerts + alarm + screens_card + keys + tester(current) + maker
 
 
 def nav_html(tabs):
@@ -1898,9 +1924,9 @@ class Shown:
         self._state = {'codes': [blank, blank], 'glyphs': bigdigits.glyphs('rounded'),
                        'color': 'white', 'text': ''}
 
-    def set(self, line1, line2, color, style):
+    def set(self, line1, line2, color, style, glyphs=None):
         state = {'codes': [list(lcd.encode(line1)), list(lcd.encode(line2))],
-                 'glyphs': bigdigits.glyphs(style or 'rounded'),
+                 'glyphs': [list(g) for g in glyphs] if glyphs is not None else bigdigits.glyphs(style or 'rounded'),
                  'color': str(color),
                  'level': getattr(color, 'level', 1.0) if str(color) != 'off' else 0.0,
                  'effect': getattr(color, 'effect', 'steady'),

@@ -208,8 +208,9 @@ the browser and one to play it on the clock, and Test Alarm rings the alarm
 now (after a 20-second sunrise when that is the Wake Light).
 
 The Weather tab's Alerts card picks Steady, Flash or Breathe for each alert
-level, and the Sound tab's Wake Light can flash the alarm or bring the light
-up like a sunrise for 5 to 30 minutes before it.
+level, and the Sound tab's Wake Light can bring the light up like a sunrise
+for 5 to 30 minutes before the alarm (how it lights while ringing is on the
+Alarm Screens card).
 
 The backlight pins are only on or off, so dimming switches them 200 times a
 second from a process of their own (`weatherclock/glow.py`). On an Orange
@@ -246,14 +247,39 @@ speaker. Volume is shared.
 
 **Buttons.** The Sound tab's Buttons card maps the board's own button (the
 one beside the power jack) and an optional extra push button wired between a
-free pin and ground (PC0 on header pin 19 sits beside a ground on pin 20).
-Each can be Next Screen, Backlight Off/On, Alarm On/Off or Nothing; the
-extra button has a press and a two-second hold. While the alarm rings any
-button snoozes it for 9 minutes (or stops it, by the card), the next press
-while snoozed stops it, and holding the extra button always stops it.
-Backlight Off never hides a warning or the ringing alarm. Holding the board's
-button for five seconds still shuts the clock down safely: install.sh hands
-the short press to the clock in `/etc/systemd/logind.conf.d/`.
+free pin and any ground pin (PC0 on header pin 19, ground on pin 34). Each can
+be Next Screen, Backlight Off/On, Alarm On/Off or Nothing. Everything acts
+when the button is let go, so the screen can say first what letting go will
+do: under 2 seconds is a press; held 2 seconds the screen says **Release to**
+over what the hold does (Stop Alarm, Alarm Off); held 5 seconds it counts down
+**Shut Down in 5** with a bar, and at 10 the clock shuts down safely (the
+clock writes `/var/lib/weather-clock/poweroff-request` and the root unit
+`weather-clock-poweroff.path` does the rest). Let go between 5 and 10 seconds
+and it says **Shut Down / Canceled**. Holding the board's own button for five
+seconds still shuts the clock down through logind: install.sh hands its short
+press to the clock in `/etc/systemd/logind.conf.d/`.
+
+**The alarm's screens.** While it rings: the time with its seconds, and
+Wake Up between two bells with sound waves spreading out from them. A press
+snoozes it (Snooze Length: 5, 9, 10 or 15 minutes; or stops it, by A Press
+While Ringing); past the Snooze Limit a press stops it. While snoozed the top
+line has a z in each corner around the time and the bottom says when it rings
+again; a press shows how many minutes are left and a hold stops it. A stopped
+alarm says **Alarm / Stopped** in the Stopped Color (green), then Good Morning
+with today's high and low. The Alarm Screens card sets the backlight while
+ringing (Normal, Full Brightness, Flash, Pulse or Color Cycle) and while
+snoozed (Normal, Dim, Off or Slow Pulse), each one's color, and how long the
+Snoozed, Alarm On, Alarm Off and Alarm Stopped notes show. A weather warning
+or emergency still shows in its own color. Backlight Off never hides a
+warning or the ringing alarm.
+
+**Network screen.** Press the button past the last screen: the clock's name
+and address, then Wi-Fi with its signal over the address and the network's
+name (scrolling when it is long), then Ethernet when a cable is in. It shows
+by itself for 10 seconds when the clock starts or its address changes, and
+goes back after 20 seconds or the next press. Screen tab, Network Screen,
+**Wi-Fi Signal As**: Bars (a four-bar meter), Percent or RSSI (dBm), the last
+two beside a Wi-Fi symbol.
 
 **Hardware Tone** uses the H3's own PWM, which comes out on PA5, the serial
 console's input. To use it, turn the console off and the PWM add-on on in

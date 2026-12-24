@@ -123,9 +123,11 @@ class WakeLight(unittest.TestCase):
         late = dict(c, alarm_time='0:05', alarm_days='every')
         self.assertIsNotNone(bell.sunrise(late, datetime(2026, 12, 21, 23, 55, tzinfo=CST)))
 
-    def test_the_alarm_flashes_when_asked(self):
-        self.assertEqual(screens.alarm_frame(NOON, cfg(alarm_light='flash'), 0)[2].effect, 'flash')
-        self.assertEqual(str(screens.alarm_frame(NOON, cfg(alarm_light='sunrise'), 0)[2]), 'warm')
+    def test_the_ringing_light_is_its_own_setting(self):
+        from weatherclock import alarmui
+        self.assertEqual(alarmui.ringing(NOON, cfg(), 0)[2].effect, 'flash')            # the default
+        self.assertEqual(str(alarmui.ringing(NOON, cfg(alarm_ring_light='full', alarm_ring_color='red'), 0)[2]), 'red')
+        self.assertEqual(alarmui.ringing(NOON, cfg(alarm_ring_light='pulse'), 0)[2].effect, 'breathe')
 
 
 class FakeTime:

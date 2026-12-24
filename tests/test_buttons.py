@@ -23,13 +23,26 @@ class Presses(unittest.TestCase):
         self.assertIsNone(p.feed(True, 0.1))
         self.assertEqual(p.feed(False, 0.2), 'press')
 
-    def test_a_hold_fires_once_while_still_held_and_is_not_also_a_tap(self):
+    def test_a_hold_acts_when_it_lets_go_so_the_screen_can_say_what_it_will_do(self):
         p = buttons.Presses()
         p.feed(True, 0)
-        self.assertIsNone(p.feed(True, 1.9))
-        self.assertEqual(p.feed(True, 2.0), 'hold')
         self.assertIsNone(p.feed(True, 3.0))
-        self.assertIsNone(p.feed(False, 3.5))
+        self.assertEqual(p.held(3.0), 3.0)
+        self.assertEqual(p.feed(False, 3.5), 'hold')
+        self.assertIsNone(p.held(3.6))
+
+    def test_let_go_between_five_and_ten_seconds_cancels_shut_down(self):
+        p = buttons.Presses()
+        p.feed(True, 0)
+        self.assertEqual(p.feed(False, 7.0), 'cancel')
+
+    def test_held_ten_seconds_is_shut_down_at_once_and_letting_go_is_nothing(self):
+        p = buttons.Presses()
+        p.feed(True, 0)
+        self.assertIsNone(p.feed(True, 9.9))
+        self.assertEqual(p.feed(True, 10.0), 'shutdown')
+        self.assertIsNone(p.feed(True, 11.0))
+        self.assertIsNone(p.feed(False, 12.0))
 
     def test_a_bounce_is_not_a_press(self):
         p = buttons.Presses()
@@ -92,7 +105,8 @@ class Answer(unittest.TestCase):
     def test_a_press_while_ringing_snoozes_and_it_rings_again_in_nine_minutes_as_long(self):
         self.ring()
         _, note, _ = self.press()
-        self.assertEqual(note[0], 'Snoozed')
+        self.assertEqual(note[0], '\x02 Snoozed')
+        self.assertTrue(note[1].startswith('Until '))
         self.assertFalse(self.bell.ringing)
         self.clock[0] += 9 * 60 - 1
         self.bell.tick(None, self.cfg, NOW)
@@ -103,22 +117,42 @@ class Answer(unittest.TestCase):
         self.clock[0] += 3 * 60 - 1
         self.assertTrue(self.bell.ringing)
 
-    def test_the_next_press_while_snoozed_stops_it(self):
+    def test_a_press_while_snoozed_says_when_and_a_hold_stops_it(self):
         self.ring()
         self.press()
         _, note, _ = self.press()
-        self.assertEqual(note[0], 'Alarm Stopped')
+        self.assertTrue(note[0].startswith('\x02 Until '))
+        self.assertTrue(self.bell.snoozed)
+        _, note, _ = self.press('pin', 'hold')
+        self.assertEqual(note[:2], ('Alarm', 'Stopped'))
         self.clock[0] += 20 * 60
         self.bell.tick(None, self.cfg, NOW)
         self.assertFalse(self.bell.ringing)
 
+    def test_past_the_snooze_limit_a_press_stops_it(self):
+        self.ring()
+        for _ in range(2):
+            self.press(snooze_limit=2)
+            self.clock[0] += 9 * 60
+            self.bell.tick(None, self.cfg, NOW)
+            self.assertTrue(self.bell.ringing)
+        self.assertEqual(self.press(snooze_limit=2)[1][:2], ('Snooze Limit', 'Alarm Stopped'))
+        self.assertFalse(self.bell.snoozed or self.bell.ringing)
+
+    def test_the_snooze_length_is_the_setting(self):
+        self.ring()
+        self.press(snooze_minutes=5)
+        self.clock[0] += 5 * 60
+        self.bell.tick(None, self.cfg, NOW)
+        self.assertTrue(self.bell.ringing)
+
     def test_stop_mode_and_the_extra_buttons_hold_stop_the_alarm(self):
         self.ring()
-        self.assertEqual(self.press(button_ringing='stop')[1][0], 'Alarm Stopped')
+        self.assertEqual(self.press(button_ringing='stop')[1][:2], ('Alarm', 'Stopped'))
         self.assertFalse(self.bell.snoozed)
         self.bell._rung = None
         self.ring()
-        self.assertEqual(self.press('pin', 'hold')[1][0], 'Alarm Stopped')
+        self.assertEqual(self.press('pin', 'hold')[1][:2], ('Alarm', 'Stopped'))
 
     def test_a_press_while_a_sound_plays_only_stops_it(self):
         self.player.on = True
@@ -138,9 +172,9 @@ class Answer(unittest.TestCase):
     def test_alarm_on_off_saves_the_setting_and_says_so(self):
         _, note, changes = self.press('pin', 'press', button_press='alarm', alarm_on=False, alarm_time='6:45')
         self.assertEqual(changes, {'alarm_on': True})
-        self.assertEqual(note[:2], ('Alarm On', '6:45 AM'))
+        self.assertEqual(note[:2], ('\x00 Alarm On', '6:45 AM Weekdays'))
         _, note, changes = self.press('pin', 'hold', button_hold='alarm', alarm_on=True)
-        self.assertEqual((note[0], changes), ('Alarm Off', {'alarm_on': False}))
+        self.assertEqual((note[0], changes), ('\x01 Alarm Off', {'alarm_on': False}))
 
 
 class Dark(unittest.TestCase):

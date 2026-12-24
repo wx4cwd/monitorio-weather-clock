@@ -1,0 +1,10 @@
+[Unit]
+Description=Weather clock: the button asked to shut down
+
+[Path]
+# The clock writes this when its button is held 10 seconds. It runs as its
+# own user and cannot shut the box down itself; this root unit does.
+PathExists=/var/lib/weather-clock/poweroff-request
+
+[Install]
+WantedBy=paths.target

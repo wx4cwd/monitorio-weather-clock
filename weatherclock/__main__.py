@@ -20,7 +20,7 @@ import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import alarms, bigdigits, buttons, glow, stopping, history, light, livewind, readings, ring, sound, lcd, screens, settings, sources, timesync, weather, web, wifi
+from . import alarms, alarmui, bigdigits, buttons, glow, netinfo, stopping, history, light, livewind, readings, ring, sound, lcd, screens, settings, sources, timesync, weather, web, wifi
 
 CONFIG = '/etc/weather-clock.json'
 
@@ -60,13 +60,23 @@ class Display:
         else:
             self.light = lcd.RgbBacklight(b['red'], b['green'], b['blue'], b.get('active_low', False))
 
-    def draw(self, line1, line2, color, style=None):
-        if style and style != self.style:          # chosen on the settings page
-            self.style = style
+    def draw(self, line1, line2, color, style=None, glyphs=None):
+        """`glyphs`: 8 pictures of this frame's own (the alarm's screens), else
+        the style's: the big digits' pieces or the weather pictures."""
+        if glyphs is not None:
+            key = tuple(map(tuple, glyphs))
+            if key != getattr(self, '_own', None):
+                self._own = key
+                if not self.preview:
+                    self.screen.glyphs = [list(g) for g in glyphs]
+                    self.screen.load_glyphs(self.screen.glyphs)
+        elif getattr(self, '_own', None) is not None or (style and style != self.style):
+            self._own = None                       # back from a frame's own pictures
+            self.style = style or self.style
             if self.preview:
-                self.preview.pieces = bigdigits.preview_map(style)
+                self.preview.pieces = bigdigits.preview_map(self.style)
             else:
-                self.screen.glyphs = bigdigits.glyphs(style)
+                self.screen.glyphs = bigdigits.glyphs(self.style)
                 self.screen.load_glyphs(self.screen.glyphs)
         if self.preview:
             self.preview.draw(line1, line2, color)
@@ -123,8 +133,9 @@ def main():
         """Put what is happening on the screen (stopping.py)."""
         a, b = stopping.LINES[reason]
         cur = live.current()
-        display.draw(screens.center(a), screens.center(b), light.make(light.calm_name('clock', cur), cur),
-                     style='icons')
+        color = (alarmui.shutdown_light(cur) if reason == 'poweroff'
+                 else light.make(light.calm_name('clock', cur), cur))
+        display.draw(screens.center(a), screens.center(b), color, style='icons')
     say('start')                                   # before the weather and the network are up
 
     # Stopping: SIGTERM from systemd (a restart, an update, a reboot or a
@@ -218,6 +229,18 @@ def main():
     rotation = screens.Rotation()                  # which screen is up, held for its full time
     here, here_at = address(), time.monotonic()
     keys = None if args.preview else buttons.Buttons().start(live.current())
+
+    def poweroff():
+        """Held 10 seconds: ask the root path unit to shut the box down
+        (deploy/weather-clock-poweroff.path); the clock cannot itself."""
+        state = os.path.dirname(settings.state_path())
+        try:
+            with open(os.path.join(state, 'poweroff-request'), 'w') as f:
+                f.write('button\n')
+        except OSError as e:
+            print('shut down not asked: %s' % e, flush=True)
+    ui = buttons.Ui(poweroff=None if args.preview else poweroff)
+    net = netinfo.NetInfo().start()
     dark, note = False, None                       # Backlight Off/On from a button; a moment's message
     while True:
         if 'why' in stop:
@@ -235,7 +258,7 @@ def main():
             for who, what in keys.take():
                 try:
                     dark, said, changes = buttons.answer(who, what, now, bell, rotation, t,
-                                                         datetime.now(zone(now)), dark)
+                                                         datetime.now(zone(now)), dark, ui=ui)
                     note = said or note
                     if changes:
                         live.update(changes)
@@ -265,29 +288,49 @@ def main():
                     bell.tick(w, now, local)
                 except Exception as e:             # a speaker never stops the clock
                     print('sound: %s' % e, flush=True)
+                alert = frame[2] if getattr(frame[2], 'tier', None) in ('warning', 'emergency') else None
                 if bell.ringing:
-                    frame = screens.alarm_frame(local, now, t)
+                    frame = alarmui.ringing(local, now, t, alert)
+                elif bell.snoozed and bell.snooze_wall:
+                    at = datetime.fromtimestamp(-(-bell.snooze_wall // 60) * 60, local.tzinfo)
+                    frame = alarmui.snoozed(local, now, at)
+                    if alert:
+                        frame = frame[:2] + (alert,) + frame[3:]
+                elif t < ui.morning_until and not alert:
+                    frame = alarmui.good_morning(local, now, outlook.current())
                 else:
                     sun = bell.sunrise(now, local)
                     # The wake light gives way to an alert's color, never the other way.
                     if sun and getattr(frame[2], 'tier', None) is None:
                         frame = frame[:2] + (light.sunrise(now, *sun),)
+        if net.changed() and not (bell.ringing or bell.snoozed):
+            ui.show_network(t, 10)                 # just started, or a new address: say it
+        if ui.network_on(t) and not (bell.ringing or bell.snoozed):
+            frame = alarmui.network(net.current(), now, t - ui.network_since)
         if note and t < note[2]:
-            frame = (screens.center(note[0]), screens.center(note[1])) + frame[2:]
+            glyphs = note[4] if len(note) > 4 and note[4] is not None else (frame[3] if len(frame) > 3 else None)
+            color = note[3] if len(note) > 3 and note[3] is not None else frame[2]
+            frame = (screens.center(note[0]), screens.center(note[1]), color, glyphs)
         else:
             note = None
+        held = keys.held() if keys else None
+        if held is not None and held >= alarmui.HOLD:
+            label = buttons.hold_label(now, bell, dark)
+            if label or held >= alarmui.LONG:
+                frame = alarmui.hold_screen(held, label or '', now, frame[2])
         frame = buttons.lit(frame, dark, bell.ringing, now)
         showing = bell.color_test()                # Show on Clock, from the Look tab
         if showing:
             look = dict(now, change_effect='instant')
             if bell.test_mix:                      # the Color Tuner, while a slider moves
                 look['color_mix'] = dict(now.get('color_mix') or {}, **{showing: bell.test_mix})
-            frame = frame[:2] + (light.make(showing, look),)
+            frame = frame[:2] + (light.make(showing, look),) + frame[3:]
         # The 8 custom characters hold the big digits' pieces or the weather
         # pictures, never both: which one goes by the layout.
         style = now.get('digit_style') if now.get('layout') == 'big' else 'icons'
-        display.draw(*frame, style=style)
-        shown.set(*frame, style=style)
+        glyphs = frame[3] if len(frame) > 3 else None
+        display.draw(*frame[:3], style=style, glyphs=glyphs)
+        shown.set(*frame[:3], style=style, glyphs=glyphs)
         time.sleep(0.1)
 
 
