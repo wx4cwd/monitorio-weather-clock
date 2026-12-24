@@ -33,7 +33,7 @@ import urllib.parse
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import __version__, bigdigits, discover, lcd, pictures, readings, rtc, screens, sound, sources, words, wifi as wifimod
+from . import __version__, bigdigits, discover, lcd, pictures, readings, rtc, screens, sound, sources, tuning, words, wifi as wifimod
 from . import light as light_mod
 from . import settings as settings_mod
 from .update import newer
@@ -53,6 +53,7 @@ TABS = [
 
 # Icons, drawn in the page (no files to fetch): Lucide-style strokes.
 ICONS = {
+    'tune': '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4"/>',
     'words': '<path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/>'
              '<path d="m22 22-5-10-5 10"/><path d="M14 18h6"/>',
     'screen': '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 10h4M6 14h8M14 10h4"/>',
@@ -568,6 +569,35 @@ button.play.onclock .i { width: 16px; height: 16px; fill: none; stroke: currentC
 .ts-num { width: 86px; text-align: right; font-variant-numeric: tabular-nums; }
 .unit, .ts-out { color: var(--dim); font-size: 13.5px; font-variant-numeric: tabular-nums; }
 .ts-out { min-width: 38px; text-align: right; }
+#tuning .ts-out { min-width: 52px; }
+.tu-graph-wrap { padding: 4px 12px 6px; border-top: 1px solid var(--line); }
+#tu-graph { width: 100%; height: auto; display: block; }
+#tu-graph .tu-grid { stroke: var(--line); stroke-width: .6; }
+#tu-graph .tu-grid.z { stroke: var(--track); stroke-width: 1.2; }
+#tu-graph .tu-lbl { fill: var(--faint); font-size: 11px; }
+#tu-graph .tu-curve { fill: none; stroke: var(--acc); stroke-width: 2.4; stroke-linejoin: round; }
+#tu-graph .tu-curve.off { stroke: var(--faint); stroke-dasharray: 5 5; }
+#tu-graph .tu-dot { fill: var(--card); stroke: var(--bad); stroke-width: 2; }
+.tu-head { padding: 12px 16px 2px; border-top: 1px solid var(--line); color: var(--dim); font-size: 13px; font-weight: 500; }
+.tu-cut { display: flex; align-items: center; gap: 8px; padding: 6px 16px; flex-wrap: wrap; }
+.tu-cut + .tu-cut { border-top: 1px solid var(--line); }
+.tu-cut .tu-hz { font-weight: 600; min-width: 92px; font-variant-numeric: tabular-nums; }
+.tu-cut small { color: var(--dim); }
+.tu-cut select { width: auto; }
+.tu-sq { padding: 6px 8px; line-height: 0; }
+.tu-sq svg { width: 16px; height: 16px; }
+.tu-none { padding: 6px 16px 8px; color: var(--dim); font-size: 13.5px; }
+.tu-add { display: flex; align-items: center; gap: 8px; padding: 6px 16px 12px; }
+.tu-find { margin: 0 16px 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card2); }
+.tu-f-top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.tu-f-top #tu-f-count { margin-left: auto; color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; }
+.tu-bar { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.tu-bar > div { height: 100%; width: 0; background: var(--acc); transition: width .2s; }
+.tu-big { text-align: center; font-size: 30px; font-weight: 600; margin: 16px 0 10px; font-variant-numeric: tabular-nums; }
+.tu-center { justify-content: center; margin-top: 10px; }
+.tu-ans { min-width: 130px; justify-content: center; padding: 10px 14px; }
+.tu-ans.bad { color: var(--bad); border-color: var(--bad); }
+#tu-f-list { margin-top: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 4px 0; }
 .ts-now { padding: 0 16px 10px; font-weight: 600; font-variant-numeric: tabular-nums; min-height: 1.4em; }
 .ts-now:empty { display: none; }
 #ts-chips:empty { display: none; }
@@ -2220,6 +2250,300 @@ def tester(current):
     return card('Sound Tester', 'gauge', body, 'Plays on the clock')
 
 
+TUNING_TIP = ('Small speakers buzz or rattle on a few notes. Low Cut takes away the low notes a small speaker '
+              'cannot play, which is the most common cause. Find the Rattle plays tones one at a time and adds '
+              'a narrow cut at each pitch you mark as buzzing. Rattle Guard holds back the loudest moments of a '
+              'sound. A tuned sound is never louder at its peak than without tuning. Works on the speaker amp '
+              'or a USB sound card, not a buzzer on a pin.')
+FIND_TIP = ('Tones play one at a time, low to high, at the clock\'s volume and without tuning, so you hear the '
+            'speaker as it is. Answer Clean or Buzzes for each. The clock then plays closer pitches around each '
+            'tone that buzzed, to find the exact spot.')
+
+TUNING_JS = r"""
+(function () {
+  var box = document.getElementById("tuning");
+  if (!box) return;
+  var $ = function (id) { return document.getElementById(id); };
+  var LC = JSON.parse(box.dataset.lowcuts), TONES = JSON.parse(box.dataset.tones);
+  var saved = JSON.parse(box.dataset.tuning), t = JSON.parse(box.dataset.tuning);
+  function post(url, data) {
+    return fetch(url, {method: "POST", headers: {"Content-Type": "application/x-www-form-urlencoded"},
+      body: new URLSearchParams(data).toString()}).then(function (r) {
+        return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || "Not sent"); return j; });
+      });
+  }
+  function note(ok, text) { if (window.toast) window.toast(ok, text); }
+  function fail(e) { note(false, e.message || "Not sent"); }
+
+  // FILTERS: the same filters as tuning.py (the Audio EQ Cookbook), for the curve.
+  var Q = {narrow: 6, medium: 3, wide: 1.4};
+  function norm(b0, b1, b2, a0, a1, a2) { return [b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0]; }
+  function hp(f, fs, q) { var w = 2 * Math.PI * f / fs, c = Math.cos(w), al = Math.sin(w) / (2 * q);
+    return norm((1 + c) / 2, -(1 + c), (1 + c) / 2, 1 + al, -2 * c, 1 - al); }
+  function shelf(f, fs, db, high) { var a = Math.pow(10, db / 40), w = 2 * Math.PI * f / fs, c = Math.cos(w),
+    k = Math.sqrt(a) * Math.sin(w) * Math.SQRT2;
+    if (high) return norm(a * ((a + 1) + (a - 1) * c + k), -2 * a * ((a - 1) + (a + 1) * c), a * ((a + 1) + (a - 1) * c - k),
+      (a + 1) - (a - 1) * c + k, 2 * ((a - 1) - (a + 1) * c), (a + 1) - (a - 1) * c - k);
+    return norm(a * ((a + 1) - (a - 1) * c + k), 2 * a * ((a - 1) - (a + 1) * c), a * ((a + 1) - (a - 1) * c - k),
+      (a + 1) + (a - 1) * c + k, -2 * ((a - 1) + (a + 1) * c), (a + 1) + (a - 1) * c - k); }
+  function peak(f, fs, db, q) { var a = Math.pow(10, db / 40), w = 2 * Math.PI * f / fs, c = Math.cos(w),
+    al = Math.sin(w) / (2 * q); return norm(1 + al * a, -2 * c, 1 - al * a, 1 + al / a, -2 * c, 1 - al / a); }
+  function sections(t, fs) {
+    if (!t.on) return [];
+    var out = [];
+    if (t.low_cut) out.push(hp(t.low_cut, fs, 0.5412), hp(t.low_cut, fs, 1.3066));
+    if (t.bass) out.push(shelf(250, fs, t.bass, false));
+    if (t.treble) out.push(shelf(3500, fs, t.treble, true));
+    t.cuts.forEach(function (c) { out.push(peak(c.hz, fs, c.db, Q[c.width])); });
+    return out;
+  }
+  function db(secs, f, fs) {
+    var w = 2 * Math.PI * f / fs, cr = Math.cos(w), ci = -Math.sin(w), c2r = Math.cos(2 * w), c2i = -Math.sin(2 * w), m = 1;
+    secs.forEach(function (s) {
+      var nr = s[0] + s[1] * cr + s[2] * c2r, ni = s[1] * ci + s[2] * c2i;
+      var dr = 1 + s[3] * cr + s[4] * c2r, di = s[3] * ci + s[4] * c2i;
+      m *= Math.sqrt((nr * nr + ni * ni) / (dr * dr + di * di));
+    });
+    return 20 * Math.log10(Math.max(m, 1e-9));
+  }
+  // END FILTERS
+  var W = 620, H = 170, L = 34, R = 10, T = 10, B = 24, LO = 50, HI = 12000;
+  function fx(f) { return L + (W - L - R) * Math.log(f / LO) / Math.log(HI / LO); }
+  function dy(d) { d = Math.max(-18, Math.min(12, d)); return T + (H - T - B) * (12 - d) / 30; }
+  function draw() {
+    var secs = sections(t, 48000), s = "";
+    [-18, -12, -6, 0, 6, 12].forEach(function (d) {
+      s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + dy(d) + '" y2="' + dy(d) + '" class="tu-grid' + (d ? "" : " z") + '"/>' +
+        '<text x="' + (L - 6) + '" y="' + (dy(d) + 4) + '" text-anchor="end" class="tu-lbl">' + (d > 0 ? "+" + d : d) + '</text>';
+    });
+    [[100, "100"], [300, "300"], [1000, "1k"], [3000, "3k"], [10000, "10k Hz"]].forEach(function (p) {
+      s += '<line x1="' + fx(p[0]) + '" x2="' + fx(p[0]) + '" y1="' + T + '" y2="' + (H - B) + '" class="tu-grid"/>' +
+        '<text x="' + fx(p[0]) + '" y="' + (H - 6) + '" text-anchor="middle" class="tu-lbl">' + p[1] + '</text>';
+    });
+    var d = "";
+    for (var i = 0; i <= 240; i++) { var f = LO * Math.pow(HI / LO, i / 240); d += (i ? "L" : "M") + fx(f).toFixed(1) + " " + dy(db(secs, f, 48000)).toFixed(1); }
+    s += '<path d="' + d + '" class="tu-curve' + (t.on ? "" : " off") + '"/>';
+    if (t.on) t.cuts.forEach(function (c) { s += '<circle cx="' + fx(c.hz) + '" cy="' + dy(db(secs, c.hz, 48000)) + '" r="5" class="tu-dot"/>'; });
+    $("tu-graph").innerHTML = s;
+  }
+  function signed(v) { return (v > 0 ? "+" : v < 0 ? "\u2212" : "") + Math.abs(v) + " dB"; }
+  function hzText(hz) { return hz.toLocaleString("en-US") + " Hz"; }
+  function dirty() { return JSON.stringify(t) !== JSON.stringify(saved); }
+  function cutRow(c, i) {
+    var depth = "", width = "";
+    for (var v = -3; v >= -18; v -= 3) depth += '<option value="' + v + '"' + (v === c.db ? " selected" : "") + '>' + signed(v) + '</option>';
+    [["narrow", "Narrow"], ["medium", "Medium"], ["wide", "Wide"]].forEach(function (p) {
+      width += '<option value="' + p[0] + '"' + (p[0] === c.width ? " selected" : "") + '>' + p[1] + '</option>'; });
+    return '<div class="tu-cut"><span class="tu-hz">' + hzText(c.hz) + '</span>' +
+      '<select data-cut="' + i + '" data-k="db" aria-label="How deep, ' + hzText(c.hz) + '">' + depth + '</select>' +
+      '<select data-cut="' + i + '" data-k="width" aria-label="How wide, ' + hzText(c.hz) + '">' + width + '</select>' +
+      '<button type="button" class="tu-sq" data-hear="' + c.hz + '" aria-label="Play ' + hzText(c.hz) + ' with tuning">' + box.dataset.play + '</button>' +
+      '<button type="button" class="tu-sq" data-drop="' + i + '" aria-label="Remove the ' + hzText(c.hz) + ' cut">' + box.dataset.trash + '</button></div>';
+  }
+  function render() {
+    $("tu-on").checked = t.on;
+    box.querySelectorAll("input[name=tu-lc]").forEach(function (r) { r.checked = +r.value === t.low_cut; });
+    box.querySelectorAll("input[name=tu-guard]").forEach(function (r) { r.checked = r.value === t.guard; });
+    $("tu-bass").value = t.bass; $("tu-bass-o").textContent = signed(t.bass);
+    $("tu-treble").value = t.treble; $("tu-treble-o").textContent = signed(t.treble);
+    $("tu-cuts").innerHTML = t.cuts.length ? t.cuts.map(cutRow).join("") :
+      '<div class="tu-none">None yet. Find the Rattle adds them.</div>';
+    $("tu-save").textContent = dirty() ? "Save Tuning" : "Saved";
+    $("tu-save").classList.toggle("pri", dirty());
+    draw();
+  }
+  function sortCuts() { t.cuts.sort(function (a, b) { return a.hz - b.hz; }); }
+  function addCut(hz, width) {
+    hz = Math.round(hz);
+    t.cuts = t.cuts.filter(function (c) { return Math.abs(Math.log2(c.hz / hz)) > 1 / 6; });
+    if (t.cuts.length >= 8) t.cuts.shift();
+    t.cuts.push({hz: hz, db: -9, width: width || "medium"}); sortCuts();
+  }
+
+  $("tu-on").addEventListener("change", function () { t.on = this.checked; render(); });
+  box.addEventListener("change", function (ev) {
+    var el = ev.target;
+    if (el.name === "tu-lc") t.low_cut = +el.value;
+    else if (el.name === "tu-guard") t.guard = el.value;
+    else if (el.dataset.cut) { var c = t.cuts[+el.dataset.cut]; c[el.dataset.k] = el.dataset.k === "db" ? +el.value : el.value; }
+    else return;
+    render();
+  });
+  ["bass", "treble"].forEach(function (k) {
+    $("tu-" + k).addEventListener("input", function () { t[k] = +this.value; $("tu-" + k + "-o").textContent = signed(t[k]);
+      $("tu-save").textContent = dirty() ? "Save Tuning" : "Saved"; $("tu-save").classList.toggle("pri", dirty()); draw(); });
+  });
+  box.addEventListener("click", function (ev) {
+    var b = ev.target.closest("button"); if (!b) return;
+    if (b.dataset.hear) post("/tuning/tone", [["hz", b.dataset.hear], ["tuned", "1"], ["tuning", JSON.stringify(t)]]).catch(fail);
+    else if (b.dataset.drop) { t.cuts.splice(+b.dataset.drop, 1); render(); }
+  });
+  $("tu-add").addEventListener("click", function () {
+    var hz = +$("tu-add-hz").value;
+    if (!(hz >= 60 && hz <= 12000)) { note(false, "From 60 to 12,000 Hz"); return; }
+    addCut(hz); render();
+  });
+  $("tu-save").addEventListener("click", function () {
+    post("/tuning", [["tuning", JSON.stringify(t)]]).then(function (j) {
+      saved = j.tuning; t = JSON.parse(JSON.stringify(j.tuning)); render(); note(true, "Saved");
+    }).catch(fail);
+  });
+  $("tu-reset").addEventListener("click", function () {
+    t = {on: true, low_cut: 0, bass: 0, treble: 0, cuts: [], guard: "off"}; render();
+  });
+  function compare(tuned) {
+    var data = [["sound", $("tu-sound").value], ["tuned", tuned ? "1" : "0"]];
+    if (tuned) data.push(["tuning", JSON.stringify(t)]);
+    post("/tuning/play", data).catch(fail);
+  }
+  $("tu-before").addEventListener("click", function () { compare(false); });
+  $("tu-after").addEventListener("click", function () { compare(true); });
+
+  // Find the Rattle: every third of an octave, then twelfths around each that buzzed.
+  var run = null;
+  function tone(hz) { $("tu-f-hz").textContent = hzText(hz); post("/tuning/tone", [["hz", hz]]).catch(fail); }
+  function step() {
+    var list = run.fine ? run.fine.tones : TONES, i = run.fine ? run.fine.i : run.i;
+    var closer = run.regions.filter(function (r) { return r.hi > 250; }), k = closer.indexOf(run.fine ? run.fine.r : null);
+    $("tu-f-count").textContent = (run.fine ? "Closer Look" + (closer.length > 1 ? " " + (k + 1) + " of " + closer.length : "") + ": tone " : "Tone ") + (i + 1) + " of " + list.length;
+    $("tu-f-bar").style.width = Math.round(100 * i / list.length) + "%";
+    tone(list[i]);
+  }
+  function regions() {
+    var out = [], cur = null;
+    run.marks.forEach(function (buzz, i) {
+      if (buzz) { if (cur && cur.last === i - 1) cur.last = i; else { cur = {first: i, last: i}; out.push(cur); } }
+    });
+    return out.map(function (r) { return {lo: TONES[r.first], hi: TONES[r.last]}; });
+  }
+  function fineTones(r) {
+    var lo = r.lo * Math.pow(2, -1 / 6), hi = r.hi * Math.pow(2, 1 / 6), n = Math.round(12 * Math.log2(hi / lo)) + 1, out = [];
+    for (var i = 0; i < n; i++) out.push(Math.round(lo * Math.pow(2, i / 12)));
+    return out;
+  }
+  function nextRegion() {
+    while (run.n < run.regions.length) {
+      var r = run.regions[run.n];
+      if (r.hi <= 250) { run.found.push({low: LC.filter(function (v) { return v >= r.hi * 1.4; })[0], hz: r.hi}); run.n++; continue; }
+      run.fine = {n: run.n, tones: fineTones(r), marks: [], i: 0, r: r};
+      step(); return;
+    }
+    finish();
+  }
+  function settle() {
+    var f = run.fine, hit = f.tones.filter(function (hz, i) { return f.marks[i]; });
+    if (!hit.length) run.found.push({hz: Math.round(Math.sqrt(f.r.lo * f.r.hi)), width: "medium"});
+    else {
+      var a = hit[0], b = hit[hit.length - 1], span = Math.round(12 * Math.log2(b / a));
+      run.found.push({hz: Math.round(Math.sqrt(a * b)), width: span === 0 ? "narrow" : span <= 2 ? "medium" : "wide"});
+    }
+    run.fine = null; run.n++; nextRegion();
+  }
+  function answer(buzz) {
+    if (!run) return;
+    if (run.fine) { run.fine.marks[run.fine.i] = buzz; run.fine.i++;
+      if (run.fine.i < run.fine.tones.length) step(); else settle(); return; }
+    run.marks[run.i] = buzz; run.i++;
+    if (run.i < TONES.length) { step(); return; }
+    run.regions = regions(); run.n = 0; nextRegion();
+  }
+  function finish() {
+    $("tu-f-ask").hidden = true; $("tu-f-done").hidden = false;
+    $("tu-f-bar").style.width = "100%"; $("tu-f-count").textContent = "Done";
+    var list = $("tu-f-list");
+    if (!run.found.length) { list.innerHTML = '<div class="tu-none">No rattles found. Nothing needs to change.</div>'; $("tu-f-add").hidden = true; return; }
+    list.innerHTML = run.found.map(function (f) {
+      return '<div class="tu-cut">' + (f.low ? '<span class="tu-hz">Low Cut ' + hzText(f.low) + '</span><small>Buzzed at ' + hzText(f.hz) + ' and below</small>'
+        : '<span class="tu-hz">' + hzText(f.hz) + '</span><small>' + f.width[0].toUpperCase() + f.width.slice(1) + ' cut</small>') + '</div>';
+    }).join("");
+    $("tu-f-add").hidden = false;
+  }
+  function openFind() {
+    run = {i: 0, marks: [], found: [], fine: null, regions: [], n: 0};
+    $("tu-find").hidden = false; $("tu-f-ask").hidden = false; $("tu-f-done").hidden = true;
+    $("tu-find").scrollIntoView({block: "nearest"}); step();
+  }
+  function closeFind() { run = null; $("tu-find").hidden = true; post("/sound/stop", []).catch(function () {}); }
+  $("tu-find-go").addEventListener("click", openFind);
+  $("tu-f-clean").addEventListener("click", function () { answer(false); });
+  $("tu-f-buzz").addEventListener("click", function () { answer(true); });
+  $("tu-f-again").addEventListener("click", function () { if (run) step(); });
+  $("tu-f-stop").addEventListener("click", closeFind);
+  $("tu-f-close").addEventListener("click", closeFind);
+  $("tu-f-add").addEventListener("click", function () {
+    run.found.forEach(function (f) {
+      if (f.low) t.low_cut = Math.max(t.low_cut, f.low); else addCut(f.hz, f.width);
+    });
+    t.on = true;
+    post("/tuning", [["tuning", JSON.stringify(t)]]).then(function (j) {
+      saved = j.tuning; t = JSON.parse(JSON.stringify(j.tuning)); render(); closeFind();
+      note(true, "Added to tuning. Press Play After to hear it");
+    }).catch(fail);
+  });
+  render();
+})();
+"""
+
+
+def tuning_card(current):
+    t = tuning.clean(current.get('speaker_tuning'))
+    q, tipbox = _q('speaker_tuning', TUNING_TIP, help_mode(current), 'Speaker Tuning')
+    fq, ftip = _q('find_rattle', FIND_TIP, help_mode(current), 'Find the Rattle')
+
+    def row(ic, label, ctl, mark=''):
+        return ('<div class="row"><span class="ic">%s</span><div class="t"><div>%s%s</div></div>'
+                '<span class="ctl">%s</span></div>' % (icon(ic), e(label), mark, ctl))
+
+    def seg(name, opts):
+        return '<span class="seg">%s</span>' % ''.join(
+            '<label><input type="radio" name="%s" value="%s" aria-label="%s"><span>%s</span></label>'
+            % (name, v, e(n), e(n)) for v, n in opts)
+
+    def slider(k):
+        return ('<input type="range" id="tu-%s" min="-%d" max="%d" step="1" class="ts-range" aria-label="%s">'
+                '<output id="tu-%s-o" class="ts-out"></output>' % (k, tuning.SHELF_DB, tuning.SHELF_DB, k.title(), k))
+    sounds = ''.join('<option value="%s"%s>%s</option>' % (e(i), ' selected' if i == current.get('alarm_sound') else '', e(n))
+                     for i, n in sound.choices(current.get('custom_sounds')))
+    lcs = [(v, '%d Hz' % v if v else 'Off') for v in tuning.LOW_CUTS]
+    body = (
+        '<div id="tuning" data-tuning="%s" data-lowcuts="%s" data-tones="%s" data-play="%s" data-trash="%s">'
+        % (e(json.dumps(t)), e(json.dumps(list(tuning.LOW_CUTS))), e(json.dumps(list(tuning.RATTLE_TONES))),
+           e(icon('play')), e(icon('trash')))
+        + row('tune', 'Tuning', '<label class="sw"><input type="checkbox" id="tu-on" aria-label="Tuning on"><span></span></label>', q)
+        + tipbox
+        + '<div class="tu-graph-wrap"><svg id="tu-graph" viewBox="0 0 620 170" role="img" '
+          'aria-label="How the tuning changes each pitch, in decibels"></svg></div>'
+        + row('gauge', 'Low Cut', seg('tu-lc', lcs))
+        + row('sound', 'Bass', slider('bass'))
+        + row('sound', 'Treble', slider('treble'))
+        + row('alert', 'Rattle Guard', seg('tu-guard', tuning.GUARD_NAMES))
+        + '<div class="tu-head">Rattle Cuts</div><div id="tu-cuts"></div>'
+        + '<div class="tu-add"><input type="number" id="tu-add-hz" min="60" max="12000" step="1" placeholder="1200" '
+          'class="ts-num" aria-label="Cut at, in hertz"><span class="unit">Hz</span>'
+          '<button type="button" id="tu-add">%sAdd Cut</button></div>' % icon('plus')
+        + '<div class="buttons pad"><button type="button" class="pri" id="tu-find-go">%sFind the Rattle</button></div>'
+          % icon('search')
+        + '<div class="tu-find" id="tu-find" hidden>'
+          '<div class="tu-f-top"><b>Find the Rattle</b>%s<span id="tu-f-count"></span></div>%s'
+          '<div class="tu-bar"><div id="tu-f-bar"></div></div>'
+          '<div id="tu-f-ask"><div class="tu-big" id="tu-f-hz" aria-live="polite"></div>'
+          '<div class="buttons tu-center"><button type="button" class="tu-ans" id="tu-f-clean">%sClean</button>'
+          '<button type="button" class="tu-ans bad" id="tu-f-buzz">%sBuzzes</button></div>'
+          '<div class="buttons tu-center"><button type="button" id="tu-f-again">%sPlay Again</button>'
+          '<button type="button" id="tu-f-stop">Cancel</button></div></div>'
+          '<div id="tu-f-done" hidden><div id="tu-f-list"></div><div class="buttons tu-center">'
+          '<button type="button" class="pri" id="tu-f-add">Add to Tuning</button>'
+          '<button type="button" id="tu-f-close">Close</button></div></div></div>'
+          % (fq, ftip, icon('check'), icon('alert'), icon('play'))
+        + row('note', 'Compare With', '<select id="tu-sound" aria-label="Sound to compare">%s</select>' % sounds)
+        + '<div class="buttons pad"><button type="button" id="tu-before">%sPlay Before</button>'
+          '<button type="button" id="tu-after">%sPlay After</button></div>' % (icon('play'), icon('play'))
+        + '<div class="buttons pad"><button type="button" id="tu-save">Saved</button>'
+          '<button type="button" id="tu-reset">Reset</button></div>'
+        + '</div><script>%s</script>' % TUNING_JS)
+    return card('Speaker Tuning', 'tune', body, 'Speaker amp or USB')
+
+
 def sound_tab(current):
     how = current.get('sound_out') or 'off'
     speaker = auto(card('Speaker', 'sound',
@@ -2317,7 +2641,7 @@ def sound_tab(current):
                              + ''.join(field(k, current) for k in ('show_snoozed', 'show_alarm_on',
                                                                    'show_alarm_off', 'show_stopped'))
                              + '<button class="save" type="submit">Save</button>'))
-    return speaker + alerts + alarm + screens_card + keys + tester(current) + maker
+    return speaker + tuning_card(current) + alerts + alarm + screens_card + keys + tester(current) + maker
 
 
 def nav_html(tabs):
@@ -2577,7 +2901,7 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
 
         def do_POST(self):
             where = urllib.parse.urlparse(self.path).path
-            known = {'/', '/place', '/update', '/words', '/pictures', '/test/picture', '/restore', '/timer', '/davis/find', '/davis/cloud', '/sound/play', '/sound/stop', '/sound/test',
+            known = {'/', '/place', '/update', '/tuning', '/tuning/tone', '/tuning/play', '/words', '/pictures', '/test/picture', '/restore', '/timer', '/davis/find', '/davis/cloud', '/sound/play', '/sound/stop', '/sound/test',
                      '/test/alert', '/test/alarm', '/test/color'} | \
                     ({'/wifi'} if wifi else set()) | ({'/restart'} if restart else set())
             if where not in known:
@@ -2616,6 +2940,28 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
                         pictures.use(settings.update({'pictures': pics}).get('pictures'))
                 kept = settings.update({'words': mine, 'words_language': form.get('language') or ''})
                 return self._send(200, json.dumps({'ok': True, 'changed': len(kept.get('words') or {})}),
+                                  'application/json')
+            if where == '/tuning':
+                kept = settings.update({'speaker_tuning': form.get('tuning') or '{}'})
+                return self._send(200, json.dumps({'ok': True, 'tuning': kept.get('speaker_tuning')}),
+                                  'application/json')
+            if where in ('/tuning/tone', '/tuning/play'):
+                if player is None:
+                    return self._send(400, json.dumps({'error': 'No speaker here'}), 'application/json')
+                tune = tuning.clean(form.get('tuning')) if form.get('tuned') == '1' else None
+                if tune is not None and form.get('tuning') is None:
+                    tune = settings.current().get('speaker_tuning')
+                if where == '/tuning/tone':
+                    try:
+                        hz = int(float(form.get('hz') or 0))
+                    except ValueError:
+                        hz = 0
+                    if not tuning.CUT_HZ[0] <= hz <= tuning.CUT_HZ[1]:
+                        return self._send(400, json.dumps({'error': 'From 60 to 12,000 Hz'}), 'application/json')
+                    why = player.play_tone(hz, settings.current(), tune=tune)
+                else:
+                    why = player.play_compare(form.get('sound') or '', settings.current(), tune=tune)
+                return self._send(400 if why else 200, json.dumps({'error': why} if why else {'ok': True}),
                                   'application/json')
             if where == '/timer':
                 if ring is None:

@@ -244,6 +244,7 @@ def main():
     worded = pictured = object()                   # the Language tab's words and pictures last used
     net = netinfo.NetInfo().start()
     dark, note = False, None                       # Backlight Off/On from a button; a moment's message
+    warmed = None                                  # the sounds and tuning last tuned ahead (Player.warm)
     while True:
         if 'why' in stop:
             try:
@@ -255,6 +256,11 @@ def main():
         t = time.monotonic()
         if not args.preview:
             player.ready(now)                      # the amp's switch pin, held off between sounds
+            want = json.dumps([now.get(k) for k in ('speaker_tuning', 'sound_volume', 'alarm_sound', 'alert_sound',
+                                                    'alarm2_sound', 'alarm3_sound', 'custom_sounds')], sort_keys=True)
+            if want != warmed:
+                warmed = want
+                threading.Thread(target=player.warm, args=(now,), daemon=True).start()
         if keys:
             keys.update(now)
             for who, what in keys.take():

@@ -41,6 +41,8 @@ import threading
 import time
 import wave
 
+from . import tuning
+
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sounds')
 RATE = 16000
 
@@ -559,9 +561,13 @@ class Player:
                 except OSError:
                     pass
 
-    def _card(self, data, cfg):
-        """Start `data` (WAV) on the sound card, the amp switched around it."""
+    def _card(self, data, cfg, tune=True):
+        """Start `data` (WAV) on the sound card, the amp switched around it,
+        through Speaker Tuning unless `tune` is False (or a tuning dict to
+        hear one not saved yet)."""
         self.ready(cfg)
+        if tune:
+            data = tuning.apply_wav(data, tune if isinstance(tune, dict) else cfg.get('speaker_tuning'))
         data = stereo(data)
         with self._lock:
             switched = self._amp is not None
@@ -597,6 +603,7 @@ class Player:
             return 'No such sound'
         self.stop()
         self.ready(cfg)
+        data = tuning.apply_wav(data, cfg.get('speaker_tuning'))
         with wave.open(io.BytesIO(stereo(data))) as w:
             rate, frames = w.getframerate(), w.readframes(w.getnframes())
         silence = lambda s: b'\x00' * (int(rate * s) * 4)
@@ -704,7 +711,7 @@ class Player:
                 return 'No sound card found', None
             card, name = found
             volume = card_volume(volume, name)
-            p = self._card(wav(test_samples(schedule, plan['wave'], volume), TEST_RATE), cfg)
+            p = self._card(wav(test_samples(schedule, plan['wave'], volume), TEST_RATE), cfg, tune=False)
         else:
             steps = clean_steps(test_pin_steps(schedule))
             if not steps:
@@ -715,6 +722,73 @@ class Player:
         with self._lock:
             self._proc = p
         return None, volume
+
+    def tuning_card(self, cfg):
+        """(ALSA device, card name, use) of the sound card Speaker Tuning
+        plays through: the alarm's speaker first, else the alerts'. Or
+        (None, why, None)."""
+        for use in ('alarm', 'alerts'):
+            if output(cfg, use)[0] == 'usb':
+                found = sound_card()
+                if not found:
+                    return None, 'No sound card found', None
+                return found[0], found[1], use
+        return None, 'Speaker Tuning works on the speaker amp or a USB sound card', None
+
+    def play_tone(self, hz, cfg, tune=None):
+        """A steady tone for Find the Rattle at the clock's own volume:
+        untuned (tune None) to find what rattles, or through a tuning to
+        hear a cut. Answers why it could not, or None."""
+        card, name, _ = self.tuning_card(cfg)
+        if not card:
+            return name
+        volume = card_volume(cfg.get('sound_volume') or 100, name)
+        rate = RATE if tune else TEST_RATE                 # tuned in 1/3 the time; 16 kHz holds a tone to 8 kHz
+        hz = max(TEST_HZ[0], min(min(TEST_HZ[1], int(rate * 0.45)), int(hz)))
+        data = wav(test_samples([(hz, hz, int(tuning.RATTLE_TONE_S * 1000))], 'sine', volume, rate), rate)
+        self.stop()
+        p = self._card(data, cfg, tune=tune or False)
+        with self._lock:
+            self._proc = p
+        return None
+
+    def play_compare(self, sound_id, cfg, tune=None):
+        """A sound untuned (tune None) or through a tuning, for Play Before
+        and Play After."""
+        card, name, _ = self.tuning_card(cfg)
+        if not card:
+            return name
+        data = wav_for(sound_id, cfg.get('custom_sounds') or [], card_volume(cfg.get('sound_volume') or 100, name))
+        if not data:
+            return 'No such sound'
+        self.stop()
+        p = self._card(data, cfg, tune=tune or False)
+        with self._lock:
+            self._proc = p
+        return None
+
+    def warm(self, cfg):
+        """Tune the sounds the clock may play next ahead of time, so an alarm
+        does not wait on the equalizer. Run in a thread."""
+        try:
+            self._warm(cfg)
+        except Exception as e:                 # never stops the clock; the sound is tuned when it plays
+            print('tuning ahead: %s' % e, flush=True)
+
+    @staticmethod
+    def _warm(cfg):
+        t = cfg.get('speaker_tuning')
+        if tuning.flat(t):
+            return
+        card = sound_card()
+        if not card:
+            return
+        volume = card_volume(cfg.get('sound_volume') or 100, card[1])
+        ids = [cfg.get('alarm_sound'), cfg.get('alert_sound'), cfg.get('alarm2_sound'), cfg.get('alarm3_sound')]
+        for sid in dict.fromkeys(i for i in ids if i and i != 'same'):
+            data = wav_for(sid, cfg.get('custom_sounds') or [], volume)
+            if data:
+                tuning.apply_wav(data, t)
 
     @staticmethod
     def _feed(p, data):

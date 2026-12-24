@@ -368,6 +368,10 @@ def clean(changes):
         if key == 'alarms_paused':
             out['alarms_paused'] = [n for n in (value if isinstance(value, list) else []) if n in (1, 2, 3)]
             continue
+        if key == 'speaker_tuning':
+            from . import tuning
+            out['speaker_tuning'] = tuning.clean(value)
+            continue
         if key == 'words_language':
             out['words_language'] = ''.join(ch for ch in str(value or '') if ch >= ' ')[:40]
             continue

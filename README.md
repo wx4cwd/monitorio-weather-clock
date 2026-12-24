@@ -322,6 +322,35 @@ if they stop sooner. With it, each sound starts on silence with the amp off,
 the amp comes on, and it goes off again before the clocks stop. Speaker card,
 Amp Switch Pin, shown when Plays Through is the sound card.
 
+**Speaker Tuning.** Small speakers buzz or rattle on a few notes: the cone
+flaps on low notes it cannot play, and some part of the speaker shakes at a
+pitch or two of its own. The Sound tab's Speaker Tuning card fixes both before
+the sound reaches the amp, for every sound on the speaker amp or a USB sound
+card (a buzzer on a pin plays square waves and cannot be tuned):
+
+- **Low Cut** (Off, 150, 250, 400 or 600 Hz) takes away the low notes. This is
+  the single biggest fix for a small speaker.
+- **Bass** and **Treble** raise or lower each end by up to 12 dB.
+- **Rattle Cuts** are narrow dips at the pitches that buzz, each with how deep
+  and how wide, and a play button to hear that pitch with the cut.
+- **Rattle Guard** (Off, Light, Strong) holds back the loudest moments of a
+  sound, the ones most likely to rattle.
+- **Find the Rattle** plays tones a third of an octave apart, 100 Hz to 8 kHz,
+  at the clock's volume and without tuning. Answer Clean or Buzzes for each.
+  It then plays closer pitches, a twelfth of an octave apart, around each one
+  that buzzed, and offers a cut at the exact spot, or a Low Cut when the
+  buzzing is all below 300 Hz.
+- **Play Before** and **Play After** play one sound without and with the
+  tuning on screen, saved or not.
+
+A tuned sound is never louder at its peak than the same sound untuned, so a
+boost cannot clip or draw more from the amp than the volume allows. The
+filters are pure Python (no numpy on the box): a 3-second sound tunes in about
+0.8 s on the Orange Pi One and the 8-second siren in about 2 s, so the clock
+tunes the alarm and alert sounds ahead of time whenever they or the tuning
+change, and remembers the last few it played. The Sound Tester always plays
+untuned, to hear the speaker as it is.
+
 **Restarts and shutdowns say so on the screen.** Updating, Restarting, or
 Shut Down / Safe to Unplug stays up while the clock is away, and Starting Up
 shows as soon as it runs, before the network or the time.

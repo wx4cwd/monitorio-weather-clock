@@ -105,6 +105,7 @@ DEFAULTS = {
     'timer_minutes': 5,
     'alarm2_on': False, 'alarm2_time': '8:00', 'alarm2_days': 'weekends', 'alarm2_sound': 'same',
     'alarm3_on': False, 'alarm3_time': '7:00', 'alarm3_days': 'every', 'alarm3_sound': 'same', 'alarms_paused': [],
+    'speaker_tuning': {'on': True, 'low_cut': 0, 'bass': 0, 'treble': 0, 'cuts': [], 'guard': 'off'},
     'alert_sound_for': 'warning', 'alert_sound': 'weather-radio', 'sound_quiet_night': False,
     'alarm_on': False, 'alarm_time': '6:30', 'alarm_days': 'weekdays', 'alarm_sound': 'alarm-clock',
     'alarm_minutes': 3, 'custom_sounds': [],
