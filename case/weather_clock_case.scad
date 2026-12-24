@@ -4,8 +4,9 @@
 // module. Replaces the original monitor-io case, which covers every port.
 //
 // Layout, from the front: the screen on a face that leans back (20 deg), then the Pi lying
-// flat behind it with its 40-pin header toward the screen. Every port stays open:
-//   back        micro USB, full-size HDMI, microSD (with a fingernail scoop), DC barrel jack
+// flat behind it with its 40-pin header toward the screen. The ports stay open:
+//   back        full-size HDMI, microSD, DC barrel jack. The micro
+//               USB is closed off (otg_open = true opens it)
 //   right side  Ethernet, USB-A (a nano Wi-Fi dongle stays plugged in and pokes out here)
 // Power comes in on the barrel jack, 5 V 2 A. The micro USB is OTG only: the Orange Pi One
 // user manual says it "cannot be used as power input".
@@ -15,8 +16,8 @@
 // 1785 option); its MAX98357A I2S amp screws to two short standoffs on the floor in front
 // of the Pi, under the 40-pin header. An optional 16 mm button goes through the lid at the
 // back right (button = true).
-// A 3 mm hole in the left wall lines up with the Pi's power button: push a paperclip or a
-// 2 mm hex key straight in, about 30 mm, and a ring inside guides it onto the button.
+// A flat printed button (power_key.stl) stands out of a slot in the left wall and pushes
+// the Pi's power button through a fork that hangs from the lid.
 //
 // Parts
 //   tray    Floor, the low walls, the Pi's standoffs, and the clips for the clock module
@@ -30,6 +31,7 @@
 //           corner, where the Pi leaves no room for a pillar, has a post that lands on the
 //           Pi's own corner hole: one long screw from underneath goes up through the floor,
 //           the standoff and the board into it. To open the case, take out the four screws.
+//   power_key  The flat power button, printed lying flat: it snaps into the shell's fork.
 //   speaker_test  A square of the lid with only the Dell speaker's holder, about 15 min:
 //           try the speaker's fit on it first.
 //   fit_test  The back and right walls with the Pi's standoffs only, about 45 min to print.
@@ -56,7 +58,7 @@
 // bottom edge), Z up (0 = the desk, not counting the feet).
 
 /* [Part] */
-part = "assembly"; // [assembly, exploded, lid_inside, led_check, speaker_test, speaker_test_view, tray, shell, fit_test, tray_print, shell_print, fit_test_print, speaker_test_print, section]
+part = "assembly"; // [assembly, exploded, lid_inside, led_check, speaker_test, speaker_test_view, tray, shell, fit_test, tray_print, shell_print, fit_test_print, speaker_test_print, key_print, key_view, section]
 cut_x = -37;       // section: where the cut is (-37 = through the clock module)
 
 /* [Case] */
@@ -75,6 +77,8 @@ side_gap = 2.2;    // board edge to the right wall. Ethernet and USB-A stick out
                    // the board, so their faces end about flush with the outside
 back_gap = 0.5;    // board edge to the back wall. HDMI sticks out ~3.4 mm
 port_fit = 0.5;    // room around each port: the positions are +-1 mm estimates
+otg_open = false;  // an opening for the micro USB (OTG only, it can't power the board)
+sd_scoop = false;  // a fingernail scoop round the microSD slot: not needed, the slot is push to eject
 board_tap = 1.7;   // the Pi's and the amp's screws self tap into their standoffs: 1.7 for M2
                    // (2.1 for M2.5)
 
@@ -108,14 +112,31 @@ rtc_size  = [22, 38];   // measure yours: sellers list 37-38 x 22
 rtc_fit   = 0.6;
 rtc_ledge = 3.5;   // the board rests on corner ledges, components down, battery up
 rtc_finger_t = 1.0;     // the four snap fingers: thin enough to bend in PETG
-rtc_lip   = 0.6;   // how far each finger's lip reaches over the board's edge
-rtc_led   = [3, 12.75];   // its power LED, looking down on the board as it sits (battery up):
-                          // from the board's right edge and its front edge. A hole in the
-                          // floor under it lets the LED show underneath
+rtc_finger_w = 6;       // and how long each is along the board's edge
+rtc_lip   = 1.0;   // how far each finger's lip reaches over the board's edge (0.6 let it
+                   // pop out when the wires were moved)
+rtc_turned = true; // its 4-pin end (the wires, coming straight up) toward the front, the
+                   // 6-pin end toward the back, with that header taken off: the flat
+                   // button passes over it. false = the 6-pin end, with its angled header
+                   // and the wires, toward the front
+rtc_led   = [3, 12.75];   // its power LED, looking down on the board battery up with the
+                          // 6-pin end toward you: from the board's right edge and that end.
+                          // A hole in the floor under it lets the LED show underneath
 rtc_led_d = 3;
 
 /* [Power button] */
-power_hole = 3.0;  // a paperclip or a 2 mm hex key goes through it to the Pi's power button
+// "bar": a flat printed button. It stands out of a slot in the left wall and slides
+// through a fork hanging from the lid onto the Pi's power button. "hole": a round hole
+// for a paperclip or a 2 mm hex key instead
+power_key = "bar";
+power_hole = 3.0;
+key_w     = 5;     // the bar's width and thickness: it prints lying flat
+key_t     = 2.4;
+key_wide  = 8;     // its middle is wider, so it can't come out through the slot
+key_out   = 1.2;   // how far it stands out of the wall
+key_gap   = 0.3;   // from its tip to the Pi's button, at rest
+key_press = 0.5;   // how far past touching it can push the button: then its wide part stops
+key_fit   = 0.3;   // room around it in the slot and the fork
 
 /* [Back right corner] */
 // The Pi fills that corner, so it's held through the Pi's own corner hole: a post comes
@@ -217,17 +238,17 @@ function bw(bx, by) = [Xb - bx, Yb - by];
 
 pi_holes = [[3, 3], [66, 3], [3, 45], [66, 45]];
 // back edge: [bx center, opening width, opening bottom, opening top] (Z from the board top)
-back_ports = [
-    [9.7,  11.5, -2.2, 5.6],    // micro USB OTG: room for the plug's overmold
-    [25.7, 14.8 + 2 * port_fit, -port_fit, 6 + port_fit],   // HDMI
-    [43.7, 14,   -0.8, 2.8],    // microSD
-    [59.75, 9 + 2 * port_fit, -port_fit, 11 + port_fit]];   // DC jack, 5 V in
+back_ports = concat(otg_open ? [
+    [9.7,  11.5, -2.2, 5.6]] : [],   // micro USB OTG: room for the plug's overmold
+   [[25.7, 14.8 + 2 * port_fit, -port_fit, 6 + port_fit],   // HDMI
+    [42.7, 12,   -0.8, 2.8],    // microSD: fitted on the first print
+    [59.75, 9 + 2 * port_fit, -port_fit, 6]]);   // DC jack, 5 V in: its top fitted on the first print
 // right edge: [by center, opening width, opening bottom, opening top]
 side_ports = [
     [20.95, 16.9 + 2 * port_fit, -port_fit, 13.5 + port_fit],   // Ethernet
     [34.5,  max(6.2 + 2 * port_fit, dongle[0]), -port_fit,
             max(15 + port_fit, dongle[1] - port_fit)]];             // USB-A, stands on its side
-sd_bx  = 43.7;
+sd_bx  = 42.7;
 h3_bx  = [30, 30];                   // the H3 chip, for the vents
 
 // the inside profile, inset d from the outside, in (Y, Z)
@@ -239,19 +260,26 @@ function face_y(z) = z * tt + wall / ct;   // inside of the screen face at heigh
 pillar_y0 = face_y(split) + pillar_d / 2 + 0.3;
 pillars = [[xi0 + 4, pillar_y0], [xi1 - 4, pillar_y0], [xi0 + 4, yi1 - 3.5]];
 
-// clock module pocket, against the left wall, header end toward the front. The left
+// clock module pocket, against the left wall (rtc_turned says which end is where). The left
 // fingers keep 1 mm from the wall so they can bend out as the board snaps in.
 rtc_in = rtc_size + [rtc_fit, rtc_fit];
 rtc_x0 = xi0 + 1 + rtc_finger_t;     // inside of the pocket
 rtc_y1 = pillars[2][1] - pillar_d / 2 - 0.4 - 1;   // 1 mm end stops behind it
 rtc_y0 = rtc_y1 - rtc_in[1];
 rtc_pcb_top = wall + rtc_ledge + pcb_t;
-rtc_led_x = rtc_x0 + rtc_fit / 2 + rtc_size[0] - rtc_led[0];
-rtc_led_y = rtc_y0 + rtc_fit / 2 + rtc_led[1];
+rtc_led_x = rtc_turned ? rtc_x0 + rtc_fit / 2 + rtc_led[0] : rtc_x0 + rtc_fit / 2 + rtc_size[0] - rtc_led[0];
+rtc_led_y = rtc_turned ? rtc_y1 - rtc_fit / 2 - rtc_led[1] : rtc_y0 + rtc_fit / 2 + rtc_led[1];
 
-// the Pi's power button sticks out of its left edge, 8.2 mm from the port edge (estimate)
-power_at = [Xb - 69 - 1.8, Yb - 8.2, pcb_top + 1.75];   // the button's face
-ring_x   = -29;                      // guide ring for the paperclip, short of the button
+// the Pi's power button sticks out 1.35 mm past its left edge, its centre 8 mm from the
+// port edge (calipered)
+power_at = [Xb - 69 - 1.35, Yb - 8, pcb_top + 1.75];   // the button's face
+ring_x   = -29;                      // the fork (or the paperclip's guide ring), short of the button
+// the flat button: a narrow bar, wider in the middle, kept clear of the back left pillar
+key_y1 = pillars[2][1] - pillar_d / 2 - key_fit - 0.4;   // its back edge
+key_y0 = key_y1 - key_w;
+key_x0 = X0 - key_out;               // its outer end, at rest
+key_x1 = power_at[0] - key_gap;      // its tip
+key_mid = [xi0, ring_x - key_gap - key_press];   // the wide part: wall to fork, less its travel
 
 // back right corner: the Pi's hole there (board hole [3, 3])
 corner_at = bw(pi_holes[0][0], pi_holes[0][1]);
@@ -291,7 +319,7 @@ module port_cuts() {
     hull() for (p = side_ports) let(c = bw(0, p[0]))
         translate([xi1 - 1, c[1] - p[1] / 2, pcb_top + bot]) cube([wall + 2, p[1], top - bot]);
     // fingernail scoop around the microSD slot, so the card's end can be reached from outside
-    let(c = bw(sd_bx, 0)) translate([c[0], D - 1.3, pcb_top + 1]) rotate([-90, 0, 0])
+    if (sd_scoop) let(c = bw(sd_bx, 0)) translate([c[0], D - 1.3, pcb_top + 1]) rotate([-90, 0, 0])
         hull() for (dx = [-6, 6]) translate([dx, 0, 0]) cylinder(r = 3.5, h = 5);
 }
 
@@ -343,15 +371,36 @@ module pillar(p, z0) {
         translate([p[0] < 0 ? xi0 - 1 : xi1 + 1 - pillar_d, p[1] - pillar_d / 2, split]) cube([pillar_d, pillar_d, H - split]);
     }
 }
+// the flat button, in place: narrow where it goes through the wall and the fork
+module power_key_bar() {
+    z0 = power_at[2] - key_t / 2;
+    translate([key_x0, key_y0, z0]) cube([key_x1 - key_x0, key_w, key_t]);
+    translate([key_mid[0], key_y1 - key_wide, z0]) cube([key_mid[1] - key_mid[0], key_wide, key_t]);
+}
+// the fork it slides in, hanging from the lid, open at the bottom: the bar snaps up into it
+module key_fork() {
+    yo0 = key_y0 - key_fit; yo1 = key_y1 + key_fit;     // the opening
+    zb = power_at[2] - key_t / 2 - key_fit;             // the bar's underside, with room
+    zl = zb - 0.6;                                      // the lips' bottom
+    difference() {
+        translate([ring_x, yo0 - 1.6, zl]) cube([2, yo1 - yo0 + 3.2, H - wall - zl + eps]);
+        translate([ring_x - 1, yo0, zl - 1]) cube([4, yo1 - yo0, power_at[2] + key_t / 2 + key_fit - zl + 1]);
+    }
+    // lips: 0.35 in from each arm, ramped underneath so the bar pushes past them
+    for (s = [0, 1]) translate([ring_x, s ? yo1 : yo0, 0]) mirror([0, s ? 1 : 0, 0])
+        rotate([90, 0, 90]) linear_extrude(2) polygon([[0, zl], [0.35, zl + 0.35], [0.35, zb], [0, zb]]);
+}
 // guide ring near the power button, held up by a web from the top
 module power_guide() {
-    hull() {
+    if (power_key == "bar") key_fork(); else hull() {
         translate([ring_x, power_at[1], power_at[2]]) rotate([0, 90, 0]) cylinder(d = power_hole + 2.4, h = 2);
         translate([ring_x, power_at[1] - (power_hole + 2.4) / 2, H - wall - eps]) cube([2, power_hole + 2.4, eps]);
     }
 }
 module power_cuts() {
-    translate([X0 - 1, power_at[1], power_at[2]]) rotate([0, 90, 0]) {
+    if (power_key == "bar")
+        translate([X0 - 1, key_y0 - key_fit, power_at[2] - key_t / 2 - key_fit]) cube([wall + 2, key_w + 2 * key_fit, key_t + 2 * key_fit]);
+    else translate([X0 - 1, power_at[1], power_at[2]]) rotate([0, 90, 0]) {
         cylinder(d = power_hole, h = ring_x + 3 - X0);
         cylinder(d1 = power_hole + 2, d2 = power_hole, h = 1 + 1);   // lead-in outside
     }
@@ -461,10 +510,10 @@ module dell_grille() at_dell() for (i = [-3:3], j = [-3:3]) let(x = (i + (j % 2)
 module rtc_finger(sx, top = rtc_pcb_top) {   // sx = -1 left, +1 right; built at x = 0 (the board's edge)
     h = top + 0.1 - wall;            // finger up to the lip's underside
     mirror([sx < 0 ? 1 : 0, 0, 0]) {
-        translate([0, 0, wall - eps]) cube([rtc_finger_t, 4, h + 1.2 + eps]);
+        translate([0, 0, wall - eps]) cube([rtc_finger_t, rtc_finger_w, h + 1.2 + eps]);
         // lip: flat underneath, 45 deg on top so the board pushes the finger out
         translate([0, 0, wall + h]) rotate([90, 0, 0]) mirror([0, 0, 1])
-            linear_extrude(4) polygon([[eps, 0], [-rtc_lip, 0], [-rtc_lip, 0.4], [0, 0.4 + rtc_lip], [eps, 0.4 + rtc_lip]]);
+            linear_extrude(rtc_finger_w) polygon([[eps, 0], [-rtc_lip, 0], [-rtc_lip, 0.4], [0, 0.4 + rtc_lip], [eps, 0.4 + rtc_lip]]);
     }
 }
 module rtc_pocket() {
@@ -476,7 +525,7 @@ module rtc_pocket() {
         // end stop just past the corner
         translate([lx, cy ? y0 + l : y0 - 1, wall - eps]) cube([3, 1, rtc_ledge + pcb_t + 0.5]);
         // finger beside the corner
-        translate([cx ? x0 + w : x0, cy ? y0 + l - 4.5 : y0 + 0.5, 0]) rtc_finger(cx ? 1 : -1);
+        translate([cx ? x0 + w : x0, cy ? y0 + l - 0.5 - rtc_finger_w : y0 + 0.5, 0]) rtc_finger(cx ? 1 : -1);
     }
 }
 // The amp screws to two short standoffs at its speaker end, and its other end rests on a
@@ -535,7 +584,7 @@ module pi_one() {
         at(9.7 - 3.75, -0.7) translate([0, 0, pcb_top]) cube([7.5, 5.7, 3]);        // micro USB
         at(18.3, -3.4) translate([0, 0, pcb_top]) cube([14.8, 12, 6]);             // HDMI
         at(36.2, -0.2) translate([0, 0, pcb_top]) cube([15, 14.5, 2]);             // microSD
-        at(55.3, -3) translate([0, 0, pcb_top]) cube([8.9, 13.3, 11]);             // DC jack
+        at(55.3, -3) translate([0, 0, pcb_top]) cube([8.9, 13.3, 5.5]);            // DC jack
         at(-5, 12.5) translate([0, 0, pcb_top]) cube([22.8, 16.9, 13.5]);          // Ethernet
         at(-5, 31.4) translate([0, 0, pcb_top]) cube([22.6, 6.2, 15]);             // USB-A
         at(65.2, 7) translate([0, 0, pcb_top]) cube([5.6, 2.2, 3.5]);              // power switch
@@ -558,10 +607,17 @@ module rtc() {
     x0 = rtc_x0 + rtc_fit / 2; y0 = rtc_y0 + rtc_fit / 2; z0 = wall + rtc_ledge;
     color("MediumBlue") translate([x0, y0, z0]) cube([rtc_size[0], rtc_size[1], pcb_t]);
     color("Red") translate([rtc_led_x - 0.8, rtc_led_y - 0.4, z0 - 0.8]) cube([1.6, 0.8, 0.8]);   // power LED, underneath
-    color("Silver") translate([x0 + rtc_size[0] / 2, y0 + rtc_size[1] / 2 + 3, z0 + pcb_t]) cylinder(d = 21, h = 5.5);
-    hx = x0 + (rtc_size[0] - 6 * 2.54) / 2;   // 6 pins, 2.54 apart, centred on the end
-    color("Black") translate([hx, y0 - 6, z0 - 2.5]) cube([6 * 2.54, 8, 2.5]);    // angled header, front
-    %translate([hx, y0 - 20, z0 - 2.6]) cube([6 * 2.54, 14, 2.6]);               // jumper plugs on it
+    // the battery holder sits toward the 4-pin end
+    color("Silver") translate([x0 + rtc_size[0] / 2, y0 + rtc_size[1] / 2 + (rtc_turned ? -3 : 3), z0 + pcb_t]) cylinder(d = 21, h = 5.5);
+    if (rtc_turned) {   // the 4-pin end at the front: straight pins up, and the jumpers' plugs on them
+        hx = x0 + (rtc_size[0] - 4 * 2.54) / 2;
+        color("Black") translate([hx, y0 + 0.5, z0 + pcb_t]) cube([4 * 2.54, 2.54, 2.5]);
+        %translate([hx, y0 + 0.5, z0 + pcb_t + 2.5]) cube([4 * 2.54, 2.54, 14]);
+    } else {
+        hx = x0 + (rtc_size[0] - 6 * 2.54) / 2;   // 6 pins, 2.54 apart, centred on the end
+        color("Black") translate([hx, y0 - 6, z0 - 2.5]) cube([6 * 2.54, 8, 2.5]);    // angled header, front
+        %translate([hx, y0 - 20, z0 - 2.6]) cube([6 * 2.54, 14, 2.6]);               // jumper plugs on it
+    }
 }
 
 // ---------- checks ----------
@@ -573,7 +629,9 @@ assert(power_at[2] - power_hole / 2 - 1.2 > rtc_pcb_top + 0.4, "power guide ring
 assert(rtc_y1 + 1 < pillars[2][1] - pillar_d / 2, "clock pocket hits the back left pillar");
 assert(min([for (f = feet) norm([f[0] - rtc_led_x, f[1] - rtc_led_y])]) > (foot_d + rtc_led_d) / 2 + 1, "clock LED hole sits under a foot");
 assert(min([for (f = feet, p = pillars) norm([f[0] - p[0], f[1] - p[1]])]) > (foot_d + base_head[0]) / 2 + 1, "a foot covers a screw head");
-assert(power_at[1] + power_hole / 2 < pillars[2][1] - pillar_d / 2, "power hole cuts the back left pillar");
+assert(power_key != "hole" || power_at[1] + power_hole / 2 < pillars[2][1] - pillar_d / 2, "power hole cuts the back left pillar");
+assert(power_key != "bar" || (key_y0 < power_at[1] - 0.5 && power_at[1] + 0.5 < key_y1), "the flat button's tip misses the Pi's button");
+assert(power_key != "bar" || key_mid[1] - key_mid[0] > 5, "the flat button's wide part is too short");
 assert(back_corner != "screw" || min([for (f = feet) norm([f[0] - corner_at[0], f[1] - corner_at[1]])]) > (foot_d + base_head[0]) / 2 + 1, "a foot covers the corner screw");
 assert(back_corner != "screw" || corner_at[0] + corner_d / 2 < xi1 && corner_at[1] + corner_d / 2 < yi1, "corner post hits a wall");
 assert(back_corner != "screw" || Xb - (9.7 - 3.75) < corner_at[0] - corner_tip / 2 - 0.4, "corner post's foot hits the micro USB jack");
@@ -661,11 +719,12 @@ if (part == "assembly") {
     color("SteelBlue") tray();
     color("LightSteelBlue") shell();
     pi_one(); lcd(); rtc(); dongle(); speaker_model(); amp(); button_model();
+    if (power_key == "bar") color("Orange") power_key_bar();
 }
 if (part == "exploded") {
     color("SteelBlue") tray();
     pi_one(); rtc(); amp();
-    translate([0, 0, 45]) { color("LightSteelBlue") shell(); lcd(); speaker_model(); button_model(); }
+    translate([0, 0, 45]) { color("LightSteelBlue") shell(); lcd(); speaker_model(); button_model(); if (power_key == "bar") color("Orange") power_key_bar(); }
 }
 if (part == "section") {   // everything right of cut_x, seen from the left
     intersection() {
@@ -704,3 +763,10 @@ if (part == "tray_print") tray();
 if (part == "shell_print") translate([0, 0, H]) rotate([180, 0, 0]) shell();
 if (part == "fit_test_print") fit_test();
 if (part == "speaker_test_print") speaker_test();
+if (part == "key_print") translate([-key_x0, -key_y0, -(power_at[2] - key_t / 2)]) power_key_bar();
+if (part == "key_view") {   // the flat button in place: the shell cut away above it
+    color("SteelBlue") tray();
+    color("LightSteelBlue") intersection() { shell(); translate([X0 - 5, -5, -5]) cube([X1 - X0 + 10, D + 10, power_at[2] + key_t / 2 + key_fit + 4 + 5]); }
+    color("Orange") power_key_bar();
+    pi_one(); rtc();
+}

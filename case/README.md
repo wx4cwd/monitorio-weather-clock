@@ -9,24 +9,32 @@ A 3D-printed desk case for a monitor-io box turned weather clock. It holds:
   lid, and an Adafruit MAX98357A I2S amp board;
 - optionally, a 16 mm push button (Adafruit 1505) on the lid.
 
-The original monitor-io case covers every port. This one leaves all of them open:
+The original monitor-io case covers every port. This one leaves them open:
 
 | Where | Ports |
 |---|---|
-| Back | micro USB, HDMI, microSD, DC barrel jack (power in) |
+| Back | HDMI, microSD, DC barrel jack (power in) |
 | Right side | Ethernet, USB-A |
 
-The microSD card comes out through the back without opening the case: there is a scoop
-in the wall for your fingernail.
+The micro USB is closed off: it can't power the board, and the clock doesn't use it. Set
+`otg_open = true` in the `.scad` file to open it again.
 
-The Pi's power button is inside, but a 3 mm hole low on the left side, near the back, lines
-up with it. Push a paperclip or a 2 mm hex key straight in, about 30 mm. A ring inside
-guides it onto the button. The clock uses that button too: a short press does the clock's
+The microSD card comes out through the back without opening the case: push it in and it
+clicks and pops out.
+
+The Pi's power button is inside, but a flat printed button stands out of a slot low on the
+left side, near the back, and pushes it. Inside, the button is a bar that runs about 30 mm
+to the Pi, through a fork that hangs from the lid. Its wider middle keeps it from falling
+out, and stops it pressing the Pi's button too hard. The clock uses that button too: a short press does the clock's
 button action (snooze, next screen), and holding it for 5 seconds shuts the clock down.
+
+![The flat power button inside, with the shell cut away above it](previews/power_key.png)
+
+`power_key = "hole"` in the `.scad` file gives the older round hole for a paperclip instead.
 
 ![Front](previews/front.png)
 ![Back, with the ports](previews/back.png)
-![Left side, with the power button hole](previews/left.png)
+![Left side, with the power button](previews/left.png)
 ![Opened up](previews/exploded.png)
 
 ## Power
@@ -43,6 +51,7 @@ as power input".
 | `stl/tray.stl` | The bottom: floor, the Pi's and the amp's standoffs, the clock module's clip. Prints as it lies. |
 | `stl/shell.stl` | The top: walls, screen face and top. Already flipped upside down for printing. |
 | `stl/shell_button.stl` | The same top with a hole for the 16 mm button. Print this one instead of `shell.stl` if you want the button. |
+| `stl/power_key.stl` | The flat power button, about 5 minutes. Prints lying flat. |
 | `stl/fit_test.stl` | Only the back and right walls with the Pi's standoffs. **Print this first.** |
 | `stl/speaker_test.stl` | A square of the lid with only the speaker's holder on it, about 15 minutes. Print it to try the speaker's click before the shell. |
 | `screw_guide.pdf` | Which screw goes where, with pictures: a page to print and keep by the bench. |
@@ -107,13 +116,17 @@ to 2.9 and `base_head` to [5.1, 2.7].
 
 1. **Screen into the shell.** Snip the seven ribs out of the window first, if you haven't.
    Set the screen face down onto its four posts, with its pin row at the top, then fit the
-   four M2 screws. Leave its wires on.
+   four M2 screws. Leave its wires on. Then the power button: with the shell still upside
+   down, put the bar's narrow end out through the slot in the left wall from inside, and
+   press its other end into the fork near the middle until it clicks.
 2. **Pi into the tray.** Fit the microSD first if you like. Put the Pi on its standoffs,
    ports to the back and right, then fit three M2 x 6 screws. Leave the back right corner's
    hole empty: the long screw goes there in step 7.
-3. **Clock module into its clip.** It goes battery side up, with its angled pins toward
-   the front. Set it between the four corner stops and press down until the four fingers
-   click over its edges. To take it out, ease the two fingers at one end outward.
+3. **Clock module into its clip.** It goes battery side up, with its 4-pin end (the wires)
+   toward the front. The 6-pin end goes toward the back, with its angled header taken off,
+   so the power button's bar passes over it. Set it between the four corner stops and press
+   down until the four fingers click over its edges. To take it out, ease the two fingers at
+   one end outward.
 4. **Wire it.** The clock module's jumpers go on the 40-pin header:
 
    | Clock module | Header pin |
@@ -155,7 +168,7 @@ measure its body and change `dongle` at the top of the `.scad` file.
 ![The dongle on the right side](previews/wifi.png)
 
 A Wi-Fi module inside the case would still need one of the board's two USB ports: USB-A,
-or micro USB with an OTG adapter. That closes off a port again, and the signal gets no
+or micro USB with an OTG adapter (and `otg_open = true`). That closes off a port again, and the signal gets no
 better behind the board's metal ports.
 
 ## Speaker
@@ -255,8 +268,9 @@ To have the hole somewhere else, change `btn_at` in the
   - four 2.5 mm holes, 75 x 31 apart;
   - frame 8.6 mm deep on that sheet, 8.9 mm on later drawings (the posts suit both).
 - **Clock module:** 38 x 22 mm, the size sellers give. Measure yours and change
-  `rtc_size` if it differs. Its power LED, measured on one: 12.75 mm from the front edge
-  and 3 mm from the right edge, looking down at it battery side up (`rtc_led`). The tray
+  `rtc_size` if it differs. Its power LED, measured on one: 12.75 mm from the 6-pin end
+  and 3 mm from the right edge, looking down at it battery side up with that end toward
+  you (`rtc_led`); the hole follows the board when it's turned (`rtc_turned`). The tray
   has a 3 mm hole under it, so the LED shows underneath.
 - **Dell speaker:** calipered: cup 23.06 across and 15.85 deep; wings 28.3 tip to tip,
   6.35 wide, 0.9 thick; latch 7.75 wide, reaching 5 mm out from the cup, its foot 13.35
@@ -267,5 +281,5 @@ To have the hole somewhere else, change `btn_at` in the
   0.5 inch apart and 0.1 inch in from the edges, from the fab print in its guide.
 - **Button:** Adafruit's drawing for product 1505: M16 x 1 thread, a 16 mm hole with a flat
   15 mm across, 13 mm of body behind the panel and 5.3 mm solder tabs.
-- **Power button:** 8.2 mm from the board's port edge, scaled from the same photos as
-  the ports. If the paperclip misses it, change `power_at` and print the shell again.
+- **Power button:** calipered: it stands 1.35 mm out of the board's left edge, its centre
+  8 mm from the port edge (`power_at`). The flat button stops 0.3 mm short of it at rest.
