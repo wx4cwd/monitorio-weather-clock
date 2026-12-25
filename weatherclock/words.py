@@ -38,6 +38,8 @@ CATALOG = [
         ('stop.restart', 'Restarting', ''), ('stop.restart2', 'One Moment', ''),
         ('stop.reboot2', 'Back in a Minute', 'Under Restarting, for a full restart'),
         ('stop.off', 'Shut Down', ''), ('stop.off2', 'Safe to Unplug', ''),
+        ('wifi.reset', 'Wi-Fi Reset', 'The clock unplugged and replugged a stuck Wi-Fi adapter'),
+        ('wifi.reset2', 'Reconnecting', ''),
         ('unset.top', 'Setting the time', 'Until the internet sets the time'),
         ('unset.bottom', 'Needs internet', ''),
         ('setup.top', 'Weather clock', 'A new clock with no town'), ('setup.bottom', 'needs your town', ''),

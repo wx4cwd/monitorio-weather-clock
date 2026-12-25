@@ -76,6 +76,12 @@ mkdir -p /etc/systemd/network/10-netplan-all-eth-interfaces.network.d
 install -m 0644 deploy/weather-clock-cable-optional.conf \
     /etc/systemd/network/10-netplan-all-eth-interfaces.network.d/weather-clock.conf
 [ "$(was /etc/systemd/network/40-weather-clock-wifi.network /etc/systemd/network/10-netplan-all-eth-interfaces.network.d/weather-clock.conf)" = "$net_was" ] || networkctl reload 2>/dev/null || true
+# The log reaches the card every minute, so a power cut leaves the minutes before it
+journal_was=$(was /etc/systemd/journald.conf.d/weather-clock.conf)
+mkdir -p /etc/systemd/journald.conf.d /var/log/journal
+install -m 0644 deploy/weather-clock-journald.conf /etc/systemd/journald.conf.d/weather-clock.conf
+[ "$(was /etc/systemd/journald.conf.d/weather-clock.conf)" = "$journal_was" ] \
+  || systemctl restart systemd-journald 2>/dev/null || true
 # The board's button: a short press is the clock's, a long one still shuts
 # down. logind reads this on reload; only when it changed.
 logind_was=$(was /etc/systemd/logind.conf.d/50-weather-clock-logind.conf)

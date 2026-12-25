@@ -213,13 +213,14 @@ def main():
     bell = ring.Ring(player)
 
     shown = web.Shown()
+    wifi_client = None if args.preview else wifi.Client()
     port = args.web_port if args.web_port is not None else (
         0 if args.preview else cfg.get('web_port', 80))
     if port:
         try:
             state = None if args.preview else os.path.dirname(settings.state_path())
             web.serve(live, shown, port, state_dir=state if state and os.path.isdir(state) else None,
-                      wifi=None if args.preview else wifi.Client(),
+                      wifi=wifi_client,
                       restart=None if args.preview else restart_from_page,
                       weather=weather_status, history=past, player=player, ring=bell)
         except OSError as e:                       # the clock matters more than the page
@@ -245,6 +246,7 @@ def main():
     net = netinfo.NetInfo().start()
     dark, note = False, None                       # Backlight Off/On from a button; a moment's message
     warmed = None                                  # the sounds and tuning last tuned ahead (Player.warm)
+    wifi_seen, wifi_reset, wifi_at = False, None, -1e9   # the Wi-Fi watchdog's latest reset (wifi.py)
     while True:
         if 'why' in stop:
             try:
@@ -325,6 +327,13 @@ def main():
                     if left is not None and getattr(frame[2], 'tier', None) not in ('warning', 'emergency'):
                         frame = alarmui.with_timer(local, now, left, frame[2])
                     frame = alarmui.with_mark(frame, now)
+        if wifi_client and t - wifi_at >= 5:
+            wifi_at = t
+            st = wifi_client.status() or {}
+            if wifi_seen and st.get('reset_at') and st.get('reset_at') != wifi_reset \
+                    and not (bell.ringing or bell.snoozed):
+                note = (words.say('wifi.reset'), words.say('wifi.reset2'), t + 8)
+            wifi_seen, wifi_reset = True, st.get('reset_at') or wifi_reset
         if net.changed() and not (bell.ringing or bell.snoozed):
             ui.show_network(t, 10)                 # just started, or a new address: say it
         if ui.network_on(t) and not (bell.ringing or bell.snoozed):

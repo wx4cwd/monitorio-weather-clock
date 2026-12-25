@@ -491,6 +491,14 @@ page whichever way it is connected. A name you set yourself is kept.
 With both plugged in, the clock uses the cable. The password is saved only as
 its WPA key, in `/etc/weather-clock-wifi.json`, which only root can read.
 
+If Wi-Fi stays down for 3 minutes, the clock unplugs and replugs the adapter
+in software, the same as pulling it out and pushing it back in, and tries again
+every 15 minutes while it stays down. The screen says **Wi-Fi Reset** when it
+does, and the **Wi-Fi** line on the settings page counts the resets. Small
+USB adapters can stop hearing any network after the router drops them, and
+this brings them back. It never happens while the cable is in, or when the
+network turned down the password.
+
 The clock can't make its own setup network yet, so the first setup needs the
 cable. That needs an adapter whose driver supports access-point mode, and the
 RTL8188EUS adapter's driver does not.

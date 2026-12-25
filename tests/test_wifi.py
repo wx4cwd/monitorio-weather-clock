@@ -62,6 +62,107 @@ class Rules(unittest.TestCase):
         self.assertEqual(d('Home', 'SCANNING', None, False, True, 0, 100), 'connecting')
 
 
+
+class Watchdog(unittest.TestCase):
+    """The adapter that went deaf for 70 minutes on 25 Dec 2026 is reset in
+    software, the way unplugging it fixed it."""
+
+    def test_when_a_reset_is_due(self):
+        due = wifi.reset_due
+        A, E = wifi.RESET_AFTER, wifi.RESET_EVERY
+        self.assertFalse(due('not_found', 0, None, A - 1, False))         # not down long enough
+        self.assertTrue(due('not_found', 0, None, A, False))
+        self.assertTrue(due('connecting', 0, None, A, False))             # half-joined counts
+        self.assertFalse(due('wrong_password', 0, None, A, False))        # the person's to fix
+        self.assertFalse(due('none', 0, None, A, False))                  # no adapter to reset
+        self.assertFalse(due('not_found', 0, None, A, True))              # the cable carries the clock
+        self.assertFalse(due('not_found', 0, A, A + E - 1, False))        # waits between resets
+        self.assertTrue(due('not_found', 0, A, A + E, False))
+        self.assertTrue(due('not_found', 5000, 100, 5000 + A, False))     # a new outage starts afresh
+
+    def run_service(self, states, cable=False):
+        resets, logs, now = [], [], [0]
+        svc = wifi.Service(log=logs.append, cable=lambda: cable, clock=lambda: now[0],
+                           reset=lambda iface, reload_driver: resets.append((iface, reload_driver)) or 'reset')
+        svc.saved = {'ssid': 'Home'}
+        svc.stop = lambda: None
+        for t, state in states:
+            now[0] = t
+            svc.iface = 'wlx0'
+            svc.watch({'state': state})
+        return svc, resets, logs
+
+    def test_resets_while_down_and_reloads_the_driver_from_the_second_time(self):
+        A, E = wifi.RESET_AFTER, wifi.RESET_EVERY
+        svc, resets, logs = self.run_service([(0, 'connected'), (10, 'not_found'), (10 + A, 'not_found'),
+                                              (10 + A + 60, 'not_found'), (10 + A + E, 'not_found')])
+        self.assertEqual(resets, [('wlx0', False), ('wlx0', True)])
+        self.assertEqual(svc.resets, 2)
+        svc.watch({'state': 'connected'})
+        self.assertEqual(svc.resets, 0)
+        self.assertIn('Wi-Fi: back after 2 resets', logs)
+
+    def test_never_while_the_cable_is_in_or_the_password_is_wrong(self):
+        A = wifi.RESET_AFTER
+        _, resets, _ = self.run_service([(0, 'not_found'), (A * 3, 'not_found')], cable=True)
+        self.assertEqual(resets, [])
+        _, resets, _ = self.run_service([(0, 'wrong_password'), (A * 3, 'wrong_password')])
+        self.assertEqual(resets, [])
+
+    def test_the_reset_flips_the_usb_switch_off_then_on(self):
+        d = tempfile.mkdtemp()
+        usb = os.path.join(d, 'devices', '2-1')
+        os.makedirs(os.path.join(usb, '2-1:1.0'))
+        for name, text in (('authorized', '1'), ('idVendor', '0bda')):
+            with open(os.path.join(usb, name), 'w') as f:
+                f.write(text)
+        net = os.path.join(d, 'net')
+        os.makedirs(os.path.join(net, 'wlx0'))
+        os.symlink(os.path.join(usb, '2-1:1.0'), os.path.join(net, 'wlx0', 'device'))
+        seen = []
+        real_open = open
+
+        def pause(_):
+            with real_open(os.path.join(usb, 'authorized')) as f:
+                seen.append(f.read())
+        self.assertEqual(wifi.reset_adapter('wlx0', net=net, pause=pause), 'reset')
+        with open(os.path.join(usb, 'authorized')) as f:
+            seen.append(f.read())
+        self.assertEqual(seen, ['0', '1'])
+        os.makedirs(os.path.join(net, 'eth0'))
+        self.assertEqual(wifi.reset_adapter('eth0', net=net), 'not a USB adapter, left alone')
+
+    def test_a_cable_counts_only_with_a_link_on_a_real_port(self):
+        d = tempfile.mkdtemp()
+        for name, carrier, port, radio in (('lo', '1', False, False), ('wlx0', '1', True, True),
+                                           ('end0', '0', True, False), ('br0', '1', False, False)):
+            os.makedirs(os.path.join(d, name))
+            with open(os.path.join(d, name, 'carrier'), 'w') as f:
+                f.write(carrier)
+            if port:
+                os.makedirs(os.path.join(d, name, 'device'))
+            if radio:
+                os.makedirs(os.path.join(d, name, 'wireless'))
+        self.assertFalse(wifi.cabled(d))
+        with open(os.path.join(d, 'end0', 'carrier'), 'w') as f:
+            f.write('1')
+        self.assertTrue(wifi.cabled(d))
+
+    def test_the_page_says_how_many_resets(self):
+        self.assertEqual(web.wifi_words({'adapter': True, 'saved': 'Home', 'state': 'not_found', 'resets': 2}),
+                         "Can't find Home. Check the name, and that the clock is in range. "
+                         'Adapter reset 2 times so far.')
+        self.assertNotIn('reset', web.wifi_words({'adapter': True, 'saved': 'Home', 'state': 'connected',
+                                                  'resets': 2, 'address': '10.0.0.2'}))
+
+    def test_the_card_gets_the_log_every_minute(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, 'deploy', 'weather-clock-journald.conf')) as f:
+            text = f.read()
+        self.assertIn('SyncIntervalSec=1m', text)
+        with open(os.path.join(root, 'deploy', 'install.sh')) as f:
+            self.assertIn('/etc/systemd/journald.conf.d/weather-clock.conf', f.read())
+
 class Page(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()

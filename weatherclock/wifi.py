@@ -24,6 +24,17 @@ A setup hotspot (the box making its own network when it can join none) needs
 an adapter whose driver has access-point mode. The first adapter tried, an
 RTL8188EUS on rtl8xxxu, offers only managed and monitor mode (`iw list`,
 21 Dec 2026), so there is no hotspot here.
+
+That same adapter can go deaf. On 25 Dec 2026 the router dropped it at
+10:01, one reconnect timed out, and for 70 minutes after that its scans found
+no networks at all, until the adapter was unplugged and plugged back in.
+wpa_supplicant kept trying the whole time; the adapter was the one not
+listening. So the watchdog here does the unplug in software: Wi-Fi down for
+RESET_AFTER seconds resets the adapter (its USB "authorized" switch, which
+drops and re-finds it the way a replug does, firmware and all), and again
+every RESET_EVERY while it stays down, from the second time on reloading the
+driver as well. It does not restart the box: a restart does not cut the
+adapter's power either, so it would add nothing but a blank clock.
 """
 
 import hashlib
@@ -44,6 +55,8 @@ CTRL = RUN + '/wpa'
 CONF = RUN + '/wpa_supplicant.conf'
 
 NOT_FOUND_AFTER = 25          # seconds of looking before "can't find it"
+RESET_AFTER = 180             # seconds of Wi-Fi down before the adapter is reset
+RESET_EVERY = 900             # and again this often while it stays down
 
 
 # --- checking what the page sends -------------------------------------------
@@ -164,6 +177,17 @@ def decide(saved, wpa_state, address, wrong_key, seen, since, now):
     return 'connecting'
 
 
+def reset_due(state, down_since, last_reset, now, cabled):
+    """Whether to reset the adapter now. Only while a saved network is out of
+    reach or half-joined: a wrong password is the person's to fix, and a box
+    the cable is carrying does not need its Wi-Fi."""
+    if cabled or down_since is None or state not in ('connecting', 'not_found'):
+        return False
+    if now - down_since < RESET_AFTER:
+        return False
+    return last_reset is None or last_reset < down_since or now - last_reset >= RESET_EVERY
+
+
 def strength(signal):
     if signal is None:
         return ''
@@ -223,6 +247,58 @@ def wireless(net=NET):
         if os.path.exists(os.path.join(net, n, 'wireless')) or os.path.exists(os.path.join(net, n, 'phy80211')):
             return n
     return None
+
+
+def cabled(net=NET):
+    """A network cable with a link, on a port that is not Wi-Fi."""
+    try:
+        names = os.listdir(net)
+    except OSError:
+        return False
+    for n in names:
+        d = os.path.join(net, n)
+        if n == 'lo' or os.path.exists(os.path.join(d, 'wireless')) or os.path.exists(os.path.join(d, 'phy80211')):
+            continue
+        if not os.path.exists(os.path.join(d, 'device')):
+            continue                                     # a bridge, a tunnel: not a port
+        try:
+            with open(os.path.join(d, 'carrier')) as f:
+                if f.read().strip() == '1':
+                    return True
+        except OSError:
+            pass
+    return False
+
+
+def usb_switch(iface, net=NET):
+    """The adapter's USB "authorized" file, or None when it is not on USB."""
+    dev = os.path.realpath(os.path.join(net, iface, 'device'))    # .../usb2/2-1/2-1:1.0
+    for d in (dev, os.path.dirname(dev)):
+        path = os.path.join(d, 'authorized')
+        if os.path.exists(path) and os.path.exists(os.path.join(d, 'idVendor')):
+            return path
+    return None
+
+
+def reset_adapter(iface, reload_driver=False, net=NET, run=subprocess.run, pause=time.sleep):
+    """Unplug and replug the adapter in software. Returns words for the log."""
+    switch = usb_switch(iface, net)
+    if not switch:
+        return 'not a USB adapter, left alone'
+    module = None
+    if reload_driver:
+        link = os.path.join(net, iface, 'device', 'driver', 'module')
+        if os.path.exists(link):
+            module = os.path.basename(os.path.realpath(link))
+    with open(switch, 'w') as f:
+        f.write('0')
+    pause(1)
+    if module:
+        run(['modprobe', '-r', module], capture_output=True)
+        run(['modprobe', module], capture_output=True)
+    with open(switch, 'w') as f:
+        f.write('1')
+    return 'reset' + (' and reloaded %s' % module if module else '')
 
 
 class Ctrl:
@@ -296,8 +372,12 @@ def address(iface):
 
 
 class Service:
-    def __init__(self, log=print):
-        self.log = log
+    def __init__(self, log=print, reset=reset_adapter, cable=cabled, clock=time.time):
+        self.log, self.reset, self.cable, self.clock = log, reset, cable, clock
+        self.down_since = None
+        self.last_reset = None
+        self.resets = 0                   # this outage
+        self.reset_at = None              # the latest, for the clock's screen
         self.saved = load_saved()
         self.iface = None
         self.proc = None
@@ -407,11 +487,37 @@ class Service:
                 signal = parse_kv(self.ctrl.cmd('SIGNAL_POLL')).get('RSSI')
             status.update(state=state, networks=self.networks, address=addr,
                           signal=int(signal) if signal and signal.lstrip('-').isdigit() else None)
+        self.watch(status)
+        status.update(resets=self.resets, reset_at=self.reset_at)
         if status != self.last_status:
             write_status(status)
             if not self.last_status or status['state'] != self.last_status.get('state'):
                 self.log('Wi-Fi: %s' % status['state'])
             self.last_status = status
+
+
+    def watch(self, status):
+        """The watchdog (see the top of this file)."""
+        now, state = self.clock(), status['state']
+        if state == 'connected' or not self.saved:
+            if self.resets and state == 'connected':
+                self.log('Wi-Fi: back after %d reset%s' % (self.resets, '' if self.resets == 1 else 's'))
+            self.down_since, self.resets = None, 0
+            return
+        if self.down_since is None:
+            self.down_since = now
+        if not self.iface or not reset_due(state, self.down_since, self.last_reset, now, self.cable()):
+            return
+        iface = self.iface
+        self.stop()
+        self.iface = None
+        try:
+            done = self.reset(iface, reload_driver=self.resets >= 1)
+        except OSError as e:
+            done = 'reset failed: %s' % e
+        self.resets += 1
+        self.last_reset = self.reset_at = now
+        self.log('Wi-Fi: down %d minutes, adapter %s' % ((now - self.down_since) // 60, done))
 
 
 def write_status(status):

@@ -1651,6 +1651,14 @@ def weather_tab(current, find, results, error, wx):
 def wifi_words(st):
     """One sentence for where Wi-Fi stands. Never carries a password: the
     status file has none to carry."""
+    text = _wifi_words(st)
+    n = (st or {}).get('resets') or 0
+    if n and (st or {}).get('state') != 'connected':
+        text += ' Adapter reset %d time%s so far.' % (n, '' if n == 1 else 's')
+    return text
+
+
+def _wifi_words(st):
     if st is None:
         return 'Wi-Fi setup is not running yet.'
     if not st.get('adapter'):
