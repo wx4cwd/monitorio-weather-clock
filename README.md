@@ -367,20 +367,22 @@ set to it) or the Talking Clock card, says the time, the temperature and how
 it feels, the sky, today's forecast high and rain chance, and any warning in
 force. Say the Alert, on the Weather Alert Sound card, reads a new alert out
 after its sound: "Tornado Warning, until 4:45 PM." Talking needs the speaker
-amp or a USB sound card: a piezo on a pin cannot talk. Two voices:
+amp or a USB sound card: a piezo on a pin cannot talk.
 
-- **ElevenLabs**, a natural voice. Make an API key at elevenlabs.io
-  (Developers, API Keys; Text to Speech is all it needs), pick Voice:
-  ElevenLabs on the Talking Clock card, and type the key there. Pick one of
-  ElevenLabs' stock voices and Best or Fast. Each sentence uses characters
-  from your ElevenLabs plan; sentences said before (the hourly chime's) are
-  kept on the clock and bought once. The key stays on the clock, is never
-  shown again and is left out of backups. When ElevenLabs cannot answer (no
-  internet, no characters left), the built-in voice speaks instead, and the
-  card says why.
-- **Built-In**, eSpeak NG, on the board with no internet. It sounds like a
-  machine. An update installs it (about 10 MB), and if that download fails
-  the update carries on and the next one tries again.
+The voice is **Roger**, a natural voice recorded from
+[ElevenLabs](https://elevenlabs.io) and kept on the clock, so it needs no
+internet and no account. Each sentence is stitched from recorded pieces:
+every hour and minute, every temperature from -30 to 120, the sky, the rain
+chance, and the National Weather Service's alert names
+(`weatherclock/voicebank.py` lists them). **Built-In** (eSpeak NG, installed
+by an update) can say anything but sounds like a machine; it also fills in
+any piece Roger has no recording of, such as a rare alert name.
+
+To record a voice again, or a new piece added to the list (it records only
+what is missing): `ELEVENLABS_API_KEY=... python3 tools/record_voice.py
+roger`. What ElevenLabs sent is kept in `.voice-raw/`, so
+`python3 tools/record_voice.py roger --retidy` changes the trimming without
+recording again.
 
 ## Messages and reminders
 

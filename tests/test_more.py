@@ -1,6 +1,7 @@
 """The 1.6 features: the Health card, phone notifications, the hourly chime,
 the talking clock, messages, reminders, trend arrows and Home Assistant."""
 
+import array
 import io
 import json
 import os
@@ -16,7 +17,7 @@ import wave
 from datetime import datetime
 
 from weatherclock import (buttons, health, lcd, mqtt, notify, pictures, readings, reminders, ring, screens,
-                          settings, sound, speech, web)
+                          settings, sound, speech, voicebank, web)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -201,29 +202,75 @@ class Reminders(unittest.TestCase):
 
 
 class Speech(unittest.TestCase):
-    def test_the_time_as_it_is_said(self):
-        tw = speech.time_words
-        self.assertEqual(tw(datetime(2026, 1, 1, 19, 5)), '7 oh 5 P M')
-        self.assertEqual(tw(datetime(2026, 1, 1, 12, 0)), 'noon')
-        self.assertEqual(tw(datetime(2026, 1, 1, 0, 0)), 'midnight')
-        self.assertEqual(tw(datetime(2026, 1, 1, 9, 0)), "9 o'clock A M")
-        self.assertEqual(tw(datetime(2026, 1, 1, 19, 45), '24h'), '19 45')
+    """The recorded voice's sentences (voicebank.py) and how they are made
+    into sound (speech.py)."""
+
+    def keys(self, parts):
+        return [p.key for p in parts]
+
+    def test_the_time_as_pieces(self):
+        tp = voicebank.time_parts
+        self.assertEqual(self.keys(tp(datetime(2026, 1, 1, 19, 5))), ['its_7', 'm05_pm'])
+        self.assertEqual(self.keys(tp(datetime(2026, 1, 1, 9, 0))), ['its_9', 'oclock_am'])
+        self.assertEqual(self.keys(tp(datetime(2026, 1, 1, 12, 0))), ['noon'])
+        self.assertEqual(self.keys(tp(datetime(2026, 1, 1, 0, 0))), ['midnight'])
+        self.assertEqual(voicebank.words(tp(datetime(2026, 1, 1, 19, 45))), "It's seven forty-five PM.")
 
     def test_say_the_time(self):
         w = {'status': 'live', 'station': {'temperature_f': 38.2, 'feels_like_f': 28},
              'alerts': [{'event': 'Winter Storm Warning', 'tier': 'warning'}]}
-        out = speech.clock_words(datetime(2026, 12, 25, 9, 30), w, {}, {'sky': 'cloud', 'days': [
-            {'date': '2026-12-25', 'high_f': 52, 'rain_pct': 40}]})
-        self.assertEqual(out, "It's 9 30 A M. 38 degrees, feels like 28 degrees and cloudy. "
-                              "High today 52 degrees, with a 40 percent chance of rain. "
-                              "A Winter Storm Warning is in effect.")
+        parts = voicebank.clock_parts(datetime(2026, 12, 25, 9, 30), w, {}, {'sky': 'cloud', 'days': [
+            {'date': '2026-12-25', 'high_f': 52, 'rain_pct': 38}]})
+        self.assertEqual(self.keys(parts), ['its_9', 'm30_am', 'deg_38', 'feels', 'deg_28', 'sky_cloud', 'high',
+                                            'deg_52', 'rain_40', 'ev_winter_storm_warning', 'in_effect'])
+
+    def test_a_temperature_that_ends_the_sentence_ends_with_a_full_stop(self):
+        w = {'status': 'live', 'station': {'temperature_f': 71}}
+        parts = voicebank.clock_parts(datetime(2026, 7, 4, 16, 0), w, {}, None)
+        self.assertEqual(self.keys(parts)[-1], 'degs_71')
 
     def test_an_alert_read_out(self):
-        self.assertEqual(speech.alert_words('Tornado Warning', ' until 4:45 PM'), 'Tornado Warning, until 4 45 P M.')
-        self.assertEqual(speech.alert_words('Flood Watch', ' until Mon 6:00 AM'),
-                         "Flood Watch, until Monday 6 o'clock A M.")
+        now = datetime(2026, 12, 25, 15, 0)
+        self.assertEqual(self.keys(voicebank.alert_parts('Tornado Warning', datetime(2026, 12, 25, 16, 45), now)),
+                         ['ev_tornado_warning', 'until', 'h_4', 'm45_pm'])
+        self.assertEqual(self.keys(voicebank.alert_parts('Flood Watch', datetime(2026, 12, 28, 6, 0), now)),
+                         ['ev_flood_watch', 'until', 'day_mon', 'h_6', 'oclock_am'])
+        self.assertEqual(self.keys(voicebank.alert_parts('Tornado Warning')), ['evs_tornado_warning'])
 
-    def test_the_words_go_to_the_voice_as_words_never_as_options(self):
+    def test_every_piece_a_sentence_uses_is_one_to_record(self):
+        clips = voicebank.clips()
+        now = datetime(2026, 12, 25, 0, 0)
+        for minute in range(0, 24 * 60, 7):
+            t = now.replace(hour=minute // 60, minute=minute % 60)
+            for p in voicebank.time_parts(t) + voicebank.alert_parts('Tornado Warning', t, now):
+                self.assertIn(p.key, clips)
+        for f in (-30, 0, 120):
+            w = {'status': 'live', 'station': {'temperature_f': f, 'feels_like_f': max(-30, f - 10)}}
+            for p in voicebank.clock_parts(now, w, {}, {'sky': 'storm'}):
+                self.assertIn(p.key, clips)
+
+    def test_a_piece_with_no_recording_is_said_by_the_built_in_voice(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, 'roger'))
+            with open(os.path.join(d, 'roger', 'its_7.wav'), 'wb') as f:
+                f.write(speech.pcm_wav(b'\x01\x00' * 1600))
+            said = []
+
+            def run(args, **kw):
+                said.append(args[-1])
+
+                class R:
+                    returncode = 0
+                    stdout = _espeak_wav()
+                return R()
+            speech._clips.clear()
+            parts = voicebank.time_parts(datetime(2026, 1, 1, 19, 5))
+            data = speech.render(parts, {'speech_engine': 'roger'}, run=run, here=d)
+            with wave.open(io.BytesIO(data)) as w:
+                self.assertEqual(w.getframerate(), 16000)
+            self.assertEqual(said, ['oh five PM.'])                    # only the missing piece
+
+    def test_the_built_in_voice_says_the_whole_sentence_as_words_never_as_options(self):
         calls = []
 
         def run(args, **kw):
@@ -233,17 +280,64 @@ class Speech(unittest.TestCase):
                 returncode = 0
                 stdout = _espeak_wav()
             return R()
-        data = speech.wav('-v evil', {'speech_voice': 'nope'}, run=run)
+        parts = [voicebank.Part(None, '-v evil', 0)]
+        data = speech.render(parts, {'speech_engine': 'espeak', 'speech_voice': 'nope'}, run=run)
         self.assertEqual(calls[0][:3], ['espeak-ng', '-v', 'en-us'])
         self.assertEqual(calls[0][-2:], ['--', 'v evil'])
         with wave.open(io.BytesIO(data)) as w:
             self.assertEqual((w.getnchannels(), w.getframerate(), w.getnframes()), (1, 22050, 100))
-        self.assertIsNone(speech.wav('   ', {}, run=run))
+
+    def test_roger_is_recorded_whole(self):
+        """Every piece is on disk, at the clock's rate, and none was cut off
+        (a piece ending loud was 'It's sev-', 25 Dec 2026)."""
+        have = os.path.join(ROOT, 'weatherclock', 'voices', 'roger')
+        missing = [k for k in voicebank.clips() if not os.path.exists(os.path.join(have, k + '.wav'))]
+        self.assertEqual(missing, [])
+        for k in ('its_7', 'deg_38', 'ev_tornado_warning'):
+            with wave.open(os.path.join(have, k + '.wav')) as w:
+                self.assertEqual((w.getframerate(), w.getnchannels()), (16000, 1))
+                a = array.array('h', w.readframes(w.getnframes()))
+            self.assertLess(max(abs(v) for v in a[-160:]), 2000, k)        # it fades out at the end
 
     def test_a_pin_speaker_cannot_talk(self):
         p = sound.Player(run=lambda *a, **k: None)
-        self.assertEqual(p.speak('hi', {'sound_out': 'pin'}), 'Talking needs the speaker amp or a USB sound card')
-        self.assertEqual(p.speak('hi', {'sound_out': 'off'}), 'Pick a speaker first')
+        self.assertEqual(p.speak([], {'sound_out': 'pin'}), 'Talking needs the speaker amp or a USB sound card')
+        self.assertEqual(p.speak([], {'sound_out': 'off'}), 'Pick a speaker first')
+
+    def test_the_voice_is_made_off_the_clocks_loop(self):
+        """playing() is true while the sound is being made, so nothing starts
+        over it, and the clock's loop never waits for it."""
+        gate = threading.Event()
+        started = []
+
+        def make(parts, cfg):
+            gate.wait(5)
+            return speech.pcm_wav(b'\x00\x00' * 100)
+        p = sound.Player(run=lambda *a, **k: started.append(a) or _Proc())
+        real = sound.sound_card
+        sound.sound_card = lambda cards='/proc/asound/cards': ('plughw:1', 'USB')
+        try:
+            self.assertIsNone(p.speak([], {'sound_out': 'usb'}, make=make))
+            self.assertTrue(p.playing())
+            self.assertEqual(started, [])
+            gate.set()
+            for _ in range(50):
+                if started:
+                    break
+                threading.Event().wait(0.05)
+            self.assertTrue(started)
+        finally:
+            sound.sound_card = real
+
+
+class _Proc:
+    stdin = io.BytesIO()
+
+    def poll(self):
+        return 0
+
+    def wait(self, timeout=None):
+        return 0
 
 
 def _espeak_wav():
@@ -307,10 +401,10 @@ class Chime(unittest.TestCase):
 
     def test_say_the_hour_and_say_the_time(self):
         self.run_ticks({'chime': 'say', 'chime_hours': 'all'}, datetime(2026, 12, 25, 14, 0), n=3)
-        self.assertEqual(self.p.said, ["It's 2 o'clock P M."])
+        self.assertEqual(voicebank.words(self.p.said[0]), "It's two o'clock PM.")
         self.bell.talk()
         self.run_ticks({}, datetime(2026, 12, 25, 14, 7), n=3)
-        self.assertTrue(self.p.said[-1].startswith("It's 2 oh 7 P M."))
+        self.assertEqual(voicebank.words(self.p.said[-1]), "It's two oh seven PM.")
 
     def test_a_new_alert_is_read_after_its_sound(self):
         cfg = dict(screens.DEFAULTS, sound_out='usb', alert_speak=True, alert_sound_for='warning')
@@ -321,7 +415,7 @@ class Chime(unittest.TestCase):
             self.bell.tick(w, cfg, now)
             self.t[0] += 1
         self.assertEqual(self.p.played, [cfg['alert_sound']])
-        self.assertEqual(self.p.said, ['Tornado Warning.'])
+        self.assertEqual([voicebank.words(x) for x in self.p.said], ['Tornado Warning.'])
 
     def test_a_button_can_say_the_time(self):
         rot = screens.Rotation()
@@ -358,94 +452,6 @@ class Trends(unittest.TestCase):
 
     def test_the_screen_has_a_right_arrow(self):
         self.assertEqual(lcd.encode('→'), bytes([0x7E]))
-
-
-class ElevenLabs(unittest.TestCase):
-    CFG = {'speech_engine': 'elevenlabs', 'elevenlabs_key': 'sk_' + 'a' * 40,
-           'elevenlabs_voice': 'EXAVITQu4vr4xnSDxMaL', 'elevenlabs_model': 'eleven_flash_v2_5'}
-
-    def opener(self, reply=b'\x01\x00' * 2205, error=None):
-        asked = []
-
-        def open_(req, timeout=15):
-            asked.append(req)
-            if error:
-                raise error
-            return _Ctx(reply)
-        return open_, asked
-
-    def test_a_sentence_from_elevenlabs_kept_on_the_card(self):
-        with tempfile.TemporaryDirectory() as d:
-            op, asked = self.opener()
-            data = speech.wav("It's 7:05 PM.", self.CFG, opener=op, cache=d)
-            with wave.open(io.BytesIO(data)) as w:
-                self.assertEqual((w.getframerate(), w.getnframes()), (22050, 2205))
-            req = asked[0]
-            self.assertIn('/text-to-speech/EXAVITQu4vr4xnSDxMaL?output_format=pcm_22050', req.full_url)
-            self.assertEqual(req.get_header('Xi-api-key'), self.CFG['elevenlabs_key'])
-            self.assertEqual(json.loads(req.data), {'text': "It's 7:05 PM.", 'model_id': 'eleven_flash_v2_5'})
-            self.assertEqual(speech.wav("It's 7:05 PM.", self.CFG, opener=op, cache=d), data)
-            self.assertEqual(len(asked), 1)                            # the second time from the card
-
-    def test_when_elevenlabs_cannot_answer_the_built_in_voice_speaks(self):
-        err = urllib.error.HTTPError('u', 401, 'no', {}, io.BytesIO(b'{"detail":{"status":"quota_exceeded"}}'))
-        op, _ = self.opener(error=err)
-
-        def run(args, **kw):
-            class R:
-                returncode = 0
-                stdout = _espeak_wav()
-            return R()
-        data = speech.wav('Hello.', self.CFG, run=run, opener=op, cache='')
-        with wave.open(io.BytesIO(data)) as w:
-            self.assertEqual(w.getframerate(), 22050)                  # eSpeak's own
-        self.assertEqual(speech.last_error[1], 'No ElevenLabs characters left this month')
-
-    def test_without_a_key_it_is_the_built_in_voice(self):
-        self.assertFalse(speech.natural({'speech_engine': 'elevenlabs'}))
-        self.assertTrue(speech.natural(self.CFG))
-
-    def test_the_words_read_naturally(self):
-        tw = speech.time_words
-        self.assertEqual(tw(datetime(2026, 1, 1, 19, 5), natural=True), '7:05 PM')
-        self.assertEqual(tw(datetime(2026, 1, 1, 21, 0), natural=True), '9 PM')
-        self.assertEqual(speech.alert_words('Tornado Warning', ' until 4:45 PM', True),
-                         'Tornado Warning, until 4:45 PM.')
-
-    def test_the_voice_is_made_off_the_clocks_loop(self):
-        """playing() is true while the voice is being made, so nothing starts
-        over it, and the loop never waits for ElevenLabs."""
-        gate = threading.Event()
-        started = []
-
-        def make(text, cfg):
-            gate.wait(5)
-            return speech.pcm_wav(b'\x00\x00' * 100)
-        p = sound.Player(run=lambda *a, **k: started.append(a) or _Proc())
-        real = sound.sound_card
-        sound.sound_card = lambda cards='/proc/asound/cards': ('plughw:1', 'USB')
-        try:
-            self.assertIsNone(p.speak('hi', dict(self.CFG, sound_out='usb'), make=make))
-            self.assertTrue(p.playing())
-            self.assertEqual(started, [])
-            gate.set()
-            for _ in range(50):
-                if started:
-                    break
-                threading.Event().wait(0.05)
-            self.assertTrue(started)
-        finally:
-            sound.sound_card = real
-
-
-class _Proc:
-    stdin = io.BytesIO()
-
-    def poll(self):
-        return 0
-
-    def wait(self, timeout=None):
-        return 0
 
 
 class Mqtt(unittest.TestCase):
@@ -583,22 +589,6 @@ class Page(unittest.TestCase):
         self.assertIn('Password · saved', page)
         backup = urllib.request.urlopen(self.base + '/backup').read().decode()
         self.assertNotIn('S3cret-pass', backup)
-
-    def test_the_elevenlabs_key_is_kept_and_never_sent_back(self):
-        key = 'sk_' + 'b7' * 20
-        self.post('/voice', {'speech_engine': 'elevenlabs', 'elevenlabs_key': key,
-                             'elevenlabs_voice': 'CwhRBWXzGAHq8TQ4Fs17', 'elevenlabs_model': 'eleven_v4'})
-        self.post('/voice', {'speech_engine': 'elevenlabs', 'elevenlabs_key': '',
-                             'elevenlabs_voice': 'JBFqnCBsd6RMkjVDRZzb', 'elevenlabs_model': 'eleven_v4'})
-        cur = self.live.current()
-        self.assertEqual((cur['elevenlabs_key'], cur['elevenlabs_voice']), (key, 'JBFqnCBsd6RMkjVDRZzb'))
-        page = self.page()
-        self.assertNotIn(key, page)
-        self.assertIn('API key · saved', page)
-        self.assertNotIn(key, urllib.request.urlopen(self.base + '/backup').read().decode())
-        self.post('/voice', {'action': 'forget'})
-        self.assertFalse(self.live.current()['elevenlabs_key'])
-        self.assertEqual(self.live.current()['speech_engine'], 'espeak')
 
     def test_a_test_notification_needs_a_topic(self):
         _, body = self.post('/notify/test', {})

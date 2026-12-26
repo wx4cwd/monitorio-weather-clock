@@ -209,11 +209,13 @@ class Ring:
         times = 3 if 'emergency' in tiers else 1
         said = []
         if cfg.get('alert_speak'):
-            from . import speech
+            from . import voicebank
             for event, tier, ends in sorted(new):
                 if tier in tiers and event:
-                    said.append(('speak', speech.alert_words(event, screens.until_text(ends, now, cfg.get('time_format') or '12h'),
-                                                           speech.natural(cfg))))
+                    end = screens.when(ends, now)
+                    if end is not None and end <= now.replace(tzinfo=end.tzinfo):
+                        end = None                 # an end already past says nothing
+                    said.append(('speak', voicebank.alert_parts(event, end, now)))
         self._queue([cfg['alert_sound']] * times + said)
         return cfg['alert_sound']
 
@@ -239,8 +241,8 @@ class Ring:
         if self.ringing or self.snoozed or self.timer_ringing:
             return None
         if how == 'say':
-            from . import speech
-            item = [('speak', speech.hour_words(now, cfg.get('time_format') or '12h', speech.natural(cfg)))]
+            from . import voicebank
+            item = [('speak', voicebank.hour_parts(now))]
         elif how == 'count':
             item = [cfg.get('chime_sound') or 'bell'] * (now.hour % 12 or 12)
         else:
@@ -334,8 +336,8 @@ class Ring:
         self.check_chime(cfg, now)
         if self._talk:
             self._talk = False
-            from . import speech
-            self._queue([('speak', speech.clock_words(now, w, cfg, self.outlook))])
+            from . import voicebank
+            self._queue([('speak', voicebank.clock_parts(now, w, cfg, self.outlook))])
         t = self._clock()
         if self._ring_at is not None and t >= self._ring_at:          # a wake light test's ring
             self._ring_at = None

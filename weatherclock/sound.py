@@ -699,12 +699,12 @@ class Player:
             self._proc = p
         return None
 
-    def speak(self, text, cfg, use='alerts', make=None):
-        """Say `text` (speech.py) on a sound card, through Speaker Tuning.
-        The voice is made on its own thread, since ElevenLabs takes up to a
-        second over the internet and the clock's loop must not wait;
-        `playing()` is true meanwhile, so nothing else starts over it.
-        Answers why it could not, or None."""
+    def speak(self, parts, cfg, use='alerts', make=None):
+        """Say a sentence (voicebank Parts, made into sound by speech.py)
+        on a sound card, through Speaker Tuning. The sound is made on its own
+        thread, so the clock's loop never waits for it (the built-in voice
+        filling in a piece takes a moment); `playing()` is true meanwhile, so
+        nothing else starts over it. Answers why it could not, or None."""
         how, _ = output(cfg, use)
         if how == 'off':
             return 'Pick a speaker first'
@@ -714,20 +714,20 @@ class Player:
         if not found:
             return 'No sound card found'
         from . import speech
-        if not speech.natural(cfg) and not speech.available() and make is None:
+        if make is None and not speech.can_talk(cfg):
             return 'The voice is not installed yet'
         self.stop()
         with self._lock:
             self._turn += 1
             turn = self._turn
             self._preparing = turn
-        threading.Thread(target=self._say, args=(text, cfg, make or speech.wav, found[1], turn),
+        threading.Thread(target=self._say, args=(parts, cfg, make or speech.render, found[1], turn),
                          daemon=True).start()
         return None
 
-    def _say(self, text, cfg, make, card_name, turn):
+    def _say(self, parts, cfg, make, card_name, turn):
         try:
-            data = make(text, cfg)
+            data = make(parts, cfg)
             if not data or self._turn != turn:            # stopped while the voice was being made
                 return
             volume = card_volume(cfg.get('sound_volume') or 100, card_name)
