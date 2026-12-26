@@ -49,8 +49,12 @@ class Display:
         elif kind == 'i2c':
             i = cfg.get('i2c', {})
             bus = lcd.I2cBus(i.get('bus', 0), int(str(i.get('address', '0x27')), 0))
+        elif kind == 'serlcd':                     # SparkFun's: the screen is its own backlight
+            from . import serlcd
+            self.screen = self.light = serlcd.open_screen(cfg, glyphs=bigdigits.glyphs(self.style))
+            return
         else:
-            raise SystemExit('screen must be preview, gpio or i2c, not %r' % kind)
+            raise SystemExit('screen must be preview, gpio, i2c or serlcd, not %r' % kind)
         self.screen = lcd.Hd44780(bus, glyphs=bigdigits.glyphs(self.style))
         b = cfg.get('backlight')
         if not b:

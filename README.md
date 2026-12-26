@@ -219,6 +219,31 @@ nothing at full or off. To turn it off, set `"dimming": false` in the
 `backlight` part of `/etc/weather-clock.json`: colors then show at full
 brightness, Warm White as white and Purple as blue, and Flash still flashes.
 
+## A SparkFun SerLCD instead of the box's screen
+
+A SparkFun SerLCD (16x2 or 20x4, RGB backlight, Qwiic) needs four wires:
+3.3 V, ground and the header's I2C pins 3 (SDA) and 5 (SCL), the same two the
+battery clock module uses. Set it in `/etc/weather-clock.json`:
+
+```json
+"screen": "serlcd",
+"serlcd": {"address": "0x72", "contrast": 10, "fast": false}
+```
+
+`bus` defaults to the header's own, `contrast` (0-255) to what the screen
+already has. A 20x4 (`"columns": 20, "rows": 4`) shows the clock's 16x2
+screens in its middle for now. The `backlight` pins are not used: the screen
+drives its own.
+
+On SparkFun's own firmware every backlight color and custom character is
+saved to the screen's memory, which wears out after about 100,000 writes. So
+the clock holds the backlight steady there (dimming and alert colors still
+work, Flash, Breathe and Color Cycle hold still, a sunrise steps once a
+minute), saves a character only when it changes, and stops changing either
+for the day past a set number. `firmware/openlcd/` has the clock's addition to
+that firmware, two commands that save nothing; load it and set `"fast": true`
+for every effect.
+
 ## Sound
 
 The Sound tab plays a sound for weather alerts (warnings, watches or every

@@ -1,0 +1,87 @@
+--- a/firmware/OpenLCD/OpenLCD.ino	2026-12-26 02:04:42
++++ b/firmware/OpenLCD/OpenLCD.ino	2026-12-26 02:04:42
+@@ -65,7 +65,10 @@
+   MODE_CONTRAST, //First setting mode, then contrast change mode, then the value to change to
+   MODE_TWI, //First setting mode, then I2C mode, then change I2C address
+   MODE_RECORD_CUSTOM_CHAR, //First setting mode, then custom char mode, then record 8 bytes
+-  MODE_SET_RGB //First setting mode, then RGB mode, then get 3 bytes
++  MODE_SET_RGB, //First setting mode, then RGB mode, then get 3 bytes
++  MODE_SET_RGB_FAST, //Weather clock: as MODE_SET_RGB, but nothing is saved to EEPROM
++  MODE_FAST_CHAR_NUMBER, //Weather clock: which custom char (0-7) comes next
++  MODE_FAST_CHAR_DATA //Weather clock: its 8 rows, loaded into the LCD only, never saved
+ } currentMode = MODE_NORMAL;
+ 
+ // Struct for circular data buffer
+@@ -233,6 +236,18 @@
+     {
+       currentMode = MODE_SET_RGB; //Go to new mode
+     }
++    //Weather clock additions. Every other backlight and custom character
++    //command saves to EEPROM, which is rated for about 100,000 writes: a
++    //clock that fades its backlight, or swaps its custom characters between
++    //screens, would wear it out. These two change only what is showing.
++    else if (incoming == 58) //: character, then red, green, blue
++    {
++      currentMode = MODE_SET_RGB_FAST;
++    }
++    else if (incoming == 59) //; character, then the char number, then 8 rows
++    {
++      currentMode = MODE_FAST_CHAR_NUMBER;
++    }
+     //Display current firmware version
+     else if (incoming == 44) //, character
+     {
+@@ -453,6 +468,35 @@
+       currentMode = MODE_NORMAL; //Exit this mode
+     } //if (rgbSpot > 2)
+   } // else if modeSetRGB
++  else if (currentMode == MODE_SET_RGB_FAST)
++  {
++    rgbData[rgbSpot] = incoming;
++    rgbSpot++;
++    if (rgbSpot > 2)
++    {
++      rgbSpot = 0;
++      setBacklightRGBNoSave(rgbData[0], rgbData[1], rgbData[2]);
++      currentMode = MODE_NORMAL;
++    }
++  }
++  else if (currentMode == MODE_FAST_CHAR_NUMBER)
++  {
++    customCharNumber = incoming & 0x07;
++    customCharSpot = 0;
++    currentMode = MODE_FAST_CHAR_DATA;
++  }
++  else if (currentMode == MODE_FAST_CHAR_DATA)
++  {
++    customCharData[customCharSpot] = incoming;
++    customCharSpot++;
++    if (customCharSpot > 7)
++    {
++      customCharSpot = 0;
++      SerLCD.createChar(customCharNumber, customCharData); //Leaves the LCD writing to CGRAM...
++      SerLCD.setCursor(characterCount % settingLCDwidth, characterCount / settingLCDwidth); //...so point it back at the screen, no re-init (that blanks it)
++      currentMode = MODE_NORMAL;
++    }
++  }
+ 
+ }
+ 
+--- a/firmware/OpenLCD/Setting_Control.ino	2026-12-26 02:04:42
++++ b/firmware/OpenLCD/Setting_Control.ino	2026-12-26 02:04:42
+@@ -208,6 +208,15 @@
+   SoftPWMSet(BL_B, blue); //Controlled by software PWM. Reversed by SoftPWM
+ }
+ 
++//Weather clock: the backlight color without saving it, for fades and
++//flashes. EEPROM keeps whatever the last changeBacklightRGB() saved, which
++//is the color the screen starts in.
++void setBacklightRGBNoSave(byte red, byte green, byte blue) {
++  analogWrite(BL_RW, 255 - red); //Controlled by PNP so reverse the brightness value
++  analogWrite(BL_G, 255 - green); //Controlled by PNP so reverse the brightness value
++  SoftPWMSet(BL_B, blue); //Controlled by software PWM. Reversed by SoftPWM
++}
++
+ //Changes the baud rate setting
+ //Assumes caller is passing a number 0 to 12
+ void changeUARTSpeed(byte setting)
