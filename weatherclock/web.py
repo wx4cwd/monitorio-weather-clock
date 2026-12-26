@@ -146,6 +146,14 @@ ROW = {
     'color_forecast': ('look', '', ''),
     'color_lights': ('look', '', ''),
     'help_text': ('eye', 'The (?) explanations on this page', ''),
+    'screen_type': ('screen', 'Changing it restarts the clock', 'As Installed is the screen the clock was set up '
+                    'with. SparkFun SerLCD is the Qwiic screen on the header\'s I2C pins 3 and 5. If the clock '
+                    'cannot find it when it starts, it goes back to the installed screen.'),
+    'serlcd_size': ('screen', '', 'The clock\'s screens are 16 x 2; on a 20 x 4 they show in its middle.'),
+    'serlcd_firmware': ('system', '', "SparkFun's firmware saves every backlight change to the screen's memory, so "
+                        "the backlight holds a steady color and effects hold still. With the clock's addition "
+                        "(firmware/openlcd in the clock's code) every effect works."),
+    'serlcd_contrast': ('eye', 'Higher is lighter', ''),
     'balance_red': ('look', 'All colors',
                     'Turns one LED down for every color at once, on top of each color\'s own mix: for a '
                     'backlight with one LED brighter than the others.'),
@@ -809,7 +817,8 @@ async function save(pairs) {
   try {
     const r = await fetch('/', {method: 'POST', headers: {'x-auto': '1'}, body: new URLSearchParams(pairs)});
     if (!r.ok) throw new Error();
-    toast(true);
+    const j = await r.json().catch(() => ({}));
+    toast(true, j.restart ? 'Saved. Restarting the clock' : '');
     return true;
   } catch (e) {
     toast(false);
@@ -1770,6 +1779,32 @@ def network_tab(st, wired, note=''):
     return ''.join(parts)
 
 
+SCREEN_KEYS = ('screen_type', 'serlcd_size', 'serlcd_firmware', 'serlcd_contrast')   # read once, at start
+
+SCREEN_JS = r"""
+(function () {
+  var pick = document.querySelector('select[name="screen_type"]');
+  if (pick) pick.addEventListener("change", function () {
+    document.querySelector("[data-when-serlcd]").hidden = pick.value !== "serlcd";
+  });
+})();
+"""
+
+
+def screen_card(current):
+    """Which screen: the one installed, or a SparkFun SerLCD and its options."""
+    ser = current.get('screen_type') == 'serlcd'
+    return card('Screen', 'screen',
+                auto(field('screen_type', current)
+                     + '<div data-when-serlcd%s>%s</div>' % ('' if ser else ' hidden',
+                                                             field('serlcd_size', current)
+                                                             + field('serlcd_firmware', current)
+                                                             + field('serlcd_contrast', current))
+                     + '<button class="save" type="submit">Save</button>')
+                + '<script>%s</script>' % SCREEN_JS,
+                'Restarts the clock')
+
+
 def system_tab(current, status, facts, can_restart):
     rows = [('tag', 'Name', facts.get('name'))]
     if facts.get('battery_clock'):
@@ -1779,7 +1814,8 @@ def system_tab(current, status, facts, can_restart):
     parts = [card('This Clock', 'system', ''.join('<div class="kv"><span>%s%s</span><span>%s</span></div>'
                                                    % (icon(i), e(k), e(v or '')) for i, k, v in rows)),
              auto(card('This Page', 'screen', field('help_text', current)
-                       + '<button class="save" type="submit">Save</button>'))]
+                       + '<button class="save" type="submit">Save</button>')),
+             screen_card(current)]
     latest = (status or {}).get('latest')
     line = ''
     if status is not None:
@@ -3478,10 +3514,17 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
                 self._go('/#system')
                 restart()
                 return None
+            before = {k: settings.current().get(k) for k in SCREEN_KEYS}
             kept = settings.update(form)
+            moved = restart is not None and any(settings.current().get(k) != v for k, v in before.items())
             if self.headers.get('x-auto') == '1':           # one menu, sent by the page's script
-                return self._send(200 if kept else 400, json.dumps({'kept': sorted(kept)}), 'application/json')
-            return self._go('/?saved=1')
+                reply = dict({'kept': sorted(kept)}, **({'restart': True} if moved else {}))
+                self._send(200 if kept else 400, json.dumps(reply), 'application/json')
+            else:
+                self._go('/?saved=1#system' if moved else '/?saved=1')
+            if moved:                                       # the screen is chosen when the clock starts
+                restart()
+            return None
 
         def log_message(self, *args):
             pass                          # quiet: a phone polling /now every second

@@ -42,6 +42,15 @@ class Display:
             self.preview = lcd.Preview(pieces=bigdigits.preview_map(self.style))
             return
         self.preview = None
+        if kind == 'serlcd' or cfg.get('screen_type') == 'serlcd':   # the install file, or the settings page
+            from . import serlcd
+            try:
+                self.screen = self.light = serlcd.open_screen(cfg, glyphs=bigdigits.glyphs(self.style))
+                return
+            except OSError as err:
+                if kind == 'serlcd':
+                    raise SystemExit('screen serlcd: %s' % err)
+                print('SerLCD not found (%s); using the installed screen' % err, flush=True)
         if kind == 'gpio':
             g = cfg['gpio']
             bus = lcd.GpioBus(g['rs'], g['e'], g['d4'], g['d5'], g['d6'], g['d7'],
@@ -49,10 +58,6 @@ class Display:
         elif kind == 'i2c':
             i = cfg.get('i2c', {})
             bus = lcd.I2cBus(i.get('bus', 0), int(str(i.get('address', '0x27')), 0))
-        elif kind == 'serlcd':                     # SparkFun's: the screen is its own backlight
-            from . import serlcd
-            self.screen = self.light = serlcd.open_screen(cfg, glyphs=bigdigits.glyphs(self.style))
-            return
         else:
             raise SystemExit('screen must be preview, gpio, i2c or serlcd, not %r' % kind)
         self.screen = lcd.Hd44780(bus, glyphs=bigdigits.glyphs(self.style))

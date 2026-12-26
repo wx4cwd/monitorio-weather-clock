@@ -48,6 +48,7 @@ DEFAULTS = {
     'balance_red': 100, 'balance_green': 100, 'balance_blue': 100, 'color_mix': {},
     'alert_hold': 'once',    # an alert screen: 'once' or 'twice' through, or at least this many seconds
     'help_text': 'hint',     # the settings page's (?): 'hint', 'always' or 'off'
+    'screen_type': 'wired', 'serlcd_size': '16x2', 'serlcd_firmware': 'stock', 'serlcd_contrast': None,
     'long_text': 'scroll',   # 'scroll', or 'pages': a line's worth at a time, word by word
     # The backlight (light.py, glow.py): a color per kind of screen ('same'
     # is the clock's), brightness, night dimming, effects and their timing.

@@ -223,17 +223,16 @@ brightness, Warm White as white and Purple as blue, and Flash still flashes.
 
 A SparkFun SerLCD (16x2 or 20x4, RGB backlight, Qwiic) needs four wires:
 3.3 V, ground and the header's I2C pins 3 (SDA) and 5 (SCL), the same two the
-battery clock module uses. Set it in `/etc/weather-clock.json`:
+battery clock module uses. Pick it on the settings page (System, Screen),
+with its size, firmware and contrast; changing any of them restarts the
+clock. If the clock cannot find the SerLCD when it starts, it goes back to the
+installed screen, so the page is always there to switch back. A 20x4 shows
+the clock's 16x2 screens in its middle for now. The `backlight` pins are not
+used: the screen drives its own.
 
-```json
-"screen": "serlcd",
-"serlcd": {"address": "0x72", "contrast": 10, "fast": false}
-```
-
-`bus` defaults to the header's own, `contrast` (0-255) to what the screen
-already has. A 20x4 (`"columns": 20, "rows": 4`) shows the clock's 16x2
-screens in its middle for now. The `backlight` pins are not used: the screen
-drives its own.
+A screen at another address or on another bus is set in
+`/etc/weather-clock.json`: `"serlcd": {"address": "0x72", "bus": 0}` (the bus
+defaults to the header's own).
 
 On SparkFun's own firmware every backlight color and custom character is
 saved to the screen's memory, which wears out after about 100,000 writes. So

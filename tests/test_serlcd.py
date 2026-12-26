@@ -1,8 +1,13 @@
 """SparkFun's SerLCD: the bytes it is sent, and the EEPROM it must not wear."""
 
+import os
+import tempfile
 import unittest
+import urllib.request
+from unittest import mock
 
-from weatherclock import bigdigits, light, serlcd
+from weatherclock import bigdigits, light, serlcd, settings, web
+from weatherclock import __main__ as clock
 
 
 class Wire:
@@ -191,6 +196,87 @@ class ClockFirmware(unittest.TestCase):
             text = f.read()
         self.assertIn('+    else if (incoming == %d) //: character' % serlcd.RGB_FAST, text)
         self.assertIn('+    else if (incoming == %d) //; character' % serlcd.CHAR_FAST, text)
+
+
+
+class Unplugged(unittest.TestCase):
+    def test_a_lost_screen_does_not_stop_the_clock_and_comes_back(self):
+        s, w, c = make(glyphs=[[1] * 8])
+        s.show('one', 'two')
+        broken = [True]
+
+        def write(data):
+            if broken[0]:
+                raise OSError(121, 'Remote I/O error')
+            w(data)
+        s.write = write
+        c.t += 10
+        s.show('three', 'four')                  # no exception
+        self.assertTrue(s.lost)
+        broken[0] = False
+        w.clear()
+        c.t += 2
+        s.show('three', 'four')                  # not yet: waits 5 seconds
+        self.assertEqual(w.sent, [])
+        c.t += 5
+        s.show('three', 'four')
+        self.assertFalse(s.lost)
+        self.assertIn(bytes([0x7C, 0x2D]), w.sent)              # started over
+        self.assertIn(bytes([0xFE, 0x80]) + b'three', w.sent)
+
+    def test_nothing_answering_at_start_is_an_error(self):
+        def write(data):
+            raise OSError(6, 'No such device or address')
+        with self.assertRaises(OSError):
+            serlcd.SerLcd(write, clock=Clock(), wall=Clock(), sleep=lambda s: None, animate=False)
+
+
+class Choosing(unittest.TestCase):
+    def test_the_settings_page_sets_size_firmware_and_contrast(self):
+        made = {}
+        with mock.patch.object(serlcd, 'I2cWriter', lambda bus, address: Wire()), \
+                mock.patch.object(serlcd, 'SerLcd', lambda w, **kw: made.update(kw) or 'screen'):
+            serlcd.open_screen({'serlcd': {'bus': 0}, 'serlcd_size': '20x4', 'serlcd_firmware': 'fast',
+                                'serlcd_contrast': 15})
+        self.assertEqual((made['columns'], made['rows'], made['fast'], made['contrast']), (20, 4, True, 15))
+
+    def test_a_missing_serlcd_falls_back_to_the_installed_screen(self):
+        cfg = {'screen': 'gpio', 'screen_type': 'serlcd',
+               'gpio': {'rs': 1, 'e': 2, 'd4': 3, 'd5': 4, 'd6': 5, 'd7': 6}}
+        with mock.patch.object(serlcd, 'open_screen', side_effect=OSError(6, 'No such device')), \
+                mock.patch.object(clock.lcd, 'GpioBus', lambda *a: 'bus'), \
+                mock.patch.object(clock.lcd, 'Hd44780', lambda bus, glyphs=None: 'wired'):
+            d = clock.Display(cfg)
+        self.assertEqual(d.screen, 'wired')
+
+    def test_the_serlcd_drives_its_own_backlight(self):
+        with mock.patch.object(serlcd, 'open_screen', lambda cfg, glyphs=None: 'serlcd'):
+            d = clock.Display({'screen': 'gpio', 'screen_type': 'serlcd', 'gpio': {}})
+        self.assertEqual((d.screen, d.light), ('serlcd', 'serlcd'))
+
+    def test_changing_the_screen_restarts_the_clock_and_nothing_else_does(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        live = settings.Settings({}, os.path.join(tmp.name, 'settings.json'))
+        asked = []
+        srv = web.serve(live, web.Shown(), port=0, host='127.0.0.1', restart=lambda: asked.append(1))
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        base = 'http://127.0.0.1:%d' % srv.server_address[1]
+
+        def post(body):
+            urllib.request.urlopen(urllib.request.Request(base + '/', data=body.encode(),
+                                                          headers={'x-auto': '1'})).read()
+        post('calm_color=green')
+        self.assertEqual(asked, [])
+        post('screen_type=serlcd')
+        self.assertEqual(asked, [1])
+        post('screen_type=serlcd')                       # the same again: no restart
+        self.assertEqual(asked, [1])
+        post('serlcd_size=20x4')
+        self.assertEqual(asked, [1, 1])
+        body = urllib.request.urlopen(base + '/').read().decode()
+        self.assertIn('SparkFun SerLCD', body)
 
 
 if __name__ == '__main__':

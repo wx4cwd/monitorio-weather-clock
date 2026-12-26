@@ -114,15 +114,28 @@ class SerLcd:
         self._wake = threading.Event()
         self._thread = None
         self._animate = animate and self.fast
-        self.reset()
+        self.started, self.lost, self.lost_at = False, False, 0.0
+        self.reset()                     # raises OSError when nothing answers
+        self.started = True
 
     # --- the screen -------------------------------------------------------
 
     def send(self, data):
-        with self.lock:
-            self.write(bytes(data))
+        """Once the screen has answered at start, a failed write (unplugged,
+        a loose wire) is noted rather than ending the clock: show() starts the
+        screen over when it answers again."""
+        try:
+            with self.lock:
+                self.write(bytes(data))
+        except OSError as e:
+            if not self.started:
+                raise
+            if not self.lost:
+                print('screen: %s' % e, flush=True)
+            self.lost, self.lost_at = True, self._clock()
 
     def reset(self):
+        self.lost = False
         self.send([SETTING, NO_MESSAGES, SETTING, NO_SPLASH])
         if self.contrast is not None:
             self.send([SETTING, CONTRAST, max(0, min(255, int(self.contrast)))])
@@ -166,6 +179,15 @@ class SerLcd:
     def show(self, line1, line2):
         from . import lcd
         now = self._clock()
+        if self.lost:
+            if now - self.lost_at < 5:
+                return
+            color, self.color = self.color, None
+            self.reset()                 # back: characters, contrast and lines again
+            if not self.lost and color is not None:
+                self._color(color, saved=False if self.fast else True)
+            if self.lost:
+                return
         if now - self.moded_at >= self.remode_every:
             self.set_mode()
             self.moded_at = now
@@ -252,9 +274,17 @@ class SerLcd:
 
 
 def open_screen(cfg, glyphs=None):
-    """The SerLCD the settings name (`serlcd`: bus, address, fast, contrast,
-    columns, rows). The bus defaults to the header's, the clock module's."""
-    s = cfg.get('serlcd') or {}
+    """The SerLCD the settings name: its size, firmware and contrast from the
+    settings page (serlcd_size, serlcd_firmware, serlcd_contrast), its bus and
+    address from `serlcd` in the install file. The bus defaults to the
+    header's, the clock module's."""
+    s = dict(cfg.get('serlcd') or {})
+    if cfg.get('serlcd_size') in ('16x2', '20x4'):
+        s['columns'], s['rows'] = (20, 4) if cfg['serlcd_size'] == '20x4' else (16, 2)
+    if cfg.get('serlcd_firmware') in ('stock', 'fast'):
+        s['fast'] = cfg['serlcd_firmware'] == 'fast'
+    if cfg.get('serlcd_contrast') is not None:
+        s['contrast'] = cfg['serlcd_contrast']
     bus = s.get('bus')
     if bus is None:
         from . import rtc
