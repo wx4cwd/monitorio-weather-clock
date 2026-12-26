@@ -5,8 +5,8 @@ A 3D-printed desk case for a monitor-io box turned weather clock. It holds:
 - the Orange Pi One;
 - the monitor-io 16x2 screen (Winstar WH1602B-CFH-JT#, RGB backlight);
 - a ZS-042 / HW-84 DS3231 clock module;
-- a speaker: a Dell OptiPlex internal speaker (Dell part 029MKK) that slides in under the
-  lid, and an Adafruit MAX98357A I2S amp board;
+- a speaker: the 8 ohm speaker out of a Ring Chime (2nd gen), sealed in under the lid, and
+  an Adafruit MAX98357A I2S amp board;
 - optionally, a 16 mm push button (Adafruit 1505) on the lid.
 
 The original monitor-io case covers every port. This one leaves them open:
@@ -53,7 +53,8 @@ as power input".
 | `stl/shell_button.stl` | The same top with a hole for the 16 mm button. Print this one instead of `shell.stl` if you want the button. |
 | `stl/power_key.stl` | The flat power button, about 5 minutes. Prints lying flat. |
 | `stl/fit_test.stl` | Only the back and right walls with the Pi's standoffs. **Print this first.** |
-| `stl/speaker_test.stl` | A square of the lid with only the speaker's holder on it, about 15 minutes. Print it to try the speaker's click before the shell. |
+| `stl/speaker_cap.stl` | The cap that screws on behind the speaker and seals the pocket behind it. Prints on its flat back. |
+| `stl/speaker_test.stl` | A square of the lid with only the speaker's holder on it, about 20 minutes. Print it with the cap to try the speaker's fit before the shell. |
 | `screw_guide.pdf` | Which screw goes where, with pictures: a page to print and keep by the bench. |
 | `previews/` | The pictures on this page. `section.png` is a cut through the speaker, `clip.png` the clock module's clip, `clock_led.png` where its LED hole is, `wifi.png` the Wi-Fi dongle, `speaker.png` the lid from underneath with the speaker, `speaker_test.png` the test piece, `button.png` the button. |
 
@@ -85,8 +86,7 @@ These are for a Bambu Lab printer with a 0.4 mm nozzle:
   turn on supports in Bambu Studio and let it support that edge (tree supports, or paint
   them on just there). The tray needs none.
 - The shell prints upside down, standing on its top, as the STL is laid out.
-- The speaker's rails under the lid have short overhangs, under 2 mm, that print without
-  supports.
+- The speaker's holder under the lid is a plain ring and two posts, with no overhangs.
 
 ## Hardware
 
@@ -96,7 +96,8 @@ These are for a Bambu Lab printer with a 0.4 mm nozzle:
 | 4 | M2 x 6 pan or socket head | screen to its posts |
 | 4 | M2 x 12 pan or socket head | shell to tray, from underneath: three into the shell's pillars, one up through the Pi's back right corner |
 | 4 | rubber bumpers, about 8 mm across and 2 mm tall (3M SJ5302 or similar) | feet, stuck on the flat floor |
-| 1 | Dell OptiPlex internal speaker, Dell part 029MKK (8 ohm, 23 mm, sold for the 390 to 9020) | speaker, slides in under the lid |
+| 1 | The speaker from a Ring Chime (2nd gen): 8 ohm, 35.75 mm, with a foam ring on its front | speaker, under the lid |
+| 2 | M2 x 6 pan or socket head screws | the speaker's cap (self tapping) |
 | 1 | Adafruit MAX98357A I2S amp (product 3006, or a clone of the same size) | drives the speaker |
 | 2 | M2 x 4 pan head | amp to its standoffs |
 | 5 | jumper wires, female end | amp to the 40-pin header |
@@ -134,7 +135,7 @@ to 2.9 and `base_head` to [5.1, 2.7].
    that one now goes on pin 32, because the amp uses pin 37. Pin 1 is at the end
    of the header nearest the clock module.
 5. **Speaker.** See [Speaker](#speaker) below: the amp screws to the floor in front of
-   the Pi, and the speaker slides in under the lid.
+   the Pi, and the speaker sits under the lid with its cap screwed on behind it.
 6. **Close it.** Fold the spare wire into the space above the board, then lower the shell
    straight down. Its notches drop over the ports, and the post in the back right corner
    lands on the Pi's corner hole.
@@ -167,36 +168,34 @@ better behind the board's metal ports.
 
 ## Speaker
 
-The speaker is the one from a Dell OptiPlex desktop (Dell part 029MKK): a 23 mm cone in a
-small black cup, 8 ohm, about 1 W, with two side wings and a springy latch. Used ones are
-cheap. It slides in under the lid's left half, cone up under a round grille, the same way
-it slid into the OptiPlex.
+The speaker is the one out of a Ring Chime (2nd gen): 8 ohm, 35.75 mm across, with a soft
+foam ring on its front edge. It sits face up under a round grille in the lid's left half.
+The case presses its foam lightly against the lid, so sound goes out through the grille
+instead of leaking round its sides, and a printed cap closes a sealed pocket behind it, like
+the box it came out of. Without that seal, the sound from its back cancels the sound from
+its front, and a small speaker sounds thin.
 
-First, one small change to the speaker (the case needs none): at the end opposite the latch,
-on the side the wires come out, a little nub stands up past the front rim (circled below).
-Shave it down level with the rim with a hobby knife or a file, or the speaker rocks on it
-instead of sitting flat against the lid. The speaker works fine without it.
+1. Solder its two wires first, long enough to reach the amp (about 15 cm).
+2. Turn the shell upside down. Drop the speaker into the ring under the grille, foam side
+   down, so the foam rests on the lid.
+3. Feed the wires out through the small hole in the side of the cap
+   (`stl/speaker_cap.stl`), set the cap over the speaker's back, and fit its two M2 x 6
+   screws. Tighten them until the cap sits flat on the ring: that squeezes the foam by
+   1 mm of its 3, enough to seal without flattening it.
+4. Put a dab of hot glue or Blu-Tack in the wire hole, around the wires, so the pocket stays
+   sealed.
 
-![The nub to shave off, circled, with the latch end off to the right](previews/speaker_nub.jpg)
+The cap presses on the back of the speaker's rim, 1.5 mm in from its edge (`ring_clamp`),
+so the cap's pocket is 32.8 mm across. If your speaker's frame steps back sooner than that,
+make `ring_clamp` smaller. How hard the foam is squeezed is `ring_press` (1 mm). Print
+`stl/speaker_test.stl` and the cap first, about 20 minutes, and try them. Then print the
+shell.
 
-1. Turn the shell upside down. Hold the speaker cone down, with its small tab (opposite
-   the latch) toward the screen.
-2. Set it flat on the lid between the two rails, then slide it toward the screen, about
-   4 mm. Its wings go under the rails, and the small tab drops into the open slot at the
-   front, which keeps it straight.
-3. At the end its latch rides over a low bump and clicks down in front of it.
+![The lid from underneath, with the speaker's cap screwed on](previews/speaker.png)
+![The test piece upside down as it prints, with the speaker in it and the cap above](previews/speaker_test.png)
 
-To take it out, pull the latch's foot away from the lid, so it lifts off the bump, and
-slide the speaker back.
-
-The slot is 1.65 mm wide, for a 1.6 mm tab: `dell_tab_slot` in the `.scad` file. How hard
-the latch holds is `dell_catch`, the bump's height (0.6 mm). Print `stl/speaker_test.stl`
-first, about 15 minutes, and try it. If the speaker won't click in, make it 0.4; if it
-slides out too easily, 0.8. Then print the shell.
-
-![The lid from underneath, with the speaker in its holder](previews/speaker.png)
-![The test piece, upside down as it prints](previews/speaker_test.png)
-
+The Dell OptiPlex speaker (Dell part 029MKK) still works: set `speaker` to `"dell"` for its
+slide-in holder.
 The earlier Adafruit 1785 transducer still works: set `speaker` to `"transducer"` for its
 thin panel and guides.
 
@@ -266,6 +265,9 @@ To have the hole somewhere else, change `btn_at` in the
   and 3 mm from the right edge, looking down at it battery side up with that end toward
   you (`rtc_led`); the hole follows the board when it's turned (`rtc_turned`). The tray
   has a 3 mm hole under it, so the LED shows underneath.
+- **Ring Chime speaker:** calipered: 35.75 across; rim 2.25 thick; 5 mm deep from the rim's
+  front to the back of the magnet; 8 mm with its foam ring, so the foam is 3 mm. Marked
+  "KS 36". How wide its flat rim is wasn't measured: `ring_clamp` guesses 1.5 mm.
 - **Dell speaker:** calipered: cup 23.06 across and 15.85 deep; wings 28.3 tip to tip,
   6.35 wide, 0.9 thick; latch 7.75 wide, reaching 5 mm out from the cup, its foot 13.35
   below the rim and 6 mm long.
@@ -276,4 +278,5 @@ To have the hole somewhere else, change `btn_at` in the
 - **Button:** Adafruit's drawing for product 1505: M16 x 1 thread, a 16 mm hole with a flat
   15 mm across, 13 mm of body behind the panel and 5.3 mm solder tabs.
 - **Power button:** calipered: it stands 1.35 mm out of the board's left edge, its centre
-  8 mm from the port edge (`power_at`). The flat button stops 0.3 mm short of it at rest.
+  8 mm from the port edge (`power_at`). The flat button's bar is 2 mm longer than that
+  says it needs to be (`key_long`): on the first print it took a long press to click.

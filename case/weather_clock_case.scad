@@ -11,13 +11,12 @@
 // Power comes in on the barrel jack, 5 V 2 A. The micro USB is OTG only: the Orange Pi One
 // user manual says it "cannot be used as power input".
 // The clock module snaps into a clip on the floor, left of the Pi, battery side up.
-// Speaker: a Dell OptiPlex internal speaker (029MKK) slides in under the lid's left half,
-// cone up under a grille, and clicks in (speaker = "transducer" keeps the older Adafruit
-// 1785 option); its MAX98357A I2S amp screws to two short standoffs on the floor in front
-// of the Pi, under the 40-pin header. An optional 16 mm button goes through the lid at the
-// back right (button = true).
-// A flat printed button (power_key.stl) stands out of a slot in the left wall and pushes
-// the Pi's power button through a fork that hangs from the lid.
+// Speaker: the 8 ohm speaker from a Ring Chime (2nd gen) sits face up under a grille in the
+// lid's left half, its foam pressed onto the lid, with a printed cap screwed on behind it that
+// seals the pocket behind it (speaker = "dell" keeps the Dell OptiPlex speaker's slide-in
+// holder, "transducer" the older Adafruit 1785 surface transducer). Its MAX98357A I2S amp
+// screws to two short standoffs on the floor in front of the Pi, under the 40-pin header. An
+// optional 16 mm button goes through the lid at the back right (button = true).
 //
 // Parts
 //   tray    Floor, the low walls, the Pi's standoffs, and the clips for the clock module
@@ -32,8 +31,9 @@
 //           Pi's own corner hole: one long screw from underneath goes up through the floor,
 //           the standoff and the board into it. To open the case, take out the four screws.
 //   power_key  The flat power button, printed lying flat: it snaps into the shell's fork.
-//   speaker_test  A square of the lid with only the Dell speaker's holder, about 15 min:
-//           try the speaker's fit on it first.
+//   speaker_cap  The cap that closes the pocket behind the speaker. Prints on its back.
+//   speaker_test  A square of the lid with only the speaker's holder, about 20 min: try the
+//           speaker's fit on it, with the cap, first.
 //   fit_test  The back and right walls with the Pi's standoffs only, about 45 min to print.
 //           Print this first: if the Pi drops onto its standoffs and every plug goes in,
 //           print the rest.
@@ -52,13 +52,14 @@
 //   3x M2 x 12 pan or socket head    shell to tray, from underneath (self tapping)
 //   4x rubber bumpers                8 mm across, about 2 mm tall (3M SJ5302 or similar)
 //   2x M2 x 4 pan head                amp to its standoffs (self tapping; not longer)
-//   Dell 029MKK speaker, MAX98357A amp, and optionally an Adafruit 1505 16 mm button
+//   2x M2 x 6 pan or socket head     speaker cap to the lid (self tapping)
+//   Ring Chime (2nd gen) 8 ohm speaker, MAX98357A amp, and optionally an Adafruit 1505 16 mm button
 //
 // Units mm. X across (+X = right, facing the screen), Y front to back (0 = the front
 // bottom edge), Z up (0 = the desk, not counting the feet).
 
 /* [Part] */
-part = "assembly"; // [assembly, exploded, lid_inside, led_check, speaker_test, speaker_test_view, tray, shell, fit_test, tray_print, shell_print, fit_test_print, speaker_test_print, key_print, key_view, section]
+part = "assembly"; // [assembly, exploded, lid_inside, led_check, speaker_test, speaker_test_view, tray, shell, fit_test, tray_print, shell_print, fit_test_print, speaker_test_print, cap_print, key_print, key_view, section]
 cut_x = -37;       // section: where the cut is (-37 = through the clock module)
 
 /* [Case] */
@@ -134,6 +135,8 @@ key_wide  = 8;     // its middle is wider, so it can't come out through the slot
 key_out   = 1.2;   // how far it stands out of the wall
 key_gap   = 0.3;   // from its tip to the Pi's button, at rest
 key_press = 0.5;   // how far past touching it can push the button: then its wide part stops
+key_long  = 2;     // the tip reaches this much further in than the model says: on the first
+                   // print it took a long press to click the Pi's button
 key_fit   = 0.3;   // room around it in the slot and the fork
 
 /* [Back right corner] */
@@ -149,7 +152,23 @@ hook_lip  = 0.7;
 hook_top  = 18;    // where the tab joins the wall: taller bends more easily
 
 /* [Speaker + MAX98357A amp] */
-speaker   = "dell";  // [dell, transducer]
+speaker   = "ring";  // [ring, dell, transducer]
+// ring: the 8 ohm speaker out of a Ring Chime (2nd gen), face up under a grille in the lid. A
+// ring hanging from the lid holds it, pressing its soft foam onto the lid so the foam seals it
+// against the grille, and a printed cap (speaker_cap.stl) screws on behind it with two M2 x 6
+// screws and closes a sealed pocket behind it, like the box it came out of. Its numbers are
+// calipered.
+ring_d     = 35.75;   // the speaker's diameter
+ring_rim   = 2.25;    // its rim (the mounting edge), front to back
+ring_depth = 5;       // the speaker alone, rim front to the back of the magnet
+ring_foam  = 3;       // the foam ring on its front edge (8 mm overall with it)
+ring_press = 1.0;     // how much the foam is squeezed: 1 of its 3 mm, so it seals but isn't flat
+ring_clamp = 1.5;     // how far in from the edge the cap presses on the back of the rim. The
+                      // speaker's frame must stay flat this far in, or the cap won't seat
+ring_air   = 3;       // the sealed pocket goes this far past the magnet
+ring_grille = 12.5;   // the grille's holes stay inside this radius, inside the foam ring
+ring_at    = [-26.5, 55];   // its centre on the lid
+ring_fit   = 0.3;
 // dell: a Dell OptiPlex internal speaker (Dell part 029MKK, 8 ohm, 23 mm) slides in under
 // the lid, cone up under a grille, like it slid into the OptiPlex. Its numbers are calipered.
 dell_cup   = [23.06, 15.85];       // the cup: diameter, depth from the front rim
@@ -276,7 +295,7 @@ ring_x   = -29;                      // the fork (or the paperclip's guide ring)
 key_y1 = pillars[2][1] - pillar_d / 2 - key_fit - 0.4;   // its back edge
 key_y0 = key_y1 - key_w;
 key_x0 = X0 - key_out;               // its outer end, at rest
-key_x1 = power_at[0] - key_gap;      // its tip
+key_x1 = power_at[0] - key_gap + key_long;      // its tip
 key_mid = [xi0, ring_x - key_gap - key_press];   // the wide part: wall to fork, less its travel
 
 // back right corner: the Pi's hole there (board hole [3, 3])
@@ -423,6 +442,7 @@ module shell() {
         if (back_corner == "screw") translate([corner_at[0], corner_at[1], pcb_top - 1]) cylinder(d = board_tap, h = 8 + 1);
         if (speaker == "transducer") speaker_panel();
         if (speaker == "dell") dell_grille();
+        if (speaker == "ring") ring_grille_holes();
         lcd_window();
         lcd_post_holes();
         for (p = pillars) translate([p[0], p[1], wall]) cylinder(d = board_tap, h = base_boss + 12);
@@ -439,6 +459,7 @@ module shell() {
     if (back_corner == "hook") hook_tab();
     if (speaker == "transducer") spk_guides();
     if (speaker == "dell") dell_holder();
+    if (speaker == "ring") ring_holder();
 }
 module button_hole() {
     translate([btn_at[0], btn_at[1], H - wall - 1]) linear_extrude(wall + 2)
@@ -520,6 +541,57 @@ module rtc_pocket() {
         translate([cx ? x0 + w : x0, cy ? y0 + l - 0.5 - rtc_finger_w : y0 + 0.5, 0]) rtc_finger(cx ? 1 : -1);
     }
 }
+// ---------- the Ring Chime speaker's seat, under the lid ----------
+// Built in its own frame, z measured down from the lid's underside. The foam touches the lid,
+// squeezed to ring_fz; the rim sits below it, inside a short ring that hangs from the lid; the
+// cap closes against the ring's end, pressing on the back of the rim, and screws into two
+// posts beside the ring. A small hole in the cap's side lets the wires out: a dab of glue or
+// Blu-Tack in it keeps the pocket sealed.
+ring_in  = ring_d + 2 * ring_fit;               // the holder's bore
+ring_od  = ring_in + 2 * 1.6;
+ring_fz  = ring_foam - ring_press;              // the foam, squeezed
+ring_z1  = ring_fz + ring_rim;                  // the back of the rim: where the cap closes
+ring_cav = [ring_in - 2 * ring_clamp, ring_depth - ring_rim + ring_air];   // the pocket: across, deep
+ring_cap_t = 1.6;
+ring_cap_h = ring_cav[1] + ring_cap_t;          // the cap, contact face to back
+ring_ear_r = ring_od / 2 + 2.6;                 // the screws, from the centre
+ring_ears  = [45, 225];                         // and their angles
+ring_ear_d = 7;
+ring_head_up = 2;                               // the screw heads sit this far above the contact face
+ring_wire_a = atan2(amp_at[1] - ring_at[1], amp_at[0] - ring_at[0]);   // the wire hole faces the amp
+module at_ring() { translate([ring_at[0], ring_at[1], H - wall]) mirror([0, 0, 1]) children(); }
+module ring_holder() at_ring() difference() {
+    union() {
+        translate([0, 0, -eps]) cylinder(d = ring_od, h = ring_z1 + eps);
+        for (a = ring_ears) rotate(a) translate([ring_ear_r, 0, -eps]) cylinder(d = 5.5, h = ring_z1 + eps);
+    }
+    translate([0, 0, -1]) cylinder(d = ring_in, h = ring_z1 + 2);
+    for (a = ring_ears) rotate(a) translate([ring_ear_r, 0, ring_z1 - 5]) cylinder(d = board_tap, h = 5 + 1);
+}
+// the grille over the cone: 2 mm holes, 3.2 apart
+module ring_grille_holes() at_ring() for (i = [-5:5], j = [-5:5]) let(x = (i + (j % 2) / 2) * 3.2, y = j * 3.2 * 0.866)
+    if (norm([x, y]) < ring_grille - 1) translate([x, y, -wall - 1]) cylinder(d = 2, h = wall + 2, $fn = 16);
+// the cap, in the holder's frame: its contact face at ring_z1, its back at ring_z1 + ring_cap_h
+module ring_cap() difference() {
+    hull() {
+        cylinder(d = ring_od, h = ring_cap_h);
+        for (a = ring_ears) rotate(a) translate([ring_ear_r, 0, 0]) cylinder(d = ring_ear_d, h = ring_cap_h);
+    }
+    translate([0, 0, -1]) cylinder(d = ring_cav[0], h = ring_cav[1] + 1);
+    for (a = ring_ears) rotate(a) translate([ring_ear_r, 0, 0]) {
+        translate([0, 0, -1]) cylinder(d = base_clear, h = ring_cap_h + 2);
+        translate([0, 0, ring_head_up]) cylinder(d = base_head[0], h = ring_cap_h);
+    }
+    rotate(ring_wire_a) translate([ring_cav[0] / 2 - 1, 0, ring_cav[1] / 2]) rotate([0, 90, 0]) cylinder(d = 2.4, h = 10, $fn = 16);
+}
+module ring_cap_placed() at_ring() translate([0, 0, ring_z1]) ring_cap();
+// the speaker itself, foam squeezed
+module ring_speaker() at_ring() {
+    color("Black") difference() { cylinder(d = ring_d - 0.4, h = ring_fz); translate([0, 0, -1]) cylinder(d = ring_d - 6, h = ring_fz + 2); }
+    color("DimGray") translate([0, 0, ring_fz]) cylinder(d = ring_d, h = ring_rim);
+    color("DimGray") translate([0, 0, ring_fz + ring_rim - eps]) cylinder(d1 = ring_d - 2 * ring_clamp - 1, d2 = 14, h = ring_depth - ring_rim);
+}
+
 // The amp screws to two short standoffs at its speaker end, and its other end rests on a
 // bar clear of the 7-pin row's solder joints.
 amp_pcb_top = wall + amp_ledge + amp_t;
@@ -661,6 +733,7 @@ module dell_speaker(at = 0) at_dell() translate([0, at, 0]) {
     %rotate(215) translate([dell_r - 1, -2, dell_wire - 2]) cube([9, 4, 4]);   // wire and its glue
 }
 module speaker_model() {
+    if (speaker == "ring") { ring_speaker(); color("SlateGray") ring_cap_placed(); }
     if (speaker == "dell") dell_speaker();
     if (speaker == "transducer") transducer();
 }
@@ -674,6 +747,14 @@ assert(speaker != "dell" || dell_at[0] - dell_wt - dell_fit - 2 > xi0 + 1, "Dell
 assert(speaker != "dell" || dell_at[1] - dell_tab_y - dell_fit - 1.2 > (H - wall) * tt + wall / ct + 1, "Dell speaker's front bridge runs into the screen face");
 assert(speaker != "dell" || !button || btn_at[0] - btn_nut / 2 > dell_at[0] + dell_wt + dell_fit + 2 + 1 || btn_at[1] - btn_nut / 2 > dell_back + 1, "button's nut sits on the Dell speaker's rail");
 echo(str("Dell speaker: cup bottom ", H - wall - dell_cup[1], " mm above the desk; latch's foot ends at y ", dell_back, "; plug ends at y ", plug_y));
+// the Ring speaker's seat clears the walls, the chip vents, the screen face and the power button's fork
+ring_reach = max(ring_od / 2, ring_ear_r + ring_ear_d / 2);
+assert(speaker != "ring" || ring_at[0] - ring_od / 2 > xi0 + 0.5 && ring_at[0] + max([for (a = ring_ears) ring_ear_r * cos(a)]) - ring_ear_d / 2 > xi0 + 0.5 && ring_at[0] + min([for (a = ring_ears) ring_ear_r * cos(a)]) - ring_ear_d / 2 > xi0 + 0.5, "Ring speaker's seat hits the left wall");
+assert(speaker != "ring" || ring_at[0] + max(ring_od / 2, max([for (a = ring_ears) ring_ear_r * cos(a)]) + ring_ear_d / 2) < bw(h3_bx[0], h3_bx[1])[0] - 20 - vent_w / 2 - 0.4, "Ring speaker's seat runs into the chip vents");
+assert(speaker != "ring" || ring_at[1] + min(-ring_od / 2, min([for (a = ring_ears) ring_ear_r * sin(a)]) - ring_ear_d / 2) > (H - wall) * tt + wall / ct + 1, "Ring speaker's seat runs into the screen face");
+assert(speaker != "ring" || ring_at[1] + max(ring_od / 2, max([for (a = ring_ears) ring_ear_r * sin(a)]) + ring_ear_d / 2) < key_y0 - key_fit - 1.6 - 1 || ring_at[0] - ring_reach > ring_x + 2 + 1, "Ring speaker's seat hits the power button's fork");
+assert(speaker != "ring" || ring_cav[0] > ring_d - 2 * ring_clamp - 0.1, "Ring speaker's cap presses past ring_clamp");
+echo(str("Ring speaker: cap's back ", H - wall - ring_z1 - ring_cap_h, " mm above the desk; plug top ", plug_u * ct - plug_w * st, " at y ", plug_y));
 
 // the transducer, its 26 mm face taped to the panel
 spk_z1 = H - panel_t;                 // the panel's underside
@@ -737,16 +818,21 @@ if (part == "led_check") {   // the tray from above, the clock module see-throug
     color("Red") translate([rtc_led_x, rtc_led_y, wall + rtc_ledge - 0.8]) cylinder(d = 2, h = 0.8);
     color("Black") translate([0, -9, 0]) linear_extrude(1) text("FRONT (screen side)", size = 5, halign = "center");
 }
-// a piece of the lid with only the Dell speaker's holder, upside down as it prints: try the
-// speaker's fit on it before printing the shell (about 15 min)
+// a piece of the lid with only the speaker's holder, upside down as it prints: try the
+// speaker's fit on it before printing the shell (about 15-20 min)
 module speaker_test() translate([0, 0, H]) rotate([180, 0, 0]) intersection() {
     shell();
-    translate([dell_at[0] - 17.5, dell_at[1] - 16.5, H - wall - 4]) cube([35, 36, wall + 5]);
+    if (speaker == "ring") let(r = ring_ear_r + ring_ear_d / 2 + 1)
+        translate([max(ring_at[0] - r, xi0 + eps), ring_at[1] - r, H - wall - ring_z1 - 1]) cube([2 * r, 2 * r, ring_z1 + wall + 2]);
+    else translate([dell_at[0] - 17.5, dell_at[1] - 16.5, H - wall - 4]) cube([35, 36, wall + 5]);
 }
 if (part == "speaker_test") speaker_test();
 if (part == "speaker_test_view") {   // the test piece with the speaker in place, and where it drops in
     color("LightSteelBlue") speaker_test();
-    translate([0, 0, H]) rotate([180, 0, 0]) { dell_speaker(); %dell_speaker(dell_slide); }
+    translate([0, 0, H]) rotate([180, 0, 0]) {
+        if (speaker == "ring") { ring_speaker(); color("SlateGray") translate([0, 0, -12]) ring_cap_placed(); }
+        else { dell_speaker(); %dell_speaker(dell_slide); }
+    }
 }
 if (part == "tray") tray();
 if (part == "shell") shell();
@@ -755,6 +841,7 @@ if (part == "tray_print") tray();
 if (part == "shell_print") translate([0, 0, H]) rotate([180, 0, 0]) shell();
 if (part == "fit_test_print") fit_test();
 if (part == "speaker_test_print") speaker_test();
+if (part == "cap_print") rotate([180, 0, 0]) translate([0, 0, -ring_cap_h]) ring_cap();   // its back on the plate
 if (part == "key_print") translate([-key_x0, -key_y0, -(power_at[2] - key_t / 2)]) power_key_bar();
 if (part == "key_view") {   // the flat button in place: the shell cut away above it
     color("SteelBlue") tray();
