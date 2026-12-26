@@ -46,9 +46,9 @@ class Screen(unittest.TestCase):
     def test_lines_go_to_their_row_and_a_pipe_is_sent_twice(self):
         s, w, _ = make()
         w.clear()
-        s.show('A|B', 'xy')
-        self.assertEqual(w.sent[0], bytes([0xFE, 0x80]) + b'A||B')
-        self.assertEqual(w.sent[1], bytes([0xFE, 0xC0]) + b'xy')
+        s.show('A|B'.ljust(16), 'xy'.ljust(16))
+        self.assertEqual(w.sent[0], bytes([0xFE, 0x80]) + b'A||B' + b' ' * 13)
+        self.assertEqual(w.sent[1], bytes([0xFE, 0xC0]) + b'xy' + b' ' * 14)
 
     def test_an_unchanged_line_is_not_sent_again(self):
         s, w, c = make()
@@ -56,14 +56,23 @@ class Screen(unittest.TestCase):
         w.clear()
         c.t += 1
         s.show('hello', 'world')
-        self.assertEqual(w.sent, [bytes([0xFE, 0xC0]) + b'world'])
+        self.assertEqual(w.sent, [bytes([0xFE, 0xC0]) + b'world'.ljust(16)])
 
     def test_a_20x4_shows_the_16x2_picture_in_the_middle(self):
         s, w, _ = make(columns=20, rows=4)
         w.clear()
-        s.show('top', 'bottom')
-        self.assertEqual(w.sent[0][:2], bytes([0xFE, 0x80 | (0x40 + 2)]))      # row 2 of 4, column 3
-        self.assertEqual(w.sent[1][:2], bytes([0xFE, 0x80 | (0x14 + 2)]))
+        s.show('top'.center(16), 'bottom'.center(16))
+        self.assertEqual(w.sent[0], bytes([0xFE, 0x80]) + b' ' * 20)            # rows 1 and 4 blank
+        self.assertEqual(w.sent[1], bytes([0xFE, 0xC0]) + b'  ' + b'top'.center(16) + b'  ')
+        self.assertEqual(w.sent[2], bytes([0xFE, 0x94]) + b'  ' + b'bottom'.center(16) + b'  ')
+        self.assertEqual(w.sent[3], bytes([0xFE, 0xD4]) + b' ' * 20)
+
+    def test_a_20x4_draws_its_own_four_rows(self):
+        s, w, _ = make(columns=20, rows=4)
+        w.clear()
+        s.show_rows(['a' * 20, 'b' * 20, 'c' * 20, 'd' * 20])
+        self.assertEqual([x[:2] for x in w.sent], [bytes([0xFE, a]) for a in (0x80, 0xC0, 0x94, 0xD4)])
+        self.assertEqual(w.sent[3][2:], b'd' * 20)
 
     def test_contrast_is_sent_only_when_set(self):
         s, w, _ = make(contrast=40)
@@ -117,7 +126,7 @@ class StockFirmware(unittest.TestCase):
         s.load_glyphs([[1] * 8])
         c.t += 1
         s.show('hello', 'there')
-        self.assertIn(bytes([0xFE, 0x80]) + b'hello', w.sent)
+        self.assertIn(bytes([0xFE, 0x80]) + b'hello'.ljust(16), w.sent)
 
     def test_characters_stop_changing_at_the_days_budget(self):
         s, w, c = make()
@@ -222,7 +231,7 @@ class Unplugged(unittest.TestCase):
         s.show('three', 'four')
         self.assertFalse(s.lost)
         self.assertIn(bytes([0x7C, 0x2D]), w.sent)              # started over
-        self.assertIn(bytes([0xFE, 0x80]) + b'three', w.sent)
+        self.assertIn(bytes([0xFE, 0x80]) + b'three'.ljust(16), w.sent)
 
     def test_nothing_answering_at_start_is_an_error(self):
         def write(data):

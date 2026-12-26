@@ -119,13 +119,20 @@ def place(line1, line2, glyphs, base):
     the 8 and the lines rewritten with it. `glyphs` is the frame's own 8 or
     None, `base` the 8 loaded when the frame has none. A picture already in
     a slot (the alarm notes carry the bell) uses that slot."""
-    text = line1 + line2
+    (line1, line2), glyphs = place_rows([line1, line2], glyphs, base)
+    return line1, line2, glyphs
+
+
+def place_rows(lines, glyphs, base):
+    """`place` for any number of rows (a 20x4 has four): (rows, glyphs)."""
+    lines = list(lines)
+    text = ''.join(lines)
     wanted = []
     for ch in text:
         if ch in _by_token and ch not in wanted:
             wanted.append(ch)
     if not wanted:
-        return line1, line2, glyphs
+        return lines, glyphs
     have = [list(g) for g in (glyphs if glyphs is not None else base)]
     used = {ord(c) for c in text if ord(c) < 8}
     free = [i for i in range(8) if i not in used]
@@ -138,7 +145,7 @@ def place(line1, line2, glyphs, base):
             have[slot] = rows
         swap[tok] = chr(slot) if slot is not None else ' '
     fix = lambda s: ''.join(swap.get(c, c) for c in s)
-    return fix(line1), fix(line2), have
+    return [fix(x) for x in lines], have
 
 
 def catalog(saved=None):

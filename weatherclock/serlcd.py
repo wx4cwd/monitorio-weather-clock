@@ -142,10 +142,13 @@ class SerLcd:
         self.send([SETTING, 0x2D])       # '-': clear
         self._sleep(0.01)
         self.loaded = [None] * 8
-        self.shown = [None, None]
+        self.shown = self._blank()
         self.written_at = self.moded_at = self._clock()
         if self.glyphs:
             self.load_glyphs(self.glyphs)
+
+    def _blank(self):
+        return [None] * self.rows
 
     def set_mode(self):
         """The minute's self-repair: display on, and on the clock's firmware
@@ -174,9 +177,17 @@ class SerLcd:
                 continue
             self.loaded[n] = rows
         if restarted:
-            self.shown = [None, None]    # the restart blanked it
+            self.shown = self._blank()   # the restart blanked it
 
     def show(self, line1, line2):
+        """A 16x2 frame: in the middle of a bigger screen."""
+        rows = [' ' * self.columns] * self.rows
+        for i, line in enumerate((line1, line2)):
+            rows[self.top + i] = ' ' * self.left + line + ' ' * (self.columns - self.left - len(line))
+        self.show_rows(rows)
+
+    def show_rows(self, rows):
+        """One line for each row of the screen (a 20x4's own frames)."""
         from . import lcd
         now = self._clock()
         if self.lost:
@@ -191,16 +202,16 @@ class SerLcd:
         if now - self.moded_at >= self.remode_every:
             self.set_mode()
             self.moded_at = now
-            self.shown = [None, None]
+            self.shown = self._blank()
         if now - self.written_at >= self.rewrite_every:
-            self.shown = [None, None]
-        if self.shown[0] is None or self.shown[1] is None:
+            self.shown = self._blank()
+        if None in self.shown:
             self.written_at = now
-        for row, text in enumerate((line1, line2)):
-            data = lcd.encode(text)
+        for row, text in enumerate(list(rows)[:self.rows]):
+            data = lcd.encode(text[:self.columns])
             if data == self.shown[row]:
                 continue
-            out = [COMMAND, 0x80 | (ROWS[row + self.top] + self.left)]
+            out = [COMMAND, 0x80 | ROWS[row]]
             for b in data:
                 out += [SETTING, SETTING] if b == SETTING else [b]
             self.send(out)

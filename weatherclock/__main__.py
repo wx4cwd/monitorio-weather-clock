@@ -20,7 +20,7 @@ import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import alarms, alarmui, bigdigits, buttons, glow, health, mqtt, netinfo, notify, pictures, reminders, rtc, words, stopping, history, light, livewind, readings, ring, sound, lcd, screens, settings, sources, timesync, weather, web, wifi
+from . import alarms, alarmui, bigdigits, buttons, glow, health, mqtt, netinfo, notify, pictures, reminders, rtc, words, stopping, history, light, livewind, readings, ring, sound, lcd, screens, settings, sources, timesync, weather, web, wide, wifi
 
 CONFIG = '/etc/weather-clock.json'
 
@@ -38,14 +38,17 @@ class Display:
     def __init__(self, cfg):
         kind = cfg.get('screen', 'preview')
         self.style = cfg.get('digit_style', 'rounded')
+        self.tall = False                          # a 20x4: the clock draws four rows (wide.py)
         if kind == 'preview':
             self.preview = lcd.Preview(pieces=bigdigits.preview_map(self.style))
+            self.tall = cfg.get('screen_type') == 'serlcd' and cfg.get('serlcd_size') == '20x4'
             return
         self.preview = None
         if kind == 'serlcd' or cfg.get('screen_type') == 'serlcd':   # the install file, or the settings page
             from . import serlcd
             try:
                 self.screen = self.light = serlcd.open_screen(cfg, glyphs=bigdigits.glyphs(self.style))
+                self.tall = getattr(self.screen, 'rows', 2) == 4
                 return
             except OSError as err:
                 if kind == 'serlcd':
@@ -69,7 +72,7 @@ class Display:
         else:
             self.light = lcd.RgbBacklight(b['red'], b['green'], b['blue'], b.get('active_low', False))
 
-    def draw(self, line1, line2, color, style=None, glyphs=None):
+    def draw(self, line1, line2, color, style=None, glyphs=None, rows=None):
         """`glyphs`: 8 pictures of this frame's own (the alarm's screens, a
         phrase's picture), else the style's: the big digits' pieces or the
         weather pictures. Loaded only when they differ from what is loaded,
@@ -86,9 +89,12 @@ class Display:
             self.screen.glyphs = [list(g) for g in glyphs]
             self.screen.load_glyphs(self.screen.glyphs)
         if self.preview:
-            self.preview.draw(line1, line2, color)
+            self.preview.draw(line1, line2, color, rows=rows)
         else:
-            self.screen.show(line1, line2)
+            if rows is not None and hasattr(self.screen, 'show_rows'):
+                self.screen.show_rows(rows)
+            else:
+                self.screen.show(line1, line2)
             self.light.set(color)
 
 
@@ -340,6 +346,7 @@ def main():
             if t - here_at > 30:                   # the address can arrive late
                 here, here_at = address(), t
             frame = screens.setup_frame(here, t, now.get('calm_color'))
+            tall = None
         else:
             local = datetime.now(zone(now))
             w = bell.with_test(feed.shown())          # a test alert from the settings page
@@ -369,11 +376,20 @@ def main():
                 except Exception as e:             # the check never stops the clock
                     print('clock module check: %s' % e, flush=True)
             msg = message.current()
-            frame = screens.frame(local, w, dict(now, clock_board_note=board_note.get('note'),
-                                                 reminder_screens=reminders.screens(now.get('reminders'), local),
-                                                 clock_message=msg[0] if msg else None), t=t,
-                                  time_known=clock.known(), outlook=outlook.current(),
-                                  lights=lights.current(), rotation=rotation)
+            seen = dict(now, clock_board_note=board_note.get('note'),
+                        reminder_screens=reminders.screens(now.get('reminders'), local),
+                        clock_message=msg[0] if msg else None)
+            # A 20x4 has screens of its own (wide.py); everything laid over them
+            # below (the alarm, a note, the network screen) is a 16x2 frame,
+            # which shows in its middle, so each of those sets `tall` to None.
+            got = wide.frame(local, w, seen, t=t, time_known=clock.known(), outlook=outlook.current(),
+                             lights=lights.current(), rotation=rotation) if display.tall else None
+            if got:
+                tall, frame = got[0], ('', '', got[1])
+            else:
+                tall = None
+                frame = screens.frame(local, w, seen, t=t, time_known=clock.known(), outlook=outlook.current(),
+                                      lights=lights.current(), rotation=rotation)
             if clock.known():
                 try:
                     bell.tick(w, now, local)
@@ -381,14 +397,14 @@ def main():
                     print('sound: %s' % e, flush=True)
                 alert = frame[2] if getattr(frame[2], 'tier', None) in ('warning', 'emergency') else None
                 if bell.ringing:
-                    frame = alarmui.ringing(local, now, t, alert, timer=bell.timer_ringing)
+                    frame, tall = alarmui.ringing(local, now, t, alert, timer=bell.timer_ringing), None
                 elif bell.snoozed and bell.snooze_wall:
                     at = datetime.fromtimestamp(-(-bell.snooze_wall // 60) * 60, local.tzinfo)
-                    frame = alarmui.snoozed(local, now, at)
+                    frame, tall = alarmui.snoozed(local, now, at), None
                     if alert:
                         frame = frame[:2] + (alert,) + frame[3:]
                 elif t < ui.morning_until and not alert:
-                    frame = alarmui.good_morning(local, now, outlook.current())
+                    frame, tall = alarmui.good_morning(local, now, outlook.current()), None
                 else:
                     sun = bell.sunrise(now, local)
                     # The wake light gives way to an alert's color, never the other way.
@@ -396,8 +412,11 @@ def main():
                         frame = frame[:2] + (light.sunrise(now, *sun),)
                     left = bell.timer_left()
                     if left is not None and getattr(frame[2], 'tier', None) not in ('warning', 'emergency'):
-                        frame = alarmui.with_timer(local, now, left, frame[2])
-                    frame = alarmui.with_mark(frame, now)
+                        frame, tall = alarmui.with_timer(local, now, left, frame[2]), None
+                    if tall:
+                        tall = wide.with_mark(tall, now)
+                    else:
+                        frame = alarmui.with_mark(frame, now)
         if wifi_client and t - wifi_at >= 5:
             wifi_at = t
             st = wifi_client.status() or {}
@@ -414,23 +433,24 @@ def main():
         if net.changed() and not (bell.ringing or bell.snoozed):
             ui.show_network(t, 10)                 # just started, or a new address: say it
         if ui.network_on(t) and not (bell.ringing or bell.snoozed):
-            frame = alarmui.network(net.current(), now, t - ui.network_since)
+            frame, tall = alarmui.network(net.current(), now, t - ui.network_since), None
         if note and t < note[2]:
             glyphs = note[4] if len(note) > 4 and note[4] is not None else (frame[3] if len(frame) > 3 else None)
             color = note[3] if len(note) > 3 and note[3] is not None else frame[2]
-            frame = (screens.center(note[0]), screens.center(note[1]), color, glyphs)
+            frame, tall = (screens.center(note[0]), screens.center(note[1]), color, glyphs), None
         else:
             note = None
         held = keys.held() if keys else None
         if held is not None and held >= alarmui.HOLD:
             label = buttons.hold_label(now, bell, dark)
             if label or held >= alarmui.LONG:
-                frame = alarmui.hold_screen(held, label or '', now, frame[2])
+                frame, tall = alarmui.hold_screen(held, label or '', now, frame[2]), None
         trying = bell.picture_test()               # Show on Clock, from the Pictures card
         if trying:
             label, rows = trying
             frame = (screens.center('\x00  \x00  \x00'), screens.center(label), alarmui.normal_light(now),
                      [rows] + [alarmui.EMPTY] * 7)
+            tall = None
         frame = buttons.lit(frame, dark, bell.ringing, now)
         showing = bell.color_test()                # Show on Clock, from the Look tab
         if showing:
@@ -442,9 +462,15 @@ def main():
         # pictures, never both: which one goes by the layout.
         style = now.get('digit_style') if now.get('layout') == 'big' else 'icons'
         glyphs = frame[3] if len(frame) > 3 else None
-        top, bottom, glyphs = pictures.place(frame[0], frame[1], glyphs, bigdigits.glyphs(style))
-        display.draw(top, bottom, frame[2], style=style, glyphs=glyphs)
-        shown.set(top, bottom, frame[2], style=style, glyphs=glyphs)
+        if display.tall:                           # a 20x4: its own rows, or a 16x2 frame in the middle
+            rows, glyphs = pictures.place_rows(tall or wide.grow(frame[0], frame[1]), glyphs,
+                                               bigdigits.glyphs(style))
+            top, bottom = rows[1], rows[2]
+        else:
+            rows = None
+            top, bottom, glyphs = pictures.place(frame[0], frame[1], glyphs, bigdigits.glyphs(style))
+        display.draw(top, bottom, frame[2], style=style, glyphs=glyphs, rows=rows)
+        shown.set(top, bottom, frame[2], style=style, glyphs=glyphs, rows=rows)
         time.sleep(0.1)
 
 

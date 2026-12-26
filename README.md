@@ -226,9 +226,23 @@ A SparkFun SerLCD (16x2 or 20x4, RGB backlight, Qwiic) needs four wires:
 battery clock module uses. Pick it on the settings page (System, Screen),
 with its size, firmware and contrast; changing any of them restarts the
 clock. If the clock cannot find the SerLCD when it starts, it goes back to the
-installed screen, so the page is always there to switch back. A 20x4 shows
-the clock's 16x2 screens in its middle for now. The `backlight` pins are not
-used: the screen drives its own.
+installed screen, so the page is always there to switch back. The `backlight`
+pins are not used: the screen drives its own.
+
+A 20x4 has screens of its own (`weatherclock/wide.py`), built from the 16x2's
+so the words, units, pictures and alerts are the same:
+
+- **Time and date, then weather screens**: the 16x2's screens two at a time,
+  the time and date sharing a screen with the first weather screen.
+- **Big digits**: the big digits on the top two rows, the date and one reading
+  below (two readings on the faces that already show the day).
+- **Classic**: the date and the time with seconds on top, three readings at
+  once below.
+
+A warning or an emergency takes the bottom three rows, in whole words, with
+the time on top. The alarm ringing, a message as it arrives, the network
+screen and a held button show as on a 16x2, in the middle. The settings page
+draws the screen at 20x4 too.
 
 A screen at another address or on another bus is set in
 `/etc/weather-clock.json`: `"serlcd": {"address": "0x72", "bus": 0}` (the bus

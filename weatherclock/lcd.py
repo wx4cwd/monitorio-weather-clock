@@ -330,19 +330,21 @@ class Preview:
     def _text(self, line):
         return as_text(line, self.pieces)
 
-    def draw(self, line1, line2, color):
-        state = (line1, line2, color)
+    def draw(self, line1, line2, color, rows=None):
+        lines = list(rows) if rows else [line1, line2]    # a 20x4 has four
+        state = (tuple(lines), color)
         if state == self.last:
             return
         self.last = state
         a = ANSI.get(str(color), ANSI['white'])
         if self.s.isatty():
+            edge = '-' * (max(len(x) for x in lines) + 2)
             self.s.write('\x1b[H\x1b[2J')
-            self.s.write('+%s+\n' % ('-' * 18))
-            for line in (line1, line2):
+            self.s.write('+%s+\n' % edge)
+            for line in lines:
                 self.s.write('| \x1b[%sm%s\x1b[0m |\n' % (a, self._text(line)))
-            self.s.write('+%s+  %s\n' % ('-' * 18, color))
+            self.s.write('+%s+  %s\n' % (edge, color))
         else:
-            self.s.write('[%s] %s | %s | %s\n' % (time.strftime('%H:%M:%S'),
-                         self._text(line1), self._text(line2), color))
+            self.s.write('[%s] %s | %s\n' % (time.strftime('%H:%M:%S'),
+                         ' | '.join(self._text(x) for x in lines), color))
         self.s.flush()

@@ -137,9 +137,9 @@ DATE_FORMATS = {
 }
 
 
-def center(text):
+def center(text, width=WIDTH):
     text = '' if text is None else str(text)
-    return text[:WIDTH].center(WIDTH)
+    return text[:width].center(width)
 
 
 def time_text(now, fmt='12h_seconds'):
@@ -169,10 +169,10 @@ def date_text(now, fmt='dow_mdy'):
     return '%s %d/%d/%d' % (day, now.month, now.day, now.year)
 
 
-def fit(text):
-    """Exactly 16 characters: cut, or padded with spaces."""
+def fit(text, width=WIDTH):
+    """Exactly 16 characters (or `width`): cut, or padded with spaces."""
     text = '' if text is None else str(text)
-    return text[:WIDTH].ljust(WIDTH)
+    return text[:width].ljust(width)
 
 
 def clock_line(now, h24=False):
@@ -311,14 +311,14 @@ def alert_text(w, now=None, fmt='12h_seconds'):
     return text or None
 
 
-def marquee(text, t, step):
+def marquee(text, t, step, width=WIDTH):
     """A window of 16 characters sliding along `text`, by time, so the frame
     is the same however often it is asked for. Text that fits stays still."""
-    if len(text) <= WIDTH:
-        return fit(text)
+    if len(text) <= width:
+        return fit(text, width)
     loop = text + '    '
     i = int(t / step) % len(loop)
-    return (loop + loop)[i:i + WIDTH]
+    return (loop + loop)[i:i + width]
 
 
 # Page by page, each part stays up as long as eight characters take to scroll
@@ -351,21 +351,21 @@ def _units(text):
     return out
 
 
-def text_pages(text):
+def text_pages(text, width=WIDTH):
     """Text cut into lines of up to 16 characters, whole words kept together
     and a time never split from its AM, PM or day (a word longer than a line
     is cut where it has to be)."""
     out, cur = [], ''
     for word in _units(text):
-        while len(word) > WIDTH:
+        while len(word) > width:
             if cur:
                 out.append(cur)
                 cur = ''
-            out.append(word[:WIDTH])
-            word = word[WIDTH:]
+            out.append(word[:width])
+            word = word[width:]
         if not word:
             continue
-        if cur and len(cur) + 1 + len(word) <= WIDTH:
+        if cur and len(cur) + 1 + len(word) <= width:
             cur += ' ' + word
         elif cur:
             out.append(cur)
@@ -377,27 +377,27 @@ def text_pages(text):
     return out or ['']
 
 
-def long_line(text, t, cfg):
+def long_line(text, t, cfg, width=WIDTH):
     """A line that may be longer than the screen: it scrolls, or, with Long
     Text set to Page by Page, shows a line's worth at a time and moves on.
     Text that fits stays still either way."""
     text = text or ''
     step = cfg.get('scroll_step') or DEFAULTS['scroll_step']
-    if len(text) <= WIDTH:
-        return center(text)
+    if len(text) <= width:
+        return center(text, width)
     if cfg.get('long_text') == 'pages':
-        parts = text_pages(text)
-        return center(parts[int(t / (step * PAGE_HOLD)) % len(parts)])
-    return marquee(text, t, step)
+        parts = text_pages(text, width)
+        return center(parts[int(t / (step * PAGE_HOLD)) % len(parts)], width)
+    return marquee(text, t, step, width)
 
 
-def long_seconds(text, cfg):
+def long_seconds(text, cfg, width=WIDTH):
     """How long `text` takes to go by once on line 2."""
     step = cfg.get('scroll_step') or DEFAULTS['scroll_step']
-    if len(text or '') <= WIDTH:
+    if len(text or '') <= width:
         return 0
     if cfg.get('long_text') == 'pages':
-        return len(text_pages(text)) * step * PAGE_HOLD
+        return len(text_pages(text, width)) * step * PAGE_HOLD
     return (len(text) + 4) * step
 
 
@@ -834,9 +834,22 @@ def frame(now, w, settings=None, t=None, time_known=True, outlook=None, lights=N
     `now` is the local time shown on the clock; `t` is seconds since any fixed
     point (the caller passes time.monotonic()), and decides which face and
     reading are up and where the scroll is."""
-    cfg = dict(DEFAULTS, **(settings or {}))
     if t is None:
         t = now.timestamp()
+    cfg, w, tier = prepare(w, settings)
+    loud = tier in lit.LOUD
+    if not time_known:
+        # Something is not right: never the calm color.
+        color = (_alert(lit.make(lit.alert_color(tier, cfg), cfg, 1.0, lit.effect_for(tier, cfg)), tier) if loud
+                 else _alert(lit.make(lit.alert_color('unknown', cfg), cfg), 'unknown'))
+        return unset_frame(w, cfg, t, tier) + (color,)
+    return _known(now, w, cfg, t, tier, outlook, lights, rotation)
+
+
+def prepare(w, settings):
+    """(cfg, w, tier): the settings over the defaults, and the weather with
+    the person's own alerts added and alerts taken out when turned off."""
+    cfg = dict(DEFAULTS, **(settings or {}))
     if not cfg['show_alerts'] and w is not None:
         # Alerts turned off: no alert screens, no alert colors, and no
         # "can't check" either, since nothing is being checked.
@@ -849,14 +862,10 @@ def frame(now, w, settings=None, t=None, time_known=True, outlook=None, lights=N
         top = max([w.get('highest_tier') or 'none', 'advisory'], key=lambda x: TIER_RANK.get(x, 0))
         w = dict(w, alerts=list(w.get('alerts') or []) + local, highest_tier=top,
                  alerts_status='ok' if w.get('alerts_status') == 'not_offered' else w.get('alerts_status'))
-    tier = tier_of(w)
-    loud = tier in lit.LOUD
-    if not time_known:
-        # Something is not right: never the calm color.
-        color = (_alert(lit.make(lit.alert_color(tier, cfg), cfg, 1.0, lit.effect_for(tier, cfg)), tier) if loud
-                 else _alert(lit.make(lit.alert_color('unknown', cfg), cfg), 'unknown'))
-        return unset_frame(w, cfg, t, tier) + (color,)
+    return cfg, w, tier_of(w)
 
+
+def _known(now, w, cfg, t, tier, outlook, lights, rotation):
     if cfg['layout'] == 'time_date':
         line1, line2, kind = _time_date(now, w, cfg, t, tier, outlook, lights, rotation)
         return line1, line2, pick_light(now, tier, kind, cfg, lights)

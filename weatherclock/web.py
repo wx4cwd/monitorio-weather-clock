@@ -149,7 +149,8 @@ ROW = {
     'screen_type': ('screen', 'Changing it restarts the clock', 'As Installed is the screen the clock was set up '
                     'with. SparkFun SerLCD is the Qwiic screen on the header\'s I2C pins 3 and 5. If the clock '
                     'cannot find it when it starts, it goes back to the installed screen.'),
-    'serlcd_size': ('screen', '', 'The clock\'s screens are 16 x 2; on a 20 x 4 they show in its middle.'),
+    'serlcd_size': ('screen', '', 'A 20 x 4 has screens of its own: the time and date with the weather, the big '
+                    'digits with the date and a reading, or three readings at once.'),
     'serlcd_firmware': ('system', '', "SparkFun's firmware saves every backlight change to the screen's memory, so "
                         "the backlight holds a steady color and effects hold still. With the clock's addition "
                         "(firmware/openlcd in the clock's code) every effect works."),
@@ -771,6 +772,9 @@ const minis = [...document.querySelectorAll('canvas.mini')].map(cv => [cv, JSON.
 let shownColor = null;
 function draw() {
   const cv = document.getElementById('glass');
+  const cols = (state.codes[0] || []).length || 16, nrows = state.codes.length || 2;
+  const w = PAD * 2 + cols * CW + (cols - 1) * GAP, h = PAD * 2 + nrows * CH + (nrows - 1) * GAP;
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }   // a 20x4 draws bigger
   paint(cv, state.codes, state.glyphs, state.color);
   if (state.color !== 'off' && state.level != null && state.level < 1) {   // dimmed: as the glass looks
     const g = cv.getContext('2d');
@@ -1376,6 +1380,13 @@ LOOKS = {
 }
 
 CANVAS = (10 * 2 + 16 * 25 + 15 * 5, 10 * 2 + 2 * 40 + 5)     # PAD, cells, gaps
+
+
+def canvas(codes):
+    """(width, height) of the screen picture for these rows of codes: a 16x2
+    is CANVAS, a 20x4 bigger (the page's script works it out the same way)."""
+    rows, cols = len(codes) or 2, len(codes[0]) if codes else 16
+    return (10 * 2 + cols * 25 + (cols - 1) * 5, 10 * 2 + rows * 40 + (rows - 1) * 5)
 
 e = html.escape
 
@@ -3025,7 +3036,7 @@ def page(current, state, saved=False, find='', results=None, error=None, status=
         'NAME': e(facts.get('name') or ''),
         'WXSTATE': e(wx.get('state', '')),
         'WXPILL': e(wx.get('pill', 'Version %s' % __version__)),
-        'CW': str(CANVAS[0]), 'CH': str(CANVAS[1]),
+        'CW': str(canvas(state['codes'])[0]), 'CH': str(canvas(state['codes'])[1]),
         'ALT': e(state['text']),
         'NAV': nav_html(tabs),
         'START': e(start or ('weather' if find else '')),
@@ -3054,14 +3065,15 @@ class Shown:
         self._state = {'codes': [blank, blank], 'glyphs': bigdigits.glyphs('rounded'),
                        'color': 'white', 'text': ''}
 
-    def set(self, line1, line2, color, style, glyphs=None):
-        state = {'codes': [list(lcd.encode(line1)), list(lcd.encode(line2))],
+    def set(self, line1, line2, color, style, glyphs=None, rows=None):
+        rows = list(rows) if rows else [line1, line2]     # a 20x4 has four
+        state = {'codes': [list(lcd.encode(r)) for r in rows],
                  'glyphs': [list(g) for g in glyphs] if glyphs is not None else bigdigits.glyphs(style or 'rounded'),
                  'color': str(color),
                  'level': getattr(color, 'level', 1.0) if str(color) != 'off' else 0.0,
                  'effect': getattr(color, 'effect', 'steady'),
-                 'text': (lcd.as_text(line1, bigdigits.preview_map(style or 'rounded')).strip() + ' / '
-                          + lcd.as_text(line2, bigdigits.preview_map(style or 'rounded')).strip())}
+                 'text': ' / '.join(x for x in (lcd.as_text(r, bigdigits.preview_map(style or 'rounded')).strip()
+                                                for r in rows) if x)}
         with self._lock:
             self._state = state
 
