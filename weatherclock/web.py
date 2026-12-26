@@ -549,6 +549,19 @@ button.play { position: relative; z-index: 2; width: 32px; height: 32px; padding
 button.play .i { width: 14px; height: 14px; fill: currentColor; stroke: none; }
 button.play.onclock .i { width: 16px; height: 16px; fill: none; stroke: currentColor; }
 .pad { padding: 0 16px 14px; }
+.fl { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 16px 12px; }
+.fl input, .fl select { flex: 1 1 170px; min-width: 0; }
+.fl select { flex: 0 1 150px; }
+.rem { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 34px;
+       grid-template-areas: "name kind del" "when ahead ."; gap: 8px; align-items: center; padding: 10px 16px;
+       border-top: 1px solid var(--line); }
+.rem input, .rem select { width: 100%; min-width: 0; }
+.rem > :nth-child(1) { grid-area: name; } .rem > :nth-child(2) { grid-area: kind; }
+.rem > :nth-child(3) { grid-area: when; } .rem > :nth-child(4) { grid-area: ahead; }
+.rem > :nth-child(5) { grid-area: del; }
+button.del { width: 32px; height: 32px; padding: 0; justify-content: center; color: var(--dim); }
+button.del:hover { color: var(--bad); }
+#rem-list .note { padding: 0 16px 12px; margin: 0; }
 .tuner { display: grid; gap: 10px; margin: 0 16px 14px; padding: 12px; border: 1px solid var(--line);
          border-radius: 11px; background: var(--bg); }
 .tuner[hidden] { display: none; }
@@ -2711,11 +2724,11 @@ def message_card(current, board):
           if now else '')
     return card('Message', 'note',
                 '<form method="post" action="/message">'
-                '<div class="row"><span class="ic">%s</span><div class="t"><div>Message%s</div>'
-                '<small>Up to 64 characters</small></div></div>%s'
-                '<div class="l"><input name="text" maxlength="64" placeholder="Type a message" aria-label="Message" '
+                '<div class="row"><span class="ic">%s</span><div class="t"><div>Show a Message%s</div>'
+                '<small>Up to 64 characters, for as long as you pick</small></div></div>%s'
+                '<div class="fl"><input name="text" maxlength="64" placeholder="Type a message" aria-label="Message" '
                 'autocomplete="off"><select name="minutes" aria-label="How long">%s</select></div>%s'
-                '<div class="buttons"><button class="pri" name="action" value="show">Show on Clock</button>%s</div>'
+                '<div class="buttons pad"><button class="pri" name="action" value="show">Show on Clock</button>%s</div>'
                 '</form>' % (icon('note'), q, tipbox, opts, up,
                              '<button name="action" value="clear">Clear Message</button>' if now else ''))
 
@@ -2771,7 +2784,7 @@ REMINDERS_JS = r"""
       var ahead = document.createElement("select"); ahead.setAttribute("aria-label", "Show from");
       AHEAD.forEach(function (a) { if (r.kind !== "weekly" || a[0] <= 1) ahead.appendChild(opt(a[0], a[1], r.ahead || 0)); });
       ahead.addEventListener("change", function () { r.ahead = +ahead.value; save(); });
-      var del = document.createElement("button"); del.type = "button"; del.className = "play";
+      var del = document.createElement("button"); del.type = "button"; del.className = "del";
       del.setAttribute("aria-label", "Delete"); del.title = "Delete"; del.innerHTML = box.dataset.trash;
       del.addEventListener("click", function () { list.splice(i, 1); draw(); save(); });
       [name, kind, when, ahead, del].forEach(function (x) { row.appendChild(x); });
@@ -2818,7 +2831,7 @@ def notify_card(current, notifier):
     return auto(card('Phone Notifications', 'alert',
                      '<div class="row"><span class="ic">%s</span><div class="t"><div>%s%s</div>'
                      '<small>Through the ntfy app</small></div></div>%s'
-                     '<div class="l"><input name="ntfy_topic" value="%s" maxlength="64" placeholder="Topic" '
+                     '<div class="fl"><input name="ntfy_topic" value="%s" maxlength="64" placeholder="Topic" '
                      'aria-label="Topic" autocomplete="off" autocapitalize="off" spellcheck="false">'
                      '<input name="ntfy_server" value="%s" maxlength="200" placeholder="Server (ntfy.sh)" '
                      'aria-label="Server" autocomplete="off" autocapitalize="off" spellcheck="false"></div>'
@@ -2862,16 +2875,16 @@ def mqtt_card(current, link):
                 '<small>Over MQTT, found by itself</small></div><span class="ctl"><label class="sw">'
                 '<input type="hidden" name="mqtt_on" value="False"><input type="checkbox" name="mqtt_on" value="True"%s '
                 'aria-label="Home Assistant"><span></span></label></span></div>%s'
-                '<div class="l"><input name="mqtt_host" value="%s" maxlength="63" placeholder="%s, like 192.168.1.20" '
+                '<div class="fl"><input name="mqtt_host" value="%s" maxlength="63" placeholder="%s, like 192.168.1.20" '
                 'aria-label="%s" autocomplete="off" autocapitalize="off" spellcheck="false">'
                 '<input name="mqtt_port" value="%s" maxlength="5" inputmode="numeric" placeholder="%s 1883" '
                 'aria-label="%s"></div>'
-                '<div class="l"><input name="mqtt_user" value="%s" maxlength="64" placeholder="%s" aria-label="%s" '
+                '<div class="fl"><input name="mqtt_user" value="%s" maxlength="64" placeholder="%s" aria-label="%s" '
                 'autocomplete="off" autocapitalize="off" spellcheck="false">'
                 '<input type="password" name="mqtt_password" maxlength="128" placeholder="%s" aria-label="%s" '
                 'autocomplete="new-password"></div>'
                 '<div class="status"><span class="dot %s"></span><span>%s</span></div>'
-                '<div class="buttons"><button class="pri" name="action" value="save">Save</button>%s</div></form>'
+                '<div class="buttons pad"><button class="pri" name="action" value="save">Save</button>%s</div></form>'
                 % (icon('home'), e(LABELS['mqtt_on']), q, ' checked' if on else '', tipbox,
                    e(current.get('mqtt_host') or ''), e(LABELS['mqtt_host']), e(LABELS['mqtt_host']),
                    e(current.get('mqtt_port') or ''), e(LABELS['mqtt_port']), e(LABELS['mqtt_port']),

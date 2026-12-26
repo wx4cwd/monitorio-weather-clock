@@ -355,6 +355,89 @@ untuned, to hear the speaker as it is.
 Shut Down / Safe to Unplug stays up while the clock is away, and Starting Up
 shows as soon as it runs, before the network or the time.
 
+**Hourly chime.** On the Sound tab: One Sound plays the chime sound on the
+hour, Count the Hours plays it once for each hour (three times at 3
+o'clock), and Say the Hour says it out loud. Chime Hours keeps it quiet
+outside the hours you pick, and it never chimes over an alarm, a snooze or
+the timer. Two sounds were made for it, Bell and Ding Dong, both pitched
+above 1,000 Hz, where small speakers stay clean.
+
+**The talking clock.** Say the Time, from a button (any of the three can be
+set to it) or the Talking Clock card, says the time, the temperature and how
+it feels, the sky, today's forecast high and rain chance, and any warning in
+force. Say the Alert, on the Weather Alert Sound card, reads a new alert out
+after its sound: "Tornado Warning, until 4 45 PM." The voice is eSpeak NG,
+which runs on the board with no internet; an update installs it (about 10
+MB), and if that download fails the update carries on and the next one tries
+again. Talking needs the speaker amp or a USB sound card: a piezo on a pin
+cannot talk.
+
+## Messages and reminders
+
+**A message on the clock.** On the Screen tab, type up to 64 characters and
+pick how long (10 minutes to a day, or until cleared). It shows for a few
+seconds at once, then takes its turn with the other screens. It is kept
+through a restart. Home Assistant can send one too.
+
+**Reminders and countdowns.** Up to 20, on the Screen tab:
+
+| Kind | Shows |
+|---|---|
+| Birthday | Happy Birthday over the name, on the day |
+| Every Year | The name over Today |
+| Once | A countdown: Vacation over In 5 Days, then Today |
+| Every Week | Trash day and the like: the name over Today |
+
+Show From starts one showing up to 30 days ahead ("Tomorrow", "In 3 Days"). A
+weekly one shows at most the evening before, from 5 PM. February 29 waits
+for a leap year.
+
+## Trend arrows
+
+On the Weather tab, Trend Arrows puts an up or down arrow beside the
+temperature when it has moved 1.5°F or more in the last hour, and beside the
+pressure when it is rising or falling (a sideways arrow when steady), in
+place of the word. The temperature's trend comes from the readings the clock
+keeps, so it starts after the clock has been running an hour.
+
+## Phone notifications
+
+Install the free [ntfy](https://ntfy.sh) app, subscribe to a topic (a long
+name only you know, like `wxclock-k7f2q9`), and type the same topic on the
+Network tab. The clock can send:
+
+- new weather alerts (warnings, watches or every alert, once each; the
+  alerts already in force when it starts are not news)
+- an unexpected restart: it lost power, or its program stopped by itself
+- a Wi-Fi reset, when the watchdog had to unplug and replug the adapter
+
+Anyone who knows the topic can read what is sent, so do not use a short or
+common word. Server stays empty for ntfy.sh, or names a server of your own.
+Send a Test checks it end to end.
+
+## Home Assistant
+
+Turn on Home Assistant on the Network tab with your MQTT broker's address
+(the Mosquitto add-on, usually your Home Assistant's own address, port 1883)
+and a user name and password, and the clock appears under Settings, Devices
+by itself, through MQTT discovery. It shows the temperature, humidity, wind,
+pressure, the loudest alert, the Wi-Fi signal and the next alarm, and gives
+Home Assistant a Message box, the backlight color, a Say the Time button and
+an Alarm switch. The password is kept on the clock, never shown again and
+left out of backups. The clock speaks MQTT itself, so nothing extra is
+installed, and a broker that is down never reaches the screen.
+
+## Health
+
+The System tab's Health card shows when the clock last started and how the
+time before ended: stopped for an update or a restart, the clock program
+stopping by itself, or a power cut (with when the clock was last heard
+from, to within five minutes), and how many of the last ten starts were
+unexpected. It also shows the processor's temperature, the memory card's and
+memory's free space, and how many times the Wi-Fi watchdog has reset the
+adapter since the last start. A small heartbeat is written to the card every
+five minutes for this, which an SD card does not notice.
+
 ## Updates
 
 On the settings page, under Updates:

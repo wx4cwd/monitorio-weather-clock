@@ -16,6 +16,14 @@ if [ -n "$need" ]; then
   apt-get update
   apt-get install -y $need
 fi
+# The talking clock's voice (weatherclock/speech.py), about 10 MB. Optional:
+# without it the Sound tab says the voice is not installed, so a download
+# that fails (no internet, a busy mirror) never stops an update. The next
+# update tries again.
+if ! dpkg -s espeak-ng >/dev/null 2>&1; then
+  { apt-get update && apt-get install -y --no-install-recommends espeak-ng; } \
+    || echo "The talking clock's voice was not installed; the next update tries again."
+fi
 
 getent group gpio >/dev/null || groupadd --system gpio
 getent group i2c  >/dev/null || groupadd --system i2c

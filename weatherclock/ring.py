@@ -243,7 +243,7 @@ class Ring:
         elif how == 'count':
             item = [cfg.get('chime_sound') or 'bell'] * (now.hour % 12 or 12)
         else:
-            item = [cfg.get('chime_sound') or 'ding-dong']
+            item = [cfg.get('chime_sound') or 'bell']
         self._queue(item)
         return item
 

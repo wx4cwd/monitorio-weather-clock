@@ -109,7 +109,7 @@ DEFAULTS = {
     'alert_sound_for': 'warning', 'alert_sound': 'weather-radio', 'sound_quiet_night': False,
     'alarm_on': False, 'alarm_time': '6:30', 'alarm_days': 'weekdays', 'alarm_sound': 'alarm-clock',
     'alarm_minutes': 3, 'custom_sounds': [],
-    'chime': 'off', 'chime_sound': 'ding-dong', 'chime_hours': '8-21',
+    'chime': 'off', 'chime_sound': 'bell', 'chime_hours': '8-21',
     'alert_speak': False, 'speech_voice': 'en-us', 'speech_speed': 160,
     'show_trends': False, 'reminders': [],
     'ntfy_alerts': 'off', 'ntfy_restarts': True, 'ntfy_wifi': True, 'ntfy_topic': None, 'ntfy_server': None,

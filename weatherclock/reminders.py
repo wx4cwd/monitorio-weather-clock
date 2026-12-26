@@ -33,7 +33,7 @@ EVENING = 17                       # a weekly reminder's day before shows from 5
 
 
 def _name(text):
-    text = ' '.join(''.join(c for c in str(text or '') if c >= ' ').split())
+    text = ' '.join(''.join(c if c >= ' ' else ' ' for c in str(text or '')).split())
     return text[:NAME_MAX]
 
 
@@ -166,7 +166,7 @@ class Board:
                 pass
 
     def set(self, text, minutes=60, source='page'):
-        text = ' '.join(''.join(c for c in str(text or '') if c >= ' ').split())[:MESSAGE_MAX]
+        text = ' '.join(''.join(c if c >= ' ' else ' ' for c in str(text or '')).split())[:MESSAGE_MAX]
         if not text:
             return 'Type a message first.'
         try:
