@@ -26,6 +26,22 @@ GAP = 1.0
 SLOTS = ((1, 'alarm_'), (2, 'alarm2_'), (3, 'alarm3_'))      # Alarm 1 keeps the original keys
 
 
+CHIME_HOURS = (('all', 'All Day'), ('7-21', '7 AM to 9 PM'), ('8-21', '8 AM to 9 PM'), ('8-20', '8 AM to 8 PM'),
+               ('8-22', '8 AM to 10 PM'), ('9-21', '9 AM to 9 PM'))
+
+
+def chime_hour(hours, hour):
+    """Whether the hour chimes: 'all', or 'A-B', from A to B o'clock both
+    included."""
+    if hours == 'all':
+        return True
+    try:
+        a, b = (int(x) for x in hours.split('-'))
+    except ValueError:
+        return True
+    return a <= hour <= b
+
+
 def alarm_slots(cfg):
     """The alarms that are on: [{n, time, days, sound}]. Alarms 2 and 3 play
     Alarm 1's sound unless they name their own; everything else about
@@ -39,6 +55,20 @@ def alarm_slots(cfg):
             snd = cfg.get('alarm_sound') or 'alarm-clock'
         out.append({'n': n, 'time': cfg[p + 'time'], 'days': cfg.get(p + 'days') or 'every', 'sound': snd})
     return out
+
+def next_alarm(cfg, now):
+    """When the next alarm rings (a datetime in now's zone), or None."""
+    best = None
+    for a in alarm_slots(cfg):
+        h, m = (int(x) for x in a['time'].split(':'))
+        for ahead in range(8):
+            at = (now + timedelta(days=ahead)).replace(hour=h, minute=m, second=0, microsecond=0)
+            if at > now and at.weekday() in DAYS.get(a['days'], ()):
+                if best is None or at < best:
+                    best = at
+                break
+    return best
+
 
 # Test on the Clock: a pretend alert of each level, named as a test on the
 # screen itself, for long enough to scroll by twice.
@@ -72,6 +102,9 @@ class Ring:
         self.ringing_n = None
         self.timer_ringing = False     # the ringing is the timer's, not an alarm's
         self.timer_len = 0
+        self.outlook = None            # the forecast, for Say the Time (set by the clock)
+        self._talk = False             # Say the Time asked for (a button, the page)
+        self._chimed = None            # the hour last chimed
 
     # --- tests from the settings page -----------------------------------------
 
@@ -174,8 +207,45 @@ class Ring:
         if quiet and not tiers & {'warning', 'emergency'}:
             return None
         times = 3 if 'emergency' in tiers else 1
-        self._queue([cfg['alert_sound']] * times)
+        said = []
+        if cfg.get('alert_speak'):
+            from . import speech
+            for event, tier, ends in sorted(new):
+                if tier in tiers and event:
+                    said.append(('speak', speech.alert_words(event, screens.until_text(ends, now, cfg.get('time_format') or '12h'))))
+        self._queue([cfg['alert_sound']] * times + said)
         return cfg['alert_sound']
+
+    # --- the hourly chime and the talking clock --------------------------------
+
+    def talk(self):
+        """Say the Time, from a button or the page: said on the next tick,
+        which has the weather to say."""
+        self._talk = True
+
+    def check_chime(self, cfg, now):
+        """The hour, at its minute, once, within the Chime Hours, and never
+        over an alarm, a snooze or a sound already playing."""
+        how = cfg.get('chime') or 'off'
+        if how == 'off' or now.minute != 0:
+            return None
+        key = (now.date().isoformat(), now.hour)
+        if self._chimed == key:
+            return None
+        self._chimed = key
+        if not chime_hour(cfg.get('chime_hours') or 'all', now.hour):
+            return None
+        if self.ringing or self.snoozed or self.timer_ringing:
+            return None
+        if how == 'say':
+            from . import speech
+            item = [('speak', speech.hour_words(now, cfg.get('time_format') or '12h'))]
+        elif how == 'count':
+            item = [cfg.get('chime_sound') or 'bell'] * (now.hour % 12 or 12)
+        else:
+            item = [cfg.get('chime_sound') or 'ding-dong']
+        self._queue(item)
+        return item
 
     # --- the alarm clock ------------------------------------------------------
 
@@ -260,6 +330,11 @@ class Ring:
         """Called by the clock about ten times a second."""
         self.check_alerts(w, cfg, now)
         self.check_alarm(cfg, now)
+        self.check_chime(cfg, now)
+        if self._talk:
+            self._talk = False
+            from . import speech
+            self._queue([('speak', speech.clock_words(now, w, cfg, self.outlook))])
         t = self._clock()
         if self._ring_at is not None and t >= self._ring_at:          # a wake light test's ring
             self._ring_at = None
@@ -301,8 +376,15 @@ class Ring:
             if why != 'pin':                   # no speaker: try again in a moment
                 self._next_at = t + GAP
                 return
+        if isinstance(sound, tuple):          # ('speak', words)
+            speak = getattr(self.player, 'speak', None)
+            if speak:
+                speak(sound[1], cfg)
+            self._gap = GAP / 2
+            self._next_at = t + self._gap
+            return
         if sound:
             if use != 'alarm':
-                self._gap = GAP
+                self._gap = GAP / 2 if sound in ('bell', 'ding-dong') else GAP
             self.player.play(sound, cfg, use=use)
             self._next_at = t + self._gap

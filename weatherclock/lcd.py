@@ -30,6 +30,7 @@ ON_OFF = {'warm': 'white', 'purple': 'blue', 'cycle': 'white'}
 
 FULL_BLOCK = 0xFF
 MIDDLE_DOT = 0xA5      # the ROM's centered dot (a katakana middle dot on A00)
+RIGHT_ARROW = 0x7E     # where ASCII has ~, the A00 ROM has a right arrow
 
 
 def encode(text):
@@ -47,6 +48,8 @@ def encode(text):
             out.append(FULL_BLOCK)
         elif ch == '·':
             out.append(MIDDLE_DOT)
+        elif ch == '→':
+            out.append(RIGHT_ARROW)
         elif 32 <= o < 126:            # 126 is an arrow on this ROM, not ~
             out.append(o)
         else:

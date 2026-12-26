@@ -30,7 +30,7 @@ import re
 import threading
 from zoneinfo import ZoneInfo
 
-from . import bigdigits, light, readings, screens, sound
+from . import bigdigits, light, readings, ring, screens, sound, speech
 
 
 def _seconds(*ns):
@@ -138,11 +138,11 @@ CHOICES = {
                   ('pin', 'Pin: Piezo or Small Speaker'), ('pwm', 'Pin PA5: Hardware Tone'),
                   ('active', 'Pin: Active Buzzer'), ('off', 'No Sound (Wake Light Only)')],
     'alarm_pin': [(p, '%s · Header Pin %d' % (p, sound.HEADER_PIN[p])) for p in sound.FREE_PINS],
-    'button_board': [('next', 'Next Screen'), ('light', 'Backlight Off/On'), ('alarm', 'Alarm On/Off'), ('timer', 'Timer Start/Stop'), ('nothing', 'Nothing')],
+    'button_board': [('next', 'Next Screen'), ('light', 'Backlight Off/On'), ('alarm', 'Alarm On/Off'), ('timer', 'Timer Start/Stop'), ('speak', 'Say the Time'), ('nothing', 'Nothing')],
     'amp_pin': [('off', 'None')] + [(p, '%s · Header Pin %d' % (p, sound.HEADER_PIN[p])) for p in sound.FREE_PINS],
     'button_pin': [('off', 'None')] + [(p, '%s · Header Pin %d' % (p, sound.HEADER_PIN[p])) for p in sound.FREE_PINS],
-    'button_press': [('next', 'Next Screen'), ('light', 'Backlight Off/On'), ('alarm', 'Alarm On/Off'), ('timer', 'Timer Start/Stop'), ('nothing', 'Nothing')],
-    'button_hold': [('next', 'Next Screen'), ('light', 'Backlight Off/On'), ('alarm', 'Alarm On/Off'), ('timer', 'Timer Start/Stop'), ('nothing', 'Nothing')],
+    'button_press': [('next', 'Next Screen'), ('light', 'Backlight Off/On'), ('alarm', 'Alarm On/Off'), ('timer', 'Timer Start/Stop'), ('speak', 'Say the Time'), ('nothing', 'Nothing')],
+    'button_hold': [('next', 'Next Screen'), ('light', 'Backlight Off/On'), ('alarm', 'Alarm On/Off'), ('timer', 'Timer Start/Stop'), ('speak', 'Say the Time'), ('nothing', 'Nothing')],
     'button_ringing': [('snooze', 'Snooze'), ('stop', 'Stop Alarm')],
     'snooze_minutes': [(5, '5 Minutes'), (9, '9 Minutes'), (10, '10 Minutes'), (15, '15 Minutes')],
     'snooze_limit': [(0, 'Unlimited'), (1, '1 Snooze'), (2, '2 Snoozes'), (3, '3 Snoozes'), (5, '5 Snoozes')],
@@ -169,6 +169,16 @@ CHOICES = {
                   (1, '1 Second'), (1.5, '1.5 Seconds'), (2, '2 Seconds'), (3, '3 Seconds'), (5, '5 Seconds')],
     'alarm_minutes': [(1, '1 minute'), (3, '3 minutes'), (5, '5 minutes'), (10, '10 minutes')],
     'alarm_pressure': [(True, 'On'), (False, 'Off')],
+    'chime': [('off', 'Off'), ('sound', 'One Sound'), ('count', 'Count the Hours'), ('say', 'Say the Hour')],
+    'chime_hours': list(ring.CHIME_HOURS),
+    'alert_speak': [(True, 'On'), (False, 'Off')],
+    'speech_voice': list(speech.VOICES),
+    'speech_speed': list(speech.SPEEDS),
+    'show_trends': [(True, 'Show'), (False, 'Hide')],
+    'ntfy_alerts': [('off', 'Off'), ('warning', 'Warnings'), ('watch', 'Watches'), ('advisory', 'All')],
+    'ntfy_restarts': [(True, 'On'), (False, 'Off')],
+    'ntfy_wifi': [(True, 'On'), (False, 'Off')],
+    'mqtt_on': [(True, 'On'), (False, 'Off')],
     'updates': [
         ('ask', 'Show new versions here; I press Update'),
         ('auto', 'Install new versions by themselves'),
@@ -277,6 +287,13 @@ LABELS = {
     'alarm_days': 'Days',
     'alarm_sound': 'Alarm Sound',
     'alarm_minutes': 'Rings For',
+    'chime': 'Hourly Chime', 'chime_sound': 'Chime Sound', 'chime_hours': 'Chime Hours',
+    'alert_speak': 'Say the Alert', 'speech_voice': 'Voice', 'speech_speed': 'Speed',
+    'show_trends': 'Trend Arrows',
+    'ntfy_alerts': 'Weather Alerts', 'ntfy_restarts': 'Unexpected Restarts', 'ntfy_wifi': 'Wi-Fi Resets',
+    'ntfy_topic': 'Topic', 'ntfy_server': 'Server',
+    'mqtt_on': 'Home Assistant', 'mqtt_host': 'MQTT Broker', 'mqtt_port': 'Port', 'mqtt_user': 'User Name',
+    'mqtt_password': 'Password',
 }
 
 TEXT = {
@@ -287,10 +304,16 @@ TEXT = {
     'alarm_time': re.compile(r'([01]?[0-9]|2[0-3]):[0-5][0-9]'),
     'alarm2_time': re.compile(r'([01]?[0-9]|2[0-3]):[0-5][0-9]'),
     'alarm3_time': re.compile(r'([01]?[0-9]|2[0-3]):[0-5][0-9]'),
+    'ntfy_topic': re.compile(r'[A-Za-z0-9_-]{6,64}'),
+    'ntfy_server': re.compile(r'https?://[A-Za-z0-9.-]{1,253}(:\d{1,5})?/?'),
+    'mqtt_host': re.compile(r'[A-Za-z0-9][A-Za-z0-9.-]{0,62}'),
+    'mqtt_port': re.compile(r'[1-9][0-9]{0,4}'),
+    'mqtt_user': re.compile(r'[A-Za-z0-9_.@-]{1,64}'),
+    'mqtt_password': re.compile(r'[\x21-\x7e]{1,128}'),
 }
-SOUND_KEYS = ('alert_sound', 'alarm_sound', 'alarm2_sound', 'alarm3_sound')
-SECRET = ('davis_secret',)
-NOT_BACKED_UP = ('davis_key', 'davis_secret')    # the WeatherLink.com keys stay on the clock
+SOUND_KEYS = ('alert_sound', 'alarm_sound', 'alarm2_sound', 'alarm3_sound', 'chime_sound')
+SECRET = ('davis_secret', 'mqtt_password')
+NOT_BACKED_UP = ('davis_key', 'davis_secret', 'mqtt_password')    # the WeatherLink.com keys stay on the clock
 
 DEFAULTS = {'weather_source': 'auto', 'updates': 'ask', 'location': None}
 
@@ -367,6 +390,12 @@ def clean(changes):
             continue
         if key == 'alarms_paused':
             out['alarms_paused'] = [n for n in (value if isinstance(value, list) else []) if n in (1, 2, 3)]
+            continue
+        if key == 'reminders':
+            from . import reminders
+            kept = reminders.clean(value)
+            if kept is not None:
+                out['reminders'] = kept
             continue
         if key == 'speaker_tuning':
             from . import tuning

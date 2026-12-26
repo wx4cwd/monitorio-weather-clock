@@ -109,6 +109,11 @@ DEFAULTS = {
     'alert_sound_for': 'warning', 'alert_sound': 'weather-radio', 'sound_quiet_night': False,
     'alarm_on': False, 'alarm_time': '6:30', 'alarm_days': 'weekdays', 'alarm_sound': 'alarm-clock',
     'alarm_minutes': 3, 'custom_sounds': [],
+    'chime': 'off', 'chime_sound': 'ding-dong', 'chime_hours': '8-21',
+    'alert_speak': False, 'speech_voice': 'en-us', 'speech_speed': 160,
+    'show_trends': False, 'reminders': [],
+    'ntfy_alerts': 'off', 'ntfy_restarts': True, 'ntfy_wifi': True, 'ntfy_topic': None, 'ntfy_server': None,
+    'mqtt_on': False, 'mqtt_host': None, 'mqtt_port': None, 'mqtt_user': None, 'mqtt_password': None,
 }
 
 FACES = ('big_time', 'time_temp', 'classic', 'big_minutes_seconds', 'time_seconds')
@@ -214,11 +219,12 @@ def reading_pages(w, cfg=None):
     s = w['station']
     pages = []
     t, feels = _num(s.get('temperature_f')), _num(s.get('feels_like_f'))
+    mark = readings.arrow((w.get('trends') or {}).get('temp')) if cfg.get('show_trends') else ''
     if t is not None:
         if feels is not None and feels != t:
-            pages.append('%d°F %s %d°' % (t, say('r.feels'), feels))
+            pages.append('%d°F%s %s %d°' % (t, mark, say('r.feels'), feels))
         else:
-            pages.append('%d°F' % t)
+            pages.append('%d°F%s' % (t, ' ' + mark if mark else ''))
     wind, gust = s.get('wind_mph'), s.get('wind_gust_mph')
     if wind is not None:
         if wind < 1:                 # the website's rule: under 1 mph is calm
@@ -239,7 +245,10 @@ def reading_pages(w, cfg=None):
         pages.append(p)
     pr, trend = s.get('pressure_in_hg'), s.get('pressure_trend')
     if pr is not None:
-        pages.append(('%.2f %s' % (pr, readings.trend_word(trend))).strip())
+        if cfg.get('show_trends') and readings.arrow(trend):
+            pages.append('%.2f %s' % (pr, readings.arrow(trend)))
+        else:
+            pages.append(('%.2f %s' % (pr, readings.trend_word(trend))).strip())
     if w.get('status') == 'stale':
         age = s.get('age_seconds')
         pages.append(say('w.oldmin', n=_num(age / 60)) if age else say('w.old'))
@@ -640,6 +649,9 @@ def extra_screens(now, cfg, outlook, lights, kinds=False):
     if days is None:
         days = 2 if cfg['show_forecast'] else 0
     out = []
+    if cfg.get('clock_message'):                                     # set by the clock (reminders.Board)
+        out.append(((say('msg.top'), cfg['clock_message']), 'forecast'))
+    out += [(tuple(sc), 'forecast') for sc in cfg.get('reminder_screens') or []]   # set by the clock
     if days:
         out += [(sc, 'forecast') for sc in
                 forecast_screens(outlook, now, pictures, days, cfg.get('rain_chance_min') or 0)]

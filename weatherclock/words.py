@@ -113,7 +113,13 @@ CATALOG = [
         ('b.release', 'Release to', 'Held 2 seconds'), ('b.stop', 'Stop Alarm', ''),
         ('b.next', 'Next Screen', ''), ('b.timer', 'Start Timer', ''), ('b.timerstop', 'Cancel Timer', ''), ('b.lighton', 'Backlight On', ''), ('b.lightoff', 'Backlight Off', ''),
         ('b.offin', 'Shut Down in {n}', 'Held 5 seconds'), ('b.off', 'Shut Down', ''),
-        ('b.canceled', 'Canceled', ''),
+        ('b.canceled', 'Canceled', ''), ('b.speak', 'Say the Time', ''),
+    ]),
+    ('Reminders and Messages', [
+        ('rem.today', 'Today', 'Under a reminder\'s name'), ('rem.tomorrow', 'Tomorrow', ''),
+        ('rem.days', 'In {n} Days', ''), ('rem.bday', 'Happy Birthday', 'Over the name, on the day'),
+        ('rem.bdaysoon', 'Birthday', 'Over the name and when, before the day'),
+        ('msg.top', 'Message', 'Over a message sent to the clock'),
     ]),
     ('Network and Clock Board', [
         ('n.wifi', 'Wi-Fi', ''), ('n.ethernet', 'Ethernet', ''), ('n.none', 'No Network', ''),

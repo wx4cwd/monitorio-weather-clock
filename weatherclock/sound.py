@@ -59,6 +59,8 @@ BUILTIN = [
     ('rising', 'Rising', 'Quick upward chirps'),
     ('outdoor-siren', 'Outdoor Siren', 'An outdoor siren winding up and fading'),
     ('clear-tone', 'Clear Tone', 'Three soft notes, for an all clear'),
+    ('bell', 'Bell', 'One struck bell, for the hourly chime'),
+    ('ding-dong', 'Ding Dong', 'Two bell notes, high then low'),
 ]
 BUILTIN_IDS = [b[0] for b in BUILTIN]
 
@@ -692,6 +694,34 @@ class Player:
             p = self._run([sys.executable, '-m', 'weatherclock.sound', how, pin, str(volume), json.dumps(steps)],
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                           cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        with self._lock:
+            self._proc = p
+        return None
+
+    def speak(self, text, cfg, use='alerts', make=None):
+        """Say `text` (speech.py) on a sound card, through Speaker Tuning.
+        Answers why it could not, or None."""
+        how, _ = output(cfg, use)
+        if how == 'off':
+            return 'Pick a speaker first'
+        if how != 'usb':
+            return 'Talking needs the speaker amp or a USB sound card'
+        found = sound_card()
+        if not found:
+            return 'No sound card found'
+        from . import speech
+        data = (make or speech.wav)(text, cfg)
+        if not data:
+            return 'The voice is not installed yet' if not speech.available() else 'Could not make the voice'
+        volume = card_volume(cfg.get('sound_volume') or 100, found[1])
+        if volume < 100:
+            with wave.open(io.BytesIO(data)) as w:
+                rate, frames = w.getframerate(), w.readframes(w.getnframes())
+            a = array.array('h', frames)
+            k = volume / 100
+            data = wav(array.array('h', (int(v * k) for v in a)).tobytes(), rate)
+        self.stop()
+        p = self._card(data, cfg)
         with self._lock:
             self._proc = p
         return None

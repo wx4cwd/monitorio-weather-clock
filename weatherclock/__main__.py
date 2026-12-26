@@ -20,7 +20,7 @@ import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import alarms, alarmui, bigdigits, buttons, glow, netinfo, pictures, rtc, words, stopping, history, light, livewind, readings, ring, sound, lcd, screens, settings, sources, timesync, weather, web, wifi
+from . import alarms, alarmui, bigdigits, buttons, glow, health, mqtt, netinfo, notify, pictures, reminders, rtc, words, stopping, history, light, livewind, readings, ring, sound, lcd, screens, settings, sources, timesync, weather, web, wifi
 
 CONFIG = '/etc/weather-clock.json'
 
@@ -212,6 +212,52 @@ def main():
     player = sound.Player()
     bell = ring.Ring(player)
 
+    # How the last run ended (health.py), messages and phone notifications.
+    in_state = lambda name: os.path.join(state, name) if state and os.path.isdir(state) else None
+    doctor = health.Health(in_state('health.json'))
+    message = reminders.Board(in_state('message.json'))
+    phone = notify.Notifier(live).start()
+    if doctor.unexpected:
+        seen = doctor.ended.get('last_seen')
+        phone.restarted(doctor.ended, live.current(),
+                        screens.clock_time(datetime.fromtimestamp(seen), live.current().get('time_format') or '12h')
+                        if seen else '')
+
+    def ha_state():
+        """What Home Assistant shows (mqtt.py)."""
+        cur, w = live.current(), feed.shown() or {}
+        s = w.get('station') or {} if isinstance(w, dict) else {}
+        alerts = (w.get('alerts') or []) if isinstance(w, dict) else []
+        wifi_now = (net.current().get('wifi') or {}) if net else {}
+        nxt = ring.next_alarm(cur, datetime.now(zone(cur)))
+        msg = message.current()
+        rnd = lambda v, n=1: None if v is None else round(v, n)
+        return {'temperature': rnd(s.get('temperature_f')), 'humidity': rnd(s.get('humidity_pct'), 0),
+                'wind': rnd(s.get('wind_mph')), 'pressure': rnd(s.get('pressure_in_hg'), 2),
+                'alert': alerts[0].get('event') if alerts else 'None', 'wifi': wifi_now.get('rssi'),
+                'next_alarm': screens.clock_time(nxt, cur.get('time_format') or '12h') + (
+                    '' if nxt.date() == datetime.now(nxt.tzinfo).date() else ' ' + words.day(nxt)) if nxt else 'Off',
+                'backlight': cur.get('calm_color'), 'alarm': 'ON' if cur.get('alarm_on') else 'OFF',
+                'message': msg[0] if msg else ''}
+
+    def ha_command(what, payload):
+        if what == 'message':
+            if payload.strip():
+                message.set(payload, 60, source='home assistant')
+            else:
+                message.clear()
+        elif what == 'backlight':
+            live.update({'calm_color': payload})
+        elif what == 'say':
+            bell.talk()
+        elif what == 'alarm':
+            live.update({'alarm_on': payload.strip().upper() == 'ON'})
+    net = None
+    from . import __version__
+    link = None if args.preview else mqtt.Link(
+        live, ha_state, ha_command, name='Weather Clock', version=__version__,
+        colors=[v for v, _ in settings.CHOICES['calm_color']]).start()
+
     shown = web.Shown()
     wifi_client = None if args.preview else wifi.Client()
     port = args.web_port if args.web_port is not None else (
@@ -222,7 +268,8 @@ def main():
             web.serve(live, shown, port, state_dir=state if state and os.path.isdir(state) else None,
                       wifi=wifi_client,
                       restart=None if args.preview else restart_from_page,
-                      weather=weather_status, history=past, player=player, ring=bell)
+                      weather=weather_status, history=past, player=player, ring=bell,
+                      extras={'health': doctor, 'notify': phone, 'board': message, 'mqtt': link})
         except OSError as e:                       # the clock matters more than the page
             print('settings page not started on port %d: %s' % (port, e), flush=True)
 
@@ -241,21 +288,26 @@ def main():
         except OSError as e:
             print('shut down not asked: %s' % e, flush=True)
     ui = buttons.Ui(poweroff=None if args.preview else poweroff)
-    board, board_at = {}, -1e9                    # the battery clock module (rtc.board_status)
+    board_note, board_at = {}, -1e9               # the battery clock module (rtc.board_status)
     worded = pictured = object()                   # the Language tab's words and pictures last used
     net = netinfo.NetInfo().start()
+    shown_msg, phone_at = None, -1e9                # the message last put up as a note; alerts last checked
     dark, note = False, None                       # Backlight Off/On from a button; a moment's message
     warmed = None                                  # the sounds and tuning last tuned ahead (Player.warm)
     wifi_seen, wifi_reset, wifi_at = False, None, -1e9   # the Wi-Fi watchdog's latest reset (wifi.py)
     while True:
         if 'why' in stop:
             try:
+                stop['why'] = stop['why'] or stopping.why()
+                doctor.stopped(stop['why'])         # the next start reads this run as ended cleanly
                 say(stop['why'] or stopping.why())
                 time.sleep(0.3)                    # the backlight's process catches up
             finally:
                 sys.exit(0)
         now = live.current()
         t = time.monotonic()
+        doctor.beat()
+        bell.outlook = outlook.current()
         if not args.preview:
             player.ready(now)                      # the amp's switch pin, held off between sounds
             want = json.dumps([now.get(k) for k in ('speaker_tuning', 'sound_volume', 'alarm_sound', 'alert_sound',
@@ -289,7 +341,14 @@ def main():
                 past.see(st, local, screens.clock_time(local, now.get('time_format', '12h')))
             if w and w.get('station'):
                 w = dict(w, today=past.today(local), month=past.month(local),
-                         local_alerts=mine.check(st, now, time.time(), past) if clock.known() else [])
+                         local_alerts=mine.check(st, now, time.time(), past) if clock.known() else [],
+                         trends={'temp': readings.temp_trend(past.change('temperature_f', 3600, time.time()))})
+            if clock.known() and t - phone_at >= 2:
+                phone_at = t
+                try:
+                    phone.check_alerts(w, now, local)
+                except Exception as e:             # a phone never stops the clock
+                    print('notify: %s' % e, flush=True)
             if now.get('words') is not worded or now.get('pictures') is not pictured:
                 worded, pictured = now.get('words'), now.get('pictures')
                 pictures.use(pictured)
@@ -297,10 +356,13 @@ def main():
             if t - board_at >= 60:
                 board_at = t
                 try:
-                    board = rtc.board_status()
+                    board_note = rtc.board_status()
                 except Exception as e:             # the check never stops the clock
                     print('clock module check: %s' % e, flush=True)
-            frame = screens.frame(local, w, dict(now, clock_board_note=board.get('note')), t=t,
+            msg = message.current()
+            frame = screens.frame(local, w, dict(now, clock_board_note=board_note.get('note'),
+                                                 reminder_screens=reminders.screens(now.get('reminders'), local),
+                                                 clock_message=msg[0] if msg else None), t=t,
                                   time_known=clock.known(), outlook=outlook.current(),
                                   lights=lights.current(), rotation=rotation)
             if clock.known():
@@ -330,10 +392,16 @@ def main():
         if wifi_client and t - wifi_at >= 5:
             wifi_at = t
             st = wifi_client.status() or {}
-            if wifi_seen and st.get('reset_at') and st.get('reset_at') != wifi_reset \
-                    and not (bell.ringing or bell.snoozed):
-                note = (words.say('wifi.reset'), words.say('wifi.reset2'), t + 8)
+            if wifi_seen and st.get('reset_at') and st.get('reset_at') != wifi_reset:
+                doctor.wifi_reset(st['reset_at'])
+                phone.wifi_reset(now, st.get('resets') or 1)
+                if not (bell.ringing or bell.snoozed):
+                    note = (words.say('wifi.reset'), words.say('wifi.reset2'), t + 8)
             wifi_seen, wifi_reset = True, st.get('reset_at') or wifi_reset
+        msg = message.current()
+        if msg and msg[1] != shown_msg and not (bell.ringing or bell.snoozed):
+            note = (words.say('msg.top'), msg[0], t + 10)
+        shown_msg = msg[1] if msg else None
         if net.changed() and not (bell.ringing or bell.snoozed):
             ui.show_network(t, 10)                 # just started, or a new address: say it
         if ui.network_on(t) and not (bell.ringing or bell.snoozed):

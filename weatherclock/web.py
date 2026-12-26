@@ -33,7 +33,7 @@ import urllib.parse
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import __version__, bigdigits, discover, lcd, pictures, readings, rtc, screens, sound, sources, tuning, words, wifi as wifimod
+from . import __version__, bigdigits, discover, health as healthmod, lcd, notify as notifymod, pictures, readings, reminders as remmod, rtc, screens, sound, sources, speech, tuning, words, wifi as wifimod
 from . import light as light_mod
 from . import settings as settings_mod
 from .update import newer
@@ -250,14 +250,28 @@ ROW = {
     'alarm_wind': ('wind', 'Gusts at or above', ''),
     'alarm_rain': ('rain', 'After an hour dry', ''),
     'alarm_pressure': ('gauge', 'Down 0.06 inHg in three hours', 'A fast fall often comes before a storm.'),
+    'chime': ('clock', 'On the hour', 'One Sound plays the chime sound once. Count the Hours plays it once for each '
+              'hour, like a grandfather clock: three times at 3 o\'clock. Say the Hour says it out loud. It never '
+              'chimes over an alarm, a snooze or the timer.'),
+    'chime_hours': ('moon', 'Quiet outside these hours', ''),
+    'alert_speak': ('sound', 'Read out after the alert sound', 'A new alert is said out loud after its sound: '
+                    '"Tornado Warning, until 5 45 PM." Needs the speaker amp or a USB sound card.'),
+    'speech_voice': ('sound', '', ''),
+    'speech_speed': ('clock', '', ''),
+    'show_trends': ('hilo', 'Temperature and pressure', 'An up or down arrow beside the temperature when it has '
+                    'moved 1.5°F or more in the last hour, and beside the pressure when it is rising or falling '
+                    '(a sideways arrow when steady), in place of the word.'),
+    'ntfy_alerts': ('alert', 'New alerts, sent once each', ''),
+    'ntfy_restarts': ('restart', 'Lost power or stopped by itself', ''),
+    'ntfy_wifi': ('network', 'When the Wi-Fi adapter is reset', ''),
 }
 
-SWITCH = {'alarm2_on', 'alarm3_on', 'alarm_mark', 'clock_board_warn', 'sound_quiet_night', 'alarm_on', 'davis_live', 'alarm_rain', 'alarm_pressure', 'show_icons', 'station_warnings', 'show_sun', 'show_moon', 'show_alerts', 'flash_emergency',
+SWITCH = {'alert_speak', 'show_trends', 'ntfy_restarts', 'ntfy_wifi', 'alarm2_on', 'alarm3_on', 'alarm_mark', 'clock_board_warn', 'sound_quiet_night', 'alarm_on', 'davis_live', 'alarm_rain', 'alarm_pressure', 'show_icons', 'station_warnings', 'show_sun', 'show_moon', 'show_alerts', 'flash_emergency',
           'show_lights', 'lights_hide_off', 'lights_away'}
 SEGMENT = {'help_text', 'brightness', 'night_level', 'change_effect', 'fade_seconds', 'effect_emergency', 'effect_warning',
            'effect_watch', 'effect_advisory', 'flash_on', 'flash_off', 'breathe_seconds', 'cycle_seconds',
            'alarm_light', 'sunrise_minutes', 'long_text', 'scroll_step', 'alert_sound_for', 'alarm_days', 'temp_unit', 'temp_decimals', 'rain_unit', 'pressure_unit', 'forecast_days',
-           'lights_next', 'network_signal', 'alarm2_days', 'alarm3_days'}
+           'lights_next', 'network_signal', 'alarm2_days', 'alarm3_days', 'speech_speed', 'ntfy_alerts'}
 SWATCH = {'lights_late_color': {'blue': '#4f7fe6', 'green': '#46c46c', 'white': '#e4ecef'}}
 
 # Which settings go where: (tab, card heading, card icon, keys)
@@ -277,6 +291,7 @@ CARDS = [
     ('weather', 'Alerts', 'alert', ['show_alerts', 'effect_emergency', 'effect_warning', 'effect_watch',
                                     'effect_advisory']),
     ('weather', 'Your Alerts', 'alert', ['alarm_cold', 'alarm_heat', 'alarm_wind', 'alarm_rain', 'alarm_pressure']),
+    ('weather', 'Trends', 'hilo', ['show_trends']),
     ('lights', 'Lights Screen', 'lights', ['show_lights', 'lights_hide_off', 'lights_names', 'lights_next',
                                            'lights_away']),
     ('lights', 'Lights Left On', 'moon', ['lights_late', 'lights_late_color']),
@@ -1937,6 +1952,7 @@ WORDS_JS = r"""
     if (c === "\u00b0") return 223;
     if (c === "\u2588") return 255;
     if (c === "\u00b7") return 165;
+    if (c === "\u2192") return 126;
     var o = c.charCodeAt(0);
     return o >= 32 && o < 126 ? o : 63;
   }
@@ -2558,7 +2574,7 @@ def tuning_card(current):
     return card('Speaker Tuning', 'tune', body, 'Speaker amp or USB')
 
 
-def sound_tab(current):
+def sound_tab(current, voice=None):
     how = current.get('sound_out') or 'off'
     speaker = auto(card('Speaker', 'sound',
                         field('sound_out', current)
@@ -2570,6 +2586,7 @@ def sound_tab(current):
                           '</button></div><button class="save" type="submit">Save</button>' % icon('sound')))
     alerts = auto(card('Weather Alert Sound', 'alert',
                        field('alert_sound_for', current) + field('sound_quiet_night', current)
+                       + field('alert_speak', current)
                        + sound_picker('alert_sound', current) + '<button class="save" type="submit">Save</button>'
                        + test_row(current)))
     alarm_how = current.get('alarm_out') or 'same'
@@ -2655,7 +2672,254 @@ def sound_tab(current):
                              + ''.join(field(k, current) for k in ('show_snoozed', 'show_alarm_on',
                                                                    'show_alarm_off', 'show_stopped'))
                              + '<button class="save" type="submit">Save</button>'))
-    return speaker + tuning_card(current) + alerts + alarm + screens_card + keys + tester(current) + maker
+    chime = auto(card('Hourly Chime', 'clock',
+                      field('chime', current) + field('chime_hours', current) + sound_picker('chime_sound', current)
+                      + '<button class="save" type="submit">Save</button>'))
+    have_voice = speech.available() if voice is None else voice
+    talk = card('Talking Clock', 'sound',
+                auto(field('speech_voice', current) + field('speech_speed', current)
+                     + '<button class="save" type="submit">Save</button>')
+                + ('' if have_voice else '<div class="warn">The voice installs with the next update.</div>')
+                + '<div class="buttons pad"><button type="button" id="say-time">%sSay the Time</button></div>'
+                  '<p class="wd-msg" id="say-msg" role="status"></p><script>%s</script>' % (icon('sound'), SAY_JS),
+                'Needs the amp or a USB sound card')
+    return (speaker + tuning_card(current) + alerts + chime + talk + alarm + screens_card + keys + tester(current)
+            + maker)
+
+
+SAY_JS = r"""
+(function () {
+  var b = document.getElementById("say-time"), msg = document.getElementById("say-msg");
+  if (!b) return;
+  b.addEventListener("click", function () {
+    msg.textContent = "";
+    fetch("/speak", { method: "POST" }).then(function (r) { return r.json(); })
+      .then(function (j) { msg.textContent = j.error || ""; })
+      .catch(function () { msg.textContent = "The clock did not answer."; });
+  });
+})();
+"""
+
+
+def message_card(current, board):
+    now = board.current() if board else None
+    q, tipbox = _q('message', 'Shows on the clock among the other screens, and for a few seconds as soon as it '
+                   'is sent. Home Assistant can send one too.', help_mode(current), 'Message')
+    opts = ''.join('<option value="%d"%s>%s</option>' % (m, ' selected' if m == 60 else '', e(n))
+                   for m, n in remmod.DURATIONS)
+    up = ('<div class="kv"><span>%sOn the Clock Now</span><span>%s</span></div>' % (icon('eye'), e(now[0]))
+          if now else '')
+    return card('Message', 'note',
+                '<form method="post" action="/message">'
+                '<div class="row"><span class="ic">%s</span><div class="t"><div>Message%s</div>'
+                '<small>Up to 64 characters</small></div></div>%s'
+                '<div class="l"><input name="text" maxlength="64" placeholder="Type a message" aria-label="Message" '
+                'autocomplete="off"><select name="minutes" aria-label="How long">%s</select></div>%s'
+                '<div class="buttons"><button class="pri" name="action" value="show">Show on Clock</button>%s</div>'
+                '</form>' % (icon('note'), q, tipbox, opts, up,
+                             '<button name="action" value="clear">Clear Message</button>' if now else ''))
+
+
+REMINDERS_TIP = ('Birthday shows Happy Birthday on the day. Every Year shows the name and Today. Once counts '
+                 'down to its date. Every Week is for things like trash day. Show From starts it showing that many '
+                 'days ahead; a weekly one shows at most the evening before, from 5 PM.')
+
+REMINDERS_JS = r"""
+(function () {
+  var box = document.getElementById("rem-list"), msg = document.getElementById("rem-msg");
+  if (!box) return;
+  var list = JSON.parse(box.dataset.list || "[]");
+  var KINDS = [["birthday", "Birthday"], ["yearly", "Every Year"], ["once", "Once"], ["weekly", "Every Week"]];
+  var DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  var AHEAD = [[0, "On the Day"], [1, "1 Day Before"], [3, "3 Days Before"], [7, "1 Week Before"],
+               [14, "2 Weeks Before"], [30, "30 Days Before"]];
+  function opt(v, label, have) {
+    var o = document.createElement("option"); o.value = v; o.textContent = label;
+    if (String(v) === String(have)) o.selected = true; return o;
+  }
+  function draw() {
+    box.textContent = "";
+    if (!list.length) {
+      var p = document.createElement("p"); p.className = "note"; p.textContent = "No reminders yet.";
+      box.appendChild(p);
+    }
+    list.forEach(function (r, i) {
+      var row = document.createElement("div"); row.className = "rem";
+      var name = document.createElement("input");
+      name.maxLength = 32; name.value = r.name || ""; name.placeholder = "Name"; name.setAttribute("aria-label", "Name");
+      name.addEventListener("change", function () { r.name = name.value; save(); });
+      var kind = document.createElement("select"); kind.setAttribute("aria-label", "Kind");
+      KINDS.forEach(function (k) { kind.appendChild(opt(k[0], k[1], r.kind)); });
+      kind.addEventListener("change", function () { r.kind = kind.value; r.when = ""; draw(); });
+      var when;
+      if (r.kind === "weekly") {
+        when = document.createElement("select");
+        DAYS.forEach(function (d, n) { when.appendChild(opt(n, d, r.when)); });
+        if (r.when === "" || r.when === undefined) { r.when = "0"; }
+      } else {
+        when = document.createElement("input"); when.type = "date";
+        var v = r.when || "";
+        if (/^\d\d-\d\d$/.test(v)) v = new Date().getFullYear() + "-" + v;
+        when.value = v;
+      }
+      when.setAttribute("aria-label", "When");
+      when.addEventListener("change", function () {
+        var v = when.value;
+        if (r.kind !== "weekly" && r.kind !== "once") v = v.slice(5);
+        r.when = v; save();
+      });
+      var ahead = document.createElement("select"); ahead.setAttribute("aria-label", "Show from");
+      AHEAD.forEach(function (a) { if (r.kind !== "weekly" || a[0] <= 1) ahead.appendChild(opt(a[0], a[1], r.ahead || 0)); });
+      ahead.addEventListener("change", function () { r.ahead = +ahead.value; save(); });
+      var del = document.createElement("button"); del.type = "button"; del.className = "play";
+      del.setAttribute("aria-label", "Delete"); del.title = "Delete"; del.innerHTML = box.dataset.trash;
+      del.addEventListener("click", function () { list.splice(i, 1); draw(); save(); });
+      [name, kind, when, ahead, del].forEach(function (x) { row.appendChild(x); });
+      box.appendChild(row);
+    });
+  }
+  function save() {
+    var ready = list.filter(function (r) { return r.name && r.when !== "" && r.when !== undefined; });
+    fetch("/reminders", { method: "POST", body: new URLSearchParams({ reminders: JSON.stringify(ready) }) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { msg.textContent = j.error || "Saved"; })
+      .catch(function () { msg.textContent = "The clock did not answer."; });
+  }
+  document.getElementById("rem-add").addEventListener("click", function () {
+    if (list.length >= 20) { msg.textContent = "20 reminders at most."; return; }
+    list.push({ name: "", kind: "birthday", when: "", ahead: 0 }); draw();
+    var all = box.querySelectorAll(".rem input"); if (all.length) all[all.length - 2 >= 0 ? all.length - 2 : 0].focus();
+  });
+  draw();
+})();
+"""
+
+
+def reminders_card(current):
+    q, tipbox = _q('reminders', REMINDERS_TIP, help_mode(current), 'Reminders')
+    return card('Reminders and Countdowns', 'calendar',
+                '<div class="row"><span class="ic">%s</span><div class="t"><div>Reminders%s</div>'
+                '<small>Birthdays, trash day, a countdown to a date</small></div></div>%s'
+                '<div id="rem-list" data-list="%s" data-trash="%s"></div>'
+                '<div class="buttons pad"><button type="button" id="rem-add">%sAdd Reminder</button></div>'
+                '<p class="wd-msg" id="rem-msg" role="status"></p><script>%s</script>'
+                % (icon('calendar'), q, tipbox, e(json.dumps(current.get('reminders') or [])), e(icon('trash')),
+                   icon('plus'), REMINDERS_JS))
+
+
+def notify_card(current, notifier):
+    q, tipbox = _q('ntfy', 'Install the free ntfy app on your phone and subscribe to a topic: a long name only you '
+                   'know, like wxclock-k7f2q9. Type the same topic here. Anyone who knows the topic can read '
+                   'what is sent, so do not use a short or common word. Leave Server empty for ntfy.sh.',
+                   help_mode(current), 'Phone Notifications')
+    last = notifier.last if notifier else None
+    line = ('<div class="kv"><span>%sLast</span><span>%s · %s</span></div>'
+            % (icon('clock'), e(last[1]), e(_ago(last[0]))) if last else '')
+    return auto(card('Phone Notifications', 'alert',
+                     '<div class="row"><span class="ic">%s</span><div class="t"><div>%s%s</div>'
+                     '<small>Through the ntfy app</small></div></div>%s'
+                     '<div class="l"><input name="ntfy_topic" value="%s" maxlength="64" placeholder="Topic" '
+                     'aria-label="Topic" autocomplete="off" autocapitalize="off" spellcheck="false">'
+                     '<input name="ntfy_server" value="%s" maxlength="200" placeholder="Server (ntfy.sh)" '
+                     'aria-label="Server" autocomplete="off" autocapitalize="off" spellcheck="false"></div>'
+                     % (icon('link'), e(LABELS['ntfy_topic']), q, tipbox, e(current.get('ntfy_topic') or ''),
+                        e(current.get('ntfy_server') or ''))
+                     + field('ntfy_alerts', current) + field('ntfy_restarts', current) + field('ntfy_wifi', current)
+                     + line
+                     + '<div class="buttons pad"><button type="button" id="ntfy-test">%sSend a Test</button></div>'
+                       '<p class="wd-msg" id="ntfy-msg" role="status"></p>' % icon('play')
+                     + '<button class="save" type="submit">Save</button><script>%s</script>' % NTFY_JS))
+
+
+NTFY_JS = r"""
+(function () {
+  var b = document.getElementById("ntfy-test"), msg = document.getElementById("ntfy-msg");
+  if (!b) return;
+  b.addEventListener("click", function () {
+    msg.textContent = "Sending…";
+    fetch("/notify/test", { method: "POST" }).then(function (r) { return r.json(); })
+      .then(function (j) { msg.textContent = j.error || "Sent. It should be on your phone in a moment."; })
+      .catch(function () { msg.textContent = "The clock did not answer."; });
+  });
+})();
+"""
+
+
+def mqtt_card(current, link):
+    q, tipbox = _q('mqtt', 'Turn on with your MQTT broker\'s address (the Mosquitto add-on in Home Assistant, '
+                   'usually your Home Assistant\'s own address, port 1883) and the clock appears under Settings, '
+                   'Devices, by itself: its readings, a Message box, the backlight color, Say the Time and the '
+                   'alarm. The password is kept on the clock and never shown again.', help_mode(current),
+                   'Home Assistant')
+    status = (link.status if link else 'off')
+    words_ = {'off': 'Off', 'connecting': 'Connecting…', 'connected': 'Connected'}.get(status, "Can't connect: %s" % status)
+    dot = 'connected' if status == 'connected' else 'off' if status == 'off' else 'not_found'
+    saved_pw = bool(current.get('mqtt_password'))
+    on = current.get('mqtt_on') is True
+    return card('Home Assistant', 'home',
+                '<form method="post" action="/mqtt">'
+                '<div class="row"><span class="ic">%s</span><div class="t"><div>%s%s</div>'
+                '<small>Over MQTT, found by itself</small></div><span class="ctl"><label class="sw">'
+                '<input type="hidden" name="mqtt_on" value="False"><input type="checkbox" name="mqtt_on" value="True"%s '
+                'aria-label="Home Assistant"><span></span></label></span></div>%s'
+                '<div class="l"><input name="mqtt_host" value="%s" maxlength="63" placeholder="%s, like 192.168.1.20" '
+                'aria-label="%s" autocomplete="off" autocapitalize="off" spellcheck="false">'
+                '<input name="mqtt_port" value="%s" maxlength="5" inputmode="numeric" placeholder="%s 1883" '
+                'aria-label="%s"></div>'
+                '<div class="l"><input name="mqtt_user" value="%s" maxlength="64" placeholder="%s" aria-label="%s" '
+                'autocomplete="off" autocapitalize="off" spellcheck="false">'
+                '<input type="password" name="mqtt_password" maxlength="128" placeholder="%s" aria-label="%s" '
+                'autocomplete="new-password"></div>'
+                '<div class="status"><span class="dot %s"></span><span>%s</span></div>'
+                '<div class="buttons"><button class="pri" name="action" value="save">Save</button>%s</div></form>'
+                % (icon('home'), e(LABELS['mqtt_on']), q, ' checked' if on else '', tipbox,
+                   e(current.get('mqtt_host') or ''), e(LABELS['mqtt_host']), e(LABELS['mqtt_host']),
+                   e(current.get('mqtt_port') or ''), e(LABELS['mqtt_port']), e(LABELS['mqtt_port']),
+                   e(current.get('mqtt_user') or ''), e(LABELS['mqtt_user']), e(LABELS['mqtt_user']),
+                   e(LABELS['mqtt_password'] + (' · saved' if saved_pw else '')), e(LABELS['mqtt_password']),
+                   dot, e(words_),
+                   '<button class="danger" name="action" value="forget">Forget Password</button>' if saved_pw else ''))
+
+
+def _when(ts):
+    if not ts:
+        return ''
+    t = datetime.fromtimestamp(ts)
+    today = datetime.now().date()
+    day = '' if t.date() == today else ('Yesterday ' if (today - t.date()).days == 1 else t.strftime('%b %-d '))
+    return day + t.strftime('%-I:%M %p')
+
+
+def health_card(h, wifi_status=None):
+    rows = []
+    if h is not None:
+        rows.append(('restart', 'Last Start', '%s · %s' % (_when(h.trail.get('started')),
+                                                         healthmod.ended_words(h.ended, _when))))
+        bad = [s for s in h.starts()[1:] if s.get('how') in ('power', 'crashed')]
+        if bad:
+            rows.append(('alert', 'Unexpected Restarts', '%d of the last %d starts' % (len(bad), len(h.starts()) - 1)))
+    t = healthmod.cpu_temp()
+    if t is not None:
+        rows.append(('temp', 'Processor', '%d°F (%d°C)' % (round(t * 9 / 5 + 32), round(t))))
+    space = healthmod.card_space()
+    if space:
+        rows.append(('download', 'Memory Card', '%s free of %s' % (healthmod.size_words(space[0]),
+                                                                  healthmod.size_words(space[1]))))
+    mem = healthmod.memory()
+    if mem:
+        rows.append(('system', 'Memory', '%s free of %s' % (healthmod.size_words(mem[0]), healthmod.size_words(mem[1]))))
+    if h is not None and wifi_status and wifi_status.get('adapter'):
+        n = h.wifi_resets
+        rows.append(('network', 'Wi-Fi Resets', 'None since the last start' if not n else
+                     '%d since the last start, the last %s' % (n, _when(h.wifi_reset_at))))
+    if not rows:
+        return ''
+    body = ''.join('<div class="kv"><span>%s%s</span><span>%s</span></div>' % (icon(i), e(k), e(v)) for i, k, v in rows)
+    if h is not None and len(h.starts()) > 1:
+        body += ('<details class="net"><summary><span class="name">Recent Starts</span></summary>%s</details>'
+                 % ''.join('<div class="kv"><span>%s</span><span>%s</span></div>'
+                           % (e(_when(s.get('at'))), e(healthmod.ended_words(s, _when))) for s in h.starts()[:10]))
+    return card('Health', 'eye', body)
 
 
 def nav_html(tabs):
@@ -2664,20 +2928,22 @@ def nav_html(tabs):
 
 
 def page(current, state, saved=False, find='', results=None, error=None, status=None,
-         wifi=None, wifi_note='', facts=None, can_restart=False, start='', wx=None):
+         wifi=None, wifi_note='', facts=None, can_restart=False, start='', wx=None, extras=None):
     facts = facts if facts is not None else {}
     wx = wx or {}
     st = wifi.status() if wifi else None
     tabs = [t for t in TABS if t[0] != 'lights' or current.get('lights_url')]
     bodies = {
-        'screen': cards('screen', current),
+        'screen': cards('screen', current) + message_card(current, (extras or {}).get('board'))
+                  + reminders_card(current),
         'look': cards('look', current),
         'weather': weather_tab(current, find, results, error, wx),
         'lights': cards('lights', current),
-        'sound': sound_tab(current),
-        'network': network_tab(st, facts.get('wired'), wifi_note) if wifi else
-                   '<p class="note">Network settings are not available here.</p>',
-        'system': system_tab(current, status, facts, can_restart),
+        'sound': sound_tab(current, (extras or {}).get('voice')),
+        'network': (network_tab(st, facts.get('wired'), wifi_note) if wifi else
+                    '<p class="note">Network settings are not available here.</p>')
+                   + notify_card(current, (extras or {}).get('notify')) + mqtt_card(current, (extras or {}).get('mqtt')),
+        'system': health_card((extras or {}).get('health'), st) + system_tab(current, status, facts, can_restart),
         'words': words_tab(current),
     }
     html_tabs = ''.join('<section class="tab" id="tab-%s"><h2>%s</h2><p class="lead">%s</p>%s</section>'
@@ -2785,7 +3051,9 @@ def history_day(iso):
 
 
 def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
-            facts=None, restart=None, weather=None, find_units=None, history=None, player=None, ring=None):
+            facts=None, restart=None, weather=None, find_units=None, history=None, player=None, ring=None,
+            extras=None):
+    extras = extras or {}
     facts = facts or system_facts
     weather = weather or (lambda: {})
 
@@ -2821,7 +3089,7 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
         except Exception:
             box = {}
         return page(settings.current(), shown.get(), status=status(), wifi=wifi, facts=box,
-                    can_restart=restart is not None, wx=wx(), **kw)
+                    can_restart=restart is not None, wx=wx(), extras=extras, **kw)
 
     class H(BaseHTTPRequestHandler):
         def _send(self, code, body, kind='text/html; charset=utf-8', extra=()):
@@ -2916,12 +3184,14 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
         def do_POST(self):
             where = urllib.parse.urlparse(self.path).path
             known = {'/', '/place', '/update', '/tuning', '/tuning/tone', '/tuning/play', '/words', '/pictures', '/test/picture', '/restore', '/timer', '/davis/find', '/davis/cloud', '/sound/play', '/sound/stop', '/sound/test',
-                     '/test/alert', '/test/alarm', '/test/color'} | \
+                     '/test/alert', '/test/alarm', '/test/color', '/message', '/reminders', '/speak', '/notify/test',
+                     '/mqtt'} | \
                     ({'/wifi'} if wifi else set()) | ({'/restart'} if restart else set())
             if where not in known:
                 return self._send(404, 'Not found', 'text/plain; charset=utf-8')
             n = int(self.headers.get('content-length') or 0)
-            if n > (65536 if where == '/words' else 262144 if where == '/restore' else 4096):
+            if n > (65536 if where == '/words' else 262144 if where == '/restore' else 16384 if where == '/reminders'
+                    else 4096):
                 return self._send(413, 'Too large', 'text/plain; charset=utf-8')
             raw = self.rfile.read(n).decode('utf-8', 'replace')
             if where == '/restore':
@@ -3072,6 +3342,60 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
                     except ValueError:
                         return self._send(400, json.dumps({'error': 'No such alert level'}), 'application/json')
                 return self._send(200, json.dumps({'ok': True}), 'application/json')
+            if where == '/message':
+                board = extras.get('board')
+                if board is None:
+                    return self._send(404, 'Not found', 'text/plain; charset=utf-8')
+                if form.get('action') == 'clear':
+                    board.clear()
+                    return self._go('/#screen')
+                problem = board.set(form.get('text'), form.get('minutes') or 60)
+                if problem:
+                    return self._send(400, render(start='screen', saved=False).replace(
+                        '<section class="tab" id="tab-screen">',
+                        '<section class="tab" id="tab-screen"><div class="warn">%s</div>' % e(problem), 1))
+                return self._go('/?saved=1#screen')
+            if where == '/reminders':
+                kept = settings.update({'reminders': form.get('reminders') or '[]'})
+                if 'reminders' not in kept:
+                    return self._send(400, json.dumps({'error': 'Those reminders could not be read.'}),
+                                      'application/json')
+                return self._send(200, json.dumps({'ok': True, 'count': len(kept['reminders'])}), 'application/json')
+            if where == '/speak':
+                if ring is None:
+                    return self._send(404, json.dumps({'error': 'Not here'}), 'application/json')
+                cur = settings.current()
+                why = None
+                if sound.output(cur)[0] == 'off':
+                    why = 'Pick a speaker first.'
+                elif sound.output(cur)[0] != 'usb':
+                    why = 'Talking needs the speaker amp or a USB sound card.'
+                elif not speech.available():
+                    why = 'The voice installs with the next update.'
+                if why:
+                    return self._send(200, json.dumps({'error': why}), 'application/json')
+                ring.talk()
+                return self._send(200, json.dumps({'ok': True}), 'application/json')
+            if where == '/notify/test':
+                note = extras.get('notify')
+                why = note.send('Weather Clock Test', 'Notifications from the weather clock are working.',
+                                'default', 'white_check_mark') if note else 'Not here'
+                return self._send(200, json.dumps({'error': why} if why else {'ok': True}), 'application/json')
+            if where == '/mqtt':
+                if form.get('action') == 'forget':
+                    settings.update({'mqtt_password': ''})
+                    return self._go('/?saved=1#network')
+                # An empty password keeps the saved one: the page never has it to send back.
+                change = {k: form.get(k, '') for k in ('mqtt_on', 'mqtt_host', 'mqtt_port', 'mqtt_user')}
+                if form.get('mqtt_password', '').strip():
+                    change['mqtt_password'] = form['mqtt_password']
+                bad = [k for k in ('mqtt_host', 'mqtt_port', 'mqtt_user', 'mqtt_password')
+                       if form.get(k, '').strip() and not TEXT[k].fullmatch(form[k].strip())]
+                if bad:
+                    return self._send(400, 'That address, port, user name or password has characters it cannot have.',
+                                      'text/plain; charset=utf-8')
+                settings.update(change)
+                return self._go('/?saved=1#network')
             if where == '/sound/stop':
                 if ring is not None:
                     ring.stop()
@@ -3140,9 +3464,10 @@ def restart_soon(delay=1.0):
 
 
 def serve(settings, shown, port=80, host='0.0.0.0', state_dir=None, geocode=sources.geocode, wifi=None,
-          facts=None, restart=None, weather=None, history=None, player=None, ring=None):
+          facts=None, restart=None, weather=None, history=None, player=None, ring=None, extras=None):
     srv = ThreadingHTTPServer((host, port), handler(settings, shown, geocode, state_dir, wifi, facts, restart,
-                                                    weather, history=history, player=player, ring=ring))
+                                                    weather, history=history, player=player, ring=ring,
+                                                    extras=extras))
     srv.daemon_threads = True
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv

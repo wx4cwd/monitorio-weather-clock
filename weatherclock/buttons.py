@@ -262,6 +262,8 @@ def hold_label(cfg, bell, dark=False):
         return say('b.timerstop') if bell.timer_left() is not None else say('b.timer')
     if act == 'light':
         return say('b.lighton') if dark else say('b.lightoff')
+    if act == 'speak':
+        return say('b.speak')
     return None
 
 
@@ -328,6 +330,9 @@ def answer(who, what, cfg, bell, rotation, t, now, dark, ui=None):
         return dark, None, {}
     if act == 'light':
         return not dark, None, {}
+    if act == 'speak':
+        bell.talk()
+        return dark, None, {}
     if act == 'timer':
         if bell.timer_left() is not None:
             bell.cancel_timer()

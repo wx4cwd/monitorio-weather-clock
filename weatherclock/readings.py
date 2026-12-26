@@ -104,6 +104,10 @@ def lines_for(key, s, w, cfg, pic=''):
             value = '%s%s %s %s°' % (t, u, fl, feels)
         else:
             texts, value = ['%s%s' % (t, u)], '%s%s' % (t, u)
+        mark = arrow(((w or {}).get('trends') or {}).get('temp')) if cfg.get('show_trends') else ''
+        if mark:
+            texts = ['%s %s' % (x, mark) for x in texts] + texts
+            value = '%s %s' % (value, mark)
         if pic:
             texts = [pic + ' ' + x for x in texts] + texts
         line = _fit(*texts)
@@ -145,7 +149,10 @@ def lines_for(key, s, w, cfg, pic=''):
         p = pressure(s.get('pressure_in_hg'), cfg)
         if p is None:
             return []
-        text = ('%s %s' % (p, trend_word(s.get('pressure_trend')))).strip()
+        if cfg.get('show_trends') and arrow(s.get('pressure_trend')):
+            text = '%s %s' % (p, arrow(s.get('pressure_trend')))
+        else:
+            text = ('%s %s' % (p, trend_word(s.get('pressure_trend')))).strip()
         return [Line(text, say('r.pressure'), text)]
     if key == 'hilo':
         day = (w or {}).get('today') or {}
@@ -235,6 +242,29 @@ NEW_MOON = datetime(2000, 1, 6, 18, 14, tzinfo=timezone.utc).timestamp()
 
 NAMES = ('New moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous',
          'Full moon', 'Waning gibbous', 'Last quarter', 'Waning crescent')
+
+
+def arrow(trend):
+    """A trend as one character: the up and down pictures, or the screen's
+    own right arrow for steady."""
+    from . import pictures
+    if trend == 'rising':
+        return pictures.token('up')
+    if trend == 'falling':
+        return pictures.token('down')
+    if trend == 'steady':
+        return '→'
+    return ''
+
+
+TEMP_TREND = 1.5          # °F in the last hour that counts as rising or falling
+
+
+def temp_trend(change):
+    """'rising', 'falling' or None from how much the temperature moved in an hour."""
+    if change is None:
+        return None
+    return 'rising' if change >= TEMP_TREND else 'falling' if change <= -TEMP_TREND else None
 
 
 def trend_word(trend):

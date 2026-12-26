@@ -308,7 +308,7 @@ class Page(unittest.TestCase):
         _, page = self.get('/')
         page = page.decode()
         self.assertIn('id="tab-sound"', page)
-        self.assertEqual(page.count('value="custom:0"'), 5)        # the alert sound, Alarms 1, 2 and 3, and Speaker Tuning's Compare With
+        self.assertEqual(page.count('value="custom:0"'), 6)        # the alert sound, the chime, Alarms 1, 2 and 3, and Speaker Tuning's Compare With
         self.assertIn('Porch Bell', page)
 
 
