@@ -158,14 +158,15 @@ speaker   = "ring";  // [ring, dell, transducer]
 // ring hanging from the lid holds it, pressing its soft foam onto the lid so the foam seals it
 // against the grille, and a printed cap (speaker_cap.stl) screws on behind it with two M2 x 6
 // screws and closes a sealed pocket behind it, like the box it came out of. Its numbers are
-// calipered.
+// calipered, and the fit (ring, clamp, foam squeeze) is confirmed on a print of speaker_test
+// with the cap.
 ring_d     = 35.75;   // the speaker's diameter
 ring_rim   = 2.25;    // its rim (the mounting edge), front to back
 ring_depth = 5;       // the speaker alone, rim front to the back of the magnet
 ring_foam  = 3;       // the foam ring on its front edge (8 mm overall with it)
 ring_press = 1.0;     // how much the foam is squeezed: 1 of its 3 mm, so it seals but isn't flat
-ring_clamp = 1.5;     // how far in from the edge the cap presses on the back of the rim. The
-                      // speaker's frame must stay flat this far in, or the cap won't seat
+ring_clamp = 1.5;     // how far in from the edge the cap presses on the back of the rim:
+                      // confirmed, the cap sits flat
 ring_air   = 3;       // the cap's pocket goes at least this far past the magnet
 back_volume = 10;     // cm3 of air sealed behind the speaker. More air behind the cone gives a
                       // fuller sound: past what the cap above holds (about 3.8), a well goes

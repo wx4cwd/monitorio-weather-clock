@@ -202,10 +202,11 @@ The cap's front edge is cut back to stay 1 mm clear of the screen's plug.
 ![The speaker's cap: the shallow part over the speaker and the well behind it](previews/speaker_cap.png)
 
 The cap presses on the back of the speaker's rim, 1.5 mm in from its edge (`ring_clamp`),
-so the cap's pocket is 32.8 mm across. If your speaker's frame steps back sooner than that,
-make `ring_clamp` smaller. How hard the foam is squeezed is `ring_press` (1 mm). Print
-`stl/speaker_test.stl` and the cap first, about 20 minutes, and try them. Then print the
-shell.
+so the cap's pocket is 32.8 mm across. How hard the foam is squeezed is `ring_press` (1 mm).
+**The fit is confirmed on a print:** `stl/speaker_test.stl` with the cap. The speaker slid
+into the ring without forcing. The cap sat flat, and its M2 screws closed it firmly with no
+rattle. The foam was lightly squeezed all the way round. The 10 cm³ cap has the same ring,
+clamp and squeeze. Only the room behind the speaker changed.
 
 ![The lid from underneath, with the speaker's cap screwed on](previews/speaker.png)
 ![The test piece upside down as it prints, with the speaker in it and the cap above](previews/speaker_test.png)
@@ -283,7 +284,8 @@ To have the hole somewhere else, change `btn_at` in the
   has a 3 mm hole under it, so the LED shows underneath.
 - **Ring Chime speaker:** calipered: 35.75 across; rim 2.25 thick; 5 mm deep from the rim's
   front to the back of the magnet; 8 mm with its foam ring, so the foam is 3 mm. Marked
-  "KS 36". How wide its flat rim is wasn't measured: `ring_clamp` guesses 1.5 mm.
+  "KS 36". Its flat rim takes the cap 1.5 mm in from the edge (`ring_clamp`): confirmed on
+  the test print, the cap sits flat.
 - **Dell speaker:** calipered: cup 23.06 across and 15.85 deep; wings 28.3 tip to tip,
   6.35 wide, 0.9 thick; latch 7.75 wide, reaching 5 mm out from the cup, its foot 13.35
   below the rim and 6 mm long.
