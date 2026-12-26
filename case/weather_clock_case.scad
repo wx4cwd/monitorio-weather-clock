@@ -1,7 +1,10 @@
 // Weather Clock Case
-// A desk wedge for a monitor-io box turned weather clock: an Orange Pi One, a
-// 16x2 screen (Adafruit 398, RGB backlight, black on colour) and a ZS-042 / HW-84 DS3231 clock
-// module. Replaces the original monitor-io case, which covers every port.
+// A desk wedge for a monitor-io box turned weather clock: an Orange Pi One, a screen and a
+// ZS-042 / HW-84 DS3231 clock module. Replaces the original monitor-io case, which covers
+// every port. Two screens (screen):
+//   "16x2"        Adafruit 398, a 16x2 character screen, RGB backlight, black on colour
+//   "serlcd2004"  SparkFun 20x4 SerLCD, RGB backlight, Qwiic (LCD-16398). Its case is wider
+//                 and taller: the speaker moves onto the face, left of the screen
 //
 // Layout, from the front: the screen on a face that leans back (20 deg), then the Pi lying
 // flat behind it with its 40-pin header toward the screen. The ports stay open:
@@ -43,32 +46,41 @@
 // dimensioned one. Holes and ports were scaled from Orange Pi's own top-view photos,
 // good to about +-1 mm, so the openings have extra room (port_fit). Change them below
 // if your calipers disagree, then print fit_test again.
-// The screen's numbers ARE from Adafruit's drawing for product 398 (rgblcddimensions.gif).
+// The 16x2 screen's numbers ARE from Adafruit's drawing for product 398 (rgblcddimensions.gif).
+// The SerLCD's board, holes, frame, header and Qwiic plug are from SparkFun's drawing
+// (SerLCD_Qwiic_20x4_Dimensions_Top_Down); its overall depth from SparkFun's product page.
+// Its viewing area and frame height aren't published: those two are to check with calipers.
 //
 // Hardware
 //   3x M2 x 6 pan or socket head     Pi to the standoffs (self tapping)
 //   1x M2 x 12 pan or socket head    back right corner: up through the floor and the Pi's
 //                                    corner hole into the shell's post (self tapping)
-//   4x M2 x 6 pan or socket head     screen to its posts (self tapping)
+//   4x M2 x 6 pan or socket head     screen to its posts (self tapping. The SerLCD's holes
+//                                    are for 2-56 screws: M2 goes through them)
 //   3x M2 x 12 pan or socket head    shell to tray, from underneath (self tapping)
 //   4x rubber bumpers                8 mm across, about 2 mm tall (3M SJ5302 or similar)
 //   2x M2 x 4 pan head                amp to its standoffs (self tapping; not longer)
-//   2x M2 x 6 pan or socket head     speaker cap to the lid (self tapping)
+//   2x M2 x 6 pan or socket head     speaker cap to the lid, or the face (self tapping)
 //   Ring Chime (2nd gen) 8 ohm speaker, MAX98357A amp, and optionally an Adafruit 1505 16 mm button
 //
 // Units mm. X across (+X = right, facing the screen), Y front to back (0 = the front
 // bottom edge), Z up (0 = the desk, not counting the feet).
 
 /* [Part] */
+screen = "16x2";   // [16x2, serlcd2004] which screen
 part = "assembly"; // [assembly, exploded, lid_inside, led_check, speaker_test, speaker_test_view, tray, shell, fit_test, tray_print, shell_print, fit_test_print, speaker_test_print, cap_print, key_print, key_view, section]
 cut_x = -37;       // section: where the cut is (-37 = through the clock module)
 
 /* [Case] */
 tilt     = 20;     // screen face, back from vertical
-H        = 47;     // overall height
+H_16x2   = 47;     // overall height, with the 16x2 screen
+H_serlcd = 70;     // with the SerLCD: its board is 60 tall
+H        = screen == "serlcd2004" ? H_serlcd : H_16x2;
 D        = 95;     // overall depth: room between the screen and the Pi for the amp and
                    // the screen's jumper wires
-W_in     = 100;    // inside width: screen 80 plus room for the two front pillars
+W_in     = 100;    // inside width, right of the centre line and left of it, with the speaker in
+                   // the lid. With the speaker on the face (ring_mount), the left wall moves
+                   // out to make room for it beside the screen
 wall     = 2.5;
 case_r   = 2.5;    // outside edge radius
 
@@ -91,24 +103,77 @@ board_tap = 1.7;   // the Pi's and the amp's screws self tap into their standoff
 dongle   = [8.5, 16.5];   // width, height of the opening at the USB-A port
 dongle_body = [7, 15, 18];  // the reference model: width, height, how far it sticks out
 
-/* [Screen: Adafruit 398] */
-lcd_pcb   = [80, 36];
-lcd_u0    = 10;    // the board's bottom edge, up the face from its foot
-bezel_h   = 8.9;   // metal frame front to board front: 8.6 +-0.3 on the drawing. The posts
-                   // use the top of that, so the frame never presses on the window: an 8.6
-                   // frame floats 0.3 off it. Calipered, set it to yours
-lcd_depth = 13.0;  // overall, frame front to the back of the parts behind the board (max)
-lcd_holes = [75, 31];   // 4 holes, each 2.5 mm in from both edges: 3.2 mm across since 2016
-                        // (2.5 on the drawing). The M2 screws' heads still cover them
-lcd_va    = [64.5, 16.4];   // viewing area
-lcd_va_at = [7.75, 10.1];   // viewing area's left and top edge, from the board's left and top
-                            // (centred left to right)
-lcd_frame = [71.3, 26.3];   // the metal frame
-lcd_frame_at = [4.35, 5.15];   // its left and top edge, from the board's
-lcd_pins  = [8, 1.75];  // the 18-pin row along the top edge: pin 1's centre from the board's
-                        // left edge, seen from the front, and the row's from the top edge.
-                        // Solder the header on this row, not the one along the bottom
-lcd_post_d = 4.6;  // clear of the frame, which starts 4.35 in from the left, 5.15 from the top
+/* [Screen: Adafruit 398, 16x2] */
+// Each screen's numbers, seen from the front, the board's header edge at the top
+a398_pcb   = [80, 36];
+a398_u0    = 10;    // the board's bottom edge, up the face from its foot
+a398_bezel = 8.9;   // metal frame front to board front: 8.6 +-0.3 on the drawing. The posts
+                    // use the top of that, so the frame never presses on the window: an 8.6
+                    // frame floats 0.3 off it. Calipered, set it to yours
+a398_depth = 13.0;  // overall, frame front to the back of the parts behind the board (max)
+a398_holes = [75, 31];   // 4 holes, centred on the board: 3.2 mm across since 2016 (2.5 on
+                         // the drawing). The M2 screws' heads still cover them
+a398_va    = [64.5, 16.4];   // viewing area
+a398_va_at = [7.75, 10.1];   // viewing area's left and top edge, from the board's left and top
+                             // (centred left to right)
+a398_frame = [71.3, 26.3];   // the metal frame
+a398_frame_at = [4.35, 5.15];   // its left and top edge, from the board's
+a398_pins  = [8, 1.75];  // the 18-pin row along the top edge: pin 1's centre from the board's
+                         // left edge, seen from the front, and the row's from the top edge.
+                         // Solder the header on this row, not the one along the bottom
+a398_pin_n = 18;
+a398_plug  = 20;    // the jumpers' plugs on the header and their wires' bend, straight back
+a398_post_d = 4.6;  // clear of the frame, which starts 4.35 in from the left, 5.15 from the top
+
+a398_cx    = 0;     // the board's centre, across
+a398_conn  = [[a398_pins[0] - 1.3, a398_pins[0] + (a398_pin_n - 1) * 2.54 + 1.3, a398_pins[1] - 1.3, a398_pins[1] + 1.3, a398_plug, 30]];
+                    // what plugs into it, for the clearance checks: [left, right (from the
+                    // board's left edge), top, bottom (down from its top edge), how far behind
+                    // the board, how far the speaker cap also keeps clear below it]
+
+/* [Screen: SparkFun 20x4 SerLCD, RGB, Qwiic (LCD-16398)] */
+// From SparkFun's dimension drawing (in inches; here in mm), seen from the front. SparkFun says
+// boards vary a little, so the posts' holes and the window have some room.
+sl_pcb   = [97.79, 60.20];   // 3.850 x 2.370 in. The product page says 97.67 x 60.23
+sl_u0    = 10;
+sl_bezel = 10.0;    // CHECK: frame front to board front. Not published: 15.32 overall, less the
+                    // board and the parts behind it. Set high, so the frame never presses on the
+                    // window. Caliper yours and set it
+sl_depth = 15.32;   // overall, frame front to the back of the board's parts (SparkFun's product page)
+sl_holes = [92.71, 55.12];   // 4 holes 0.1 in from each edge: 3.650 x 2.170 in apart. They're
+                             // 2.54 across, for 2-56 screws; M2 fits through
+sl_frame = [87.63, 42.42];   // the LCD's frame: 3.450 x 1.670 in
+sl_frame_at = [5.08, 8.89];  // 0.200 in from the left, 0.350 from the top
+sl_va    = [83.63, 38.42];   // CHECK: the window. The viewing area isn't on the drawing, so it's
+sl_va_at = [7.08, 10.89];    // the frame less 2 mm all round. Caliper the glass and set it
+sl_cx    = -1.5;    // the board's centre, across: 1.5 left of the middle, for room at the right
+sl_pins  = [9.91, 2.54, 16]; // the header row along the top edge: pin 1 at 0.390 in from the
+                    // left, 0.1 in down, 16 pins. Seen from the front the first 6 are the
+                    // 6-pin programming (FTDI) header
+sl_qwiic = [54.36, 60.96, 9.02];   // the Qwiic socket on the back: 2.140 to 2.400 in from the
+                    // left, 0.355 in down from the top. It's right-angled: the plug goes in
+                    // from the right (seen from the front)
+sl_conn  = [[sl_qwiic[0], sl_qwiic[1] + 18, 0, sl_qwiic[2], 5.5, 0],   // the Qwiic plug, and its
+                    // cable leaving flat to the right, toward the Pi
+            [sl_pins[0] + 2.5 * 2.54 - 10, sl_pins[0] + 2.5 * 2.54 + 10, sl_pins[1] - 3.5, sl_pins[1] + 3.5, 30, 0]];
+                    // a USB serial adapter plugged straight onto the 6-pin header from behind,
+                    // with the shell off, for firmware updates: kept clear
+sl_post_d = 4.6;
+
+// the screen in use
+sl = screen == "serlcd2004";
+lcd_pcb   = sl ? sl_pcb   : a398_pcb;
+lcd_u0    = sl ? sl_u0    : a398_u0;
+bezel_h   = sl ? sl_bezel : a398_bezel;
+lcd_depth = sl ? sl_depth : a398_depth;
+lcd_holes = sl ? sl_holes : a398_holes;
+lcd_va    = sl ? sl_va    : a398_va;
+lcd_va_at = sl ? sl_va_at : a398_va_at;
+lcd_frame = sl ? sl_frame : a398_frame;
+lcd_frame_at = sl ? sl_frame_at : a398_frame_at;
+lcd_cx    = sl ? sl_cx    : a398_cx;
+lcd_conn  = sl ? sl_conn  : a398_conn;
+lcd_post_d = sl ? sl_post_d : a398_post_d;
 m2_tap    = 1.7;
 win_flare = 1.2;   // chamfer around the window, outside
 win_ribs  = 0;     // snap-off ribs across the window that hold its bottom edge up while it
@@ -147,6 +212,8 @@ key_press = 0.5;   // how far past touching it can push the button: then its wid
 key_long  = 2;     // the tip reaches this much further in than the model says: on the first
                    // print it took a long press to click the Pi's button
 key_fit   = 0.3;   // room around it in the slot and the fork
+key_brace = screen != "16x2";   // a web from the fork to the left wall, above the bar: in a
+                   // taller case the fork hangs too far to stop the bar on its own
 
 /* [Back right corner] */
 // The Pi fills that corner, so it's held through the Pi's own corner hole: a post comes
@@ -162,8 +229,8 @@ hook_top  = 18;    // where the tab joins the wall: taller bends more easily
 
 /* [Speaker + MAX98357A amp] */
 speaker   = "ring";  // [ring, dell, transducer]
-// ring: the 8 ohm speaker out of a Ring Chime (2nd gen), face up under a grille in the lid. A
-// ring hanging from the lid holds it, pressing its soft foam onto the lid so the foam seals it
+// ring: the 8 ohm speaker out of a Ring Chime (2nd gen), under a grille in the lid or the face
+// (ring_mount). A ring hanging from the lid holds it, pressing its soft foam onto the lid so the foam seals it
 // against the grille, and a printed cap (speaker_cap.stl) screws on behind it with two M2 x 6
 // screws and closes a sealed pocket behind it, like the box it came out of. Its numbers are
 // calipered, and the fit (ring, clamp, foam squeeze) is confirmed on a print of speaker_test
@@ -176,16 +243,25 @@ ring_press = 1.0;     // how much the foam is squeezed: 1 of its 3 mm, so it sea
 ring_clamp = 1.5;     // how far in from the edge the cap presses on the back of the rim:
                       // confirmed, the cap sits flat
 ring_air   = 3;       // the cap's pocket goes at least this far past the magnet
-back_volume = 10;     // cm3 of air sealed behind the speaker. More air behind the cone gives a
-                      // fuller sound: past what the cap above holds (about 3.8), a well goes
-                      // down from its back half, over the clock module's battery and the Pi,
-                      // deep enough for this much. 0 = the shallow cap, no well
+ring_mount = screen == "serlcd2004" ? "face" : "lid";   // [lid, face]
+                      // lid: face up under the lid's left half. face: on the screen face, left
+                      // of the screen, facing the listener, its cap going straight back
+back_volume_lid  = 10;   // cm3 of air sealed behind the speaker. More air behind the cone gives
+back_volume_face = 20;   // a fuller sound: past what the cap holds (about 3.8), a well goes on
+                      // behind it, deep enough for this much. In the lid the well is half round,
+                      // from the cap's back half, over the clock module's battery and the Pi;
+                      // on the face it's the whole cap, going straight back. 0 = the shallow cap
+back_volume = ring_mount == "face" ? back_volume_face : back_volume_lid;
 ring_well_min = 16;   // the well's back stays this high above the desk: 3 mm over the clock
                       // module's battery, 7 over the Pi
-ring_well_y = 1;      // the well's inside starts this far behind the speaker's centre: its
-                      // front wall stays behind the Pi's 40-pin header and the wires on it
+ring_well_y = 1;      // in the lid, the well's inside starts this far behind the speaker's centre:
+                      // its front wall stays behind the Pi's 40-pin header and the wires on it
 ring_grille = 12.5;   // the grille's holes stay inside this radius, inside the foam ring
 ring_at    = [-26.5, 55];   // its centre on the lid
+ring_face_gap  = 3;   // on the face: its holder's edge to the screen's board
+ring_face_side = 1.5; // and to the left wall, which moves out for it
+ring_face_u    = 45;  // its centre, up the face from its foot: its top screw stays clear of the
+                      // lid, its bottom edge clear of the front left pillar
 ring_fit   = 0.3;
 // dell: a Dell OptiPlex internal speaker (Dell part 029MKK, 8 ohm, 23 mm) slides in under
 // the lid, cone up under a grille, like it slid into the OptiPlex. Its numbers are calipered.
@@ -220,8 +296,9 @@ amp_t     = 1.6;
 amp_parts = 1.4;         // the parts on top: 3.0 overall, without the terminal block
 amp_holes = [[2.54, 2.54], [15.24, 2.54]];   // from the board's left edge and its speaker end,
                          // 0.1 inch in from each, 0.5 inch apart (Adafruit's drawing)
-amp_at    = [16, 21];    // the board's front left corner, on the floor in front of the Pi,
-                         // under the header's pins 27 to 39
+amp_at    = [16, screen == "serlcd2004" ? 23.5 : 21];   // the board's front left corner, on the
+                         // floor in front of the Pi, under the header's pins 27 to 39. The
+                         // SerLCD is deeper, so its back hangs lower: the amp sits 2.5 further back
 amp_ledge = 2;           // the standoffs' height off the floor
 
 /* [Optional button: Adafruit 1505, 16 mm panel mount momentary] */
@@ -257,7 +334,13 @@ eps = 0.01;
 
 // ---------- derived ----------
 st = sin(tilt); ct = cos(tilt); tt = tan(tilt);
-xi0 = -W_in / 2;  xi1 = W_in / 2;
+ring_face = speaker == "ring" && ring_mount == "face";
+ring_in  = ring_d + 2 * ring_fit;               // the holder's bore
+ring_od  = ring_in + 2 * 1.6;
+lcd_x0 = lcd_cx - lcd_pcb[0] / 2;               // the screen's board, its left edge
+ring_face_at = [lcd_x0 - ring_face_gap - ring_od / 2, ring_face_u];   // the speaker on the face
+xi0 = ring_face ? min(-W_in / 2, ring_face_at[0] - ring_od / 2 - ring_face_side) : -W_in / 2;
+xi1 = W_in / 2;
 X0 = xi0 - wall;  X1 = xi1 + wall;
 yi1 = D - wall;                      // inside of the back wall
 pcb_bot = wall + standoff;
@@ -359,8 +442,8 @@ module port_cuts() {
 }
 
 // ---------- screen ----------
-lcd_x0 = -lcd_pcb[0] / 2;
-function lcd_hole_pts() = [for (sx = [-1, 1], su = [0, 1]) [sx * lcd_holes[0] / 2, lcd_u0 + 2.5 + su * lcd_holes[1]]];
+lcd_hole_u0 = lcd_u0 + (lcd_pcb[1] - lcd_holes[1]) / 2;   // the bottom holes, up the face
+function lcd_hole_pts() = [for (sx = [-1, 1], su = [0, 1]) [lcd_cx + sx * lcd_holes[0] / 2, lcd_hole_u0 + su * lcd_holes[1]]];
 module lcd_posts() {
     on_face() for (h = lcd_hole_pts()) translate([h[0], h[1], -wall - bezel_h]) linear_extrude(bezel_h + 0.5) teardrop(lcd_post_d / 2);
 }
@@ -370,7 +453,7 @@ module lcd_post_holes() {
 module lcd_window() {
     va0 = [lcd_x0 + lcd_va_at[0], lcd_u0 + lcd_pcb[1] - lcd_va_at[1] - lcd_va[1]];
     // straight through, the size of the screen's viewing area, with a small chamfer outside.
-    // Printed upside down its bottom edge is a 66 mm ceiling: let the slicer support it
+    // Printed upside down its bottom edge is a long ceiling: let the slicer support it
     on_face() difference() {
         hull() {
             translate([va0[0], va0[1], -wall - 1]) cube([lcd_va[0], lcd_va[1], wall + 1 - win_flare]);
@@ -419,9 +502,14 @@ module key_fork() {
     for (s = [0, 1]) translate([ring_x, s ? yo1 : yo0, 0]) mirror([0, s ? 1 : 0, 0])
         rotate([90, 0, 90]) linear_extrude(2) polygon([[0, zl], [0.35, zl + 0.35], [0.35, zb], [0, zb]]);
 }
+// the fork's web: a plate from its back arm to the left wall, from above the bar to the lid
+module key_web() {
+    z0 = power_at[2] + key_t / 2 + key_fit + 2;
+    translate([xi0 - eps, key_y1 + key_fit, z0]) cube([ring_x + 2 - xi0 + eps, 1.6, H - wall - z0 + eps]);
+}
 // guide ring near the power button, held up by a web from the top
 module power_guide() {
-    if (power_key == "bar") key_fork(); else hull() {
+    if (power_key == "bar") { key_fork(); if (key_brace) key_web(); } else hull() {
         translate([ring_x, power_at[1], power_at[2]]) rotate([0, 90, 0]) cylinder(d = power_hole + 2.4, h = 2);
         translate([ring_x, power_at[1] - (power_hole + 2.4) / 2, H - wall - eps]) cube([2, power_hole + 2.4, eps]);
     }
@@ -566,8 +654,6 @@ module rtc_pocket() {
 // posts beside the ring. A small hole in the cap's side lets the wires out: a dab of glue or
 // Blu-Tack in it keeps the pocket sealed. For back_volume, a well goes further down from the
 // cap's back half. The cap's front edge is cut back where it would sit on the screen's plug.
-ring_in  = ring_d + 2 * ring_fit;               // the holder's bore
-ring_od  = ring_in + 2 * 1.6;
 ring_fz  = ring_foam - ring_press;              // the foam, squeezed
 ring_z1  = ring_fz + ring_rim;                  // the back of the rim: where the cap closes
 ring_cav = [ring_in - 2 * ring_clamp, ring_depth - ring_rim + ring_air];   // the pocket: across, deep
@@ -579,16 +665,31 @@ function seg_area(r, d) = r * r * acos(d / r) * PI / 180 - d * sqrt(r * r - d * 
 ring_mag_r = [(ring_d - 2 * ring_clamp - 1) / 2, 7];
 ring_mag_v = PI * (ring_depth - ring_rim) / 3 * (ring_mag_r[0] ^ 2 + ring_mag_r[0] * ring_mag_r[1] + ring_mag_r[1] ^ 2);
 ring_air0  = PI * (ring_cav[0] / 2) ^ 2 * ring_cav[1] - ring_mag_v;
-ring_well_a = seg_area(ring_cav[0] / 2, ring_well_y);
+ring_well_yy = ring_face ? -ring_od : ring_well_y;   // on the face the well is the whole cap
+ring_well_a = ring_face ? PI * (ring_cav[0] / 2) ^ 2 : seg_area(ring_cav[0] / 2, ring_well_y);
 ring_well_t = 2;                                // the well's front wall
-ring_well_max = H - wall - ring_z1 - ring_cap_h - ring_well_min;
+ring_well_max = ring_face ? 60 : H - wall - ring_z1 - ring_cap_h - ring_well_min;
 ring_well  = back_volume * 1000 <= ring_air0 ? 0 : min(ring_well_max, (back_volume * 1000 - ring_air0) / ring_well_a);
 ring_ear_r = ring_od / 2 + 2.6;                 // the screws, from the centre
-ring_ears  = [45, 225];                         // and their angles
+ring_ears  = ring_face ? [90, 270] : [45, 225];  // and their angles: on the face, above and below
+                                                // it, so the case is no wider for them
 ring_ear_d = 7;
 ring_head_up = 2;                               // the screw heads sit this far above the contact face
-ring_wire_a = atan2(amp_at[1] - ring_at[1], amp_at[0] - ring_at[0]);   // the wire hole faces the amp
-module at_ring() { translate([ring_at[0], ring_at[1], H - wall]) mirror([0, 0, 1]) children(); }
+// the wire hole faces the amp: on the face, toward where the amp sits, seen from the front
+amp_c = [amp_at[0] + amp_size[0] / 2, amp_at[1] + amp_size[1] / 2, wall + amp_ledge];
+ring_wire_a = ring_face ? atan2(amp_c[1] * st + amp_c[2] * ct - ring_face_at[1], amp_c[0] - ring_face_at[0])
+                        : atan2(amp_at[1] - ring_at[1], amp_at[0] - ring_at[0]);
+// the holder's frame: z measured into the case from the inside of the lid, or of the face
+module at_ring() {
+    if (ring_face) on_face() translate([ring_face_at[0], ring_face_at[1], -wall]) mirror([0, 0, 1]) children();
+    else translate([ring_at[0], ring_at[1], H - wall]) mirror([0, 0, 1]) children();
+}
+// and back: world shapes into the holder's frame
+module to_ring() {
+    if (ring_face) mirror([0, 0, 1]) translate([-ring_face_at[0], -ring_face_at[1], wall])
+        multmatrix([[1, 0, 0, 0], [0, st, ct, 0], [0, -ct, st, 0], [0, 0, 0, 1]]) children();
+    else mirror([0, 0, 1]) translate([-ring_at[0], -ring_at[1], -(H - wall)]) children();
+}
 module ring_holder() at_ring() difference() {
     union() {
         translate([0, 0, -eps]) cylinder(d = ring_od, h = ring_z1 + eps);
@@ -609,14 +710,14 @@ module ring_cap() difference() {
         }
         if (ring_well > 0) intersection() {
             cylinder(d = ring_od, h = ring_cap_h + ring_well);
-            translate([-ring_od, ring_well_y - ring_well_t, 0]) cube([2 * ring_od, ring_od, ring_cap_h + ring_well]);
+            translate([-ring_od, ring_well_yy - ring_well_t, 0]) cube([2 * ring_od, 2 * ring_od, ring_cap_h + ring_well]);
         }
     }
     difference() {
         ring_cavity();
-        in_cap_frame() lcd_plug_zone(1 + 1.2);   // keep 1.2 of wall over the plug
+        in_cap_frame() lcd_keepout(1 + 1.2);     // keep 1.2 of wall over the plug
     }
-    in_cap_frame() lcd_plug_zone(1);             // and 1 mm of air
+    in_cap_frame() lcd_keepout(1);               // and 1 mm of air
     for (a = ring_ears) rotate(a) translate([ring_ear_r, 0, 0]) {
         translate([0, 0, -1]) cylinder(d = base_clear, h = ring_cap_h + 2);
         translate([0, 0, ring_head_up]) cylinder(d = base_head[0], h = ring_cap_h);
@@ -628,12 +729,12 @@ module ring_cavity() {
     translate([0, 0, -1]) cylinder(d = ring_cav[0], h = ring_cav[1] + 1);
     if (ring_well > 0) intersection() {
         translate([0, 0, -1]) cylinder(d = ring_cav[0], h = ring_cav[1] + ring_well + 1);
-        translate([-ring_od, ring_well_y, -1]) cube([2 * ring_od, ring_od, ring_cav[1] + ring_well + 1]);
+        translate([-ring_od, ring_well_yy, -1]) cube([2 * ring_od, 2 * ring_od, ring_cav[1] + ring_well + 1]);
     }
 }
 module ring_cap_placed() at_ring() translate([0, 0, ring_z1]) ring_cap();
 // world shapes into the cap's frame (contact face at z = 0, its back toward +z)
-module in_cap_frame() translate([0, 0, -ring_z1]) mirror([0, 0, 1]) translate([-ring_at[0], -ring_at[1], -(H - wall)]) children();
+module in_cap_frame() translate([0, 0, -ring_z1]) to_ring() children();
 // the speaker itself, foam squeezed
 module ring_speaker() at_ring() {
     color("Black") difference() { cylinder(d = ring_d - 0.4, h = ring_fz); translate([0, 0, -1]) cylinder(d = ring_d - 6, h = ring_fz + 2); }
@@ -712,13 +813,19 @@ module lcd() {
         color("LightGreen") translate([lcd_x0 + lcd_va_at[0], lcd_u0 + lcd_pcb[1] - lcd_va_at[1] - lcd_va[1], -wall - 0.3]) cube([lcd_va[0], lcd_va[1], 0.2]);
         // parts behind the board
         color("DimGray") translate([lcd_x0, lcd_u0, -wall - lcd_depth]) cube([lcd_pcb[0], lcd_pcb[1], lcd_depth - bezel_h - pcb_t]);
-        // the harness plug on the 18-pin row along the top edge
-        %translate([lcd_x0 + lcd_pins[0] - 1.3, lcd_u0 + lcd_pcb[1] - lcd_pins[1] - 1.3, -wall - bezel_h - pcb_t - 20]) cube([43.18 + 2.6, 2.6, 20]);
+        // what plugs into it: the harness on the 16x2's pin row; the SerLCD's Qwiic plug, and
+        // the room for a programming adapter
+        for (b = lcd_conn) %translate([lcd_x0 + b[0], lcd_u0 + lcd_pcb[1] - b[3], -wall - bezel_h - pcb_t - b[4]]) cube([b[1] - b[0], b[3] - b[2], b[4]]);
     }
 }
-// the plug, grown by g, and everything under it: what the speaker cap keeps out of
-module lcd_plug_zone(g) on_face()
-    translate([lcd_x0 + lcd_pins[0] - 1.3 - g, lcd_u0 + lcd_pcb[1] - lcd_pins[1] - 1.3 - 30, -wall - bezel_h - pcb_t - 20 - g]) cube([43.18 + 2.6 + 2 * g, 2.6 + 30 + g, 20 + 2 * g]);
+// what the speaker's cap keeps out of: what plugs in (below), and the screen itself, grown by g
+module lcd_keepout(g) {
+    lcd_plug_zone(g);
+    on_face() translate([lcd_x0 - g, lcd_u0 - g, -wall - lcd_depth - g]) cube([lcd_pcb[0] + 2 * g, lcd_pcb[1] + 2 * g, lcd_depth + g]);
+}
+// what plugs in, grown by g, and (b[5]) everything that far below it
+module lcd_plug_zone(g) on_face() for (b = lcd_conn) let(g0 = b[5] > 0 ? 0 : g)
+    translate([lcd_x0 + b[0] - g, lcd_u0 + lcd_pcb[1] - b[3] - b[5] - g0, -wall - bezel_h - pcb_t - b[4] - g]) cube([b[1] - b[0] + 2 * g, b[3] - b[2] + b[5] + g + g0, b[4] + 2 * g]);
 module rtc() {
     x0 = rtc_x0 + rtc_fit / 2; y0 = rtc_y0 + rtc_fit / 2; z0 = wall + rtc_ledge;
     color("MediumBlue") translate([x0, y0, z0]) cube([rtc_size[0], rtc_size[1], pcb_t]);
@@ -752,8 +859,8 @@ assert(back_corner != "screw" || min([for (f = feet) norm([f[0] - corner_at[0], 
 assert(back_corner != "screw" || corner_at[0] + corner_d / 2 < xi1 && corner_at[1] + corner_d / 2 < yi1, "corner post hits a wall");
 assert(back_corner != "screw" || Xb - (9.7 - 3.75) < corner_at[0] - corner_tip / 2 - 0.4, "corner post's foot hits the micro USB jack");
 // the screen's harness plug, its top back corner (the plug model below)
-plug_u = lcd_u0 + lcd_pcb[1] - lcd_pins[1] + 1.3;
-plug_w = wall + bezel_h + pcb_t + 20;
+plug_u = lcd_u0 + lcd_pcb[1] - lcd_conn[0][2];
+plug_w = wall + bezel_h + pcb_t + lcd_conn[0][4];
 plug_y = plug_u * st + plug_w * ct;
 assert(speaker != "transducer" || spk_at[1] - spk_d / 2 > plug_y - 1 || spk_z1 - spk_h > plug_u * ct - plug_w * st + 1, "transducer hits the screen's plug");
 assert(speaker != "transducer" || spk_at[1] + spk_d / 2 + 1 < power_at[1] - (power_hole + 2.4) / 2, "transducer hits the power button guide");
@@ -770,7 +877,18 @@ function lcd_back_z(y) = let(w = wall + lcd_depth, u = (y - w * ct) / st) u * ct
 assert(lcd_back_z(amp_at[1]) > amp_pcb_top + amp_parts + 0.5, "amp's parts hit the screen");
 assert(lcd_back_z(amp_at[1] + 3) > amp_pcb_top + 5, "wires on the amp's speaker pads hit the screen");
 echo(str("Above the amp's front edge: ", lcd_back_z(amp_at[1]) - amp_pcb_top, " mm"));
-assert((lcd_u0 + lcd_holes[1] + 2.5 + lcd_post_d * 0.71) * ct < H - wall, "screen's top posts reach the top: raise H");
+assert((lcd_hole_u0 + lcd_holes[1] + lcd_post_d * 0.71) * ct < H - wall, "screen's top posts reach the top: raise H");
+// the screen fits between the walls, under the lid, and its posts stay off its frame
+assert(lcd_cx + lcd_pcb[0] / 2 + 0.5 < xi1 && lcd_x0 - 0.5 > xi0, "screen's board hits the side walls: widen W_in");
+assert((lcd_u0 + lcd_pcb[1]) * ct - (wall + bezel_h) * st < H - wall - 1, "screen's board hits the lid: raise H");
+function rect_dist(p, r) = norm([max(r[0] - p[0], 0, p[0] - r[1]), max(r[2] - p[1], 0, p[1] - r[3])]);
+lcd_frame_r = [lcd_x0 + lcd_frame_at[0], lcd_x0 + lcd_frame_at[0] + lcd_frame[0],
+               lcd_u0 + lcd_pcb[1] - lcd_frame_at[1] - lcd_frame[1], lcd_u0 + lcd_pcb[1] - lcd_frame_at[1]];
+echo(str("Screen's posts to its frame: ", min([for (h = lcd_hole_pts()) rect_dist(h, lcd_frame_r)]) - lcd_post_d / 2, " mm"));
+assert(min([for (h = lcd_hole_pts()) rect_dist(h, lcd_frame_r)]) > lcd_post_d / 2 + 0.2, "screen's posts sit on its frame: make lcd_post_d smaller");
+assert(lcd_va_at[0] >= lcd_frame_at[0] && lcd_va_at[1] >= lcd_frame_at[1] && lcd_va_at[0] + lcd_va[0] <= lcd_frame_at[0] + lcd_frame[0]
+    && lcd_va_at[1] + lcd_va[1] <= lcd_frame_at[1] + lcd_frame[1], "screen's viewing area runs off its frame");
+echo(str("Screen: ", screen, ", case ", H, " mm tall; the board's top edge ", (lcd_u0 + lcd_pcb[1]) * ct - (wall + bezel_h) * st, " mm above the desk"));
 
 // the Dell speaker where it ends up (at = 0) or where it drops in (at = dell_slide)
 module dell_speaker(at = 0) at_dell() translate([0, at, 0]) {
@@ -801,16 +919,33 @@ assert(speaker != "dell" || !button || btn_at[0] - btn_nut / 2 > dell_at[0] + de
 echo(str("Dell speaker: cup bottom ", H - wall - dell_cup[1], " mm above the desk; latch's foot ends at y ", dell_back, "; plug ends at y ", plug_y));
 // the Ring speaker's seat clears the walls, the chip vents, the screen face and the power button's fork
 ring_reach = max(ring_od / 2, ring_ear_r + ring_ear_d / 2);
-assert(speaker != "ring" || ring_at[0] - ring_od / 2 > xi0 + 0.5 && ring_at[0] + max([for (a = ring_ears) ring_ear_r * cos(a)]) - ring_ear_d / 2 > xi0 + 0.5 && ring_at[0] + min([for (a = ring_ears) ring_ear_r * cos(a)]) - ring_ear_d / 2 > xi0 + 0.5, "Ring speaker's seat hits the left wall");
-assert(speaker != "ring" || ring_at[0] + max(ring_od / 2, max([for (a = ring_ears) ring_ear_r * cos(a)]) + ring_ear_d / 2) < bw(h3_bx[0], h3_bx[1])[0] - 20 - vent_w / 2 - 0.4, "Ring speaker's seat runs into the chip vents");
-assert(speaker != "ring" || ring_at[1] + min(-ring_od / 2, min([for (a = ring_ears) ring_ear_r * sin(a)]) - ring_ear_d / 2) > (H - wall) * tt + wall / ct + 1, "Ring speaker's seat runs into the screen face");
-assert(speaker != "ring" || ring_at[1] + max(ring_od / 2, max([for (a = ring_ears) ring_ear_r * sin(a)]) + ring_ear_d / 2) < key_y0 - key_fit - 1.6 - 1 || ring_at[0] - ring_reach > ring_x + 2 + 1, "Ring speaker's seat hits the power button's fork");
+assert(speaker != "ring" || ring_face || ring_at[0] - ring_od / 2 > xi0 + 0.5 && ring_at[0] + max([for (a = ring_ears) ring_ear_r * cos(a)]) - ring_ear_d / 2 > xi0 + 0.5 && ring_at[0] + min([for (a = ring_ears) ring_ear_r * cos(a)]) - ring_ear_d / 2 > xi0 + 0.5, "Ring speaker's seat hits the left wall");
+assert(speaker != "ring" || ring_face || ring_at[0] + max(ring_od / 2, max([for (a = ring_ears) ring_ear_r * cos(a)]) + ring_ear_d / 2) < bw(h3_bx[0], h3_bx[1])[0] - 20 - vent_w / 2 - 0.4, "Ring speaker's seat runs into the chip vents");
+assert(speaker != "ring" || ring_face || ring_at[1] + min(-ring_od / 2, min([for (a = ring_ears) ring_ear_r * sin(a)]) - ring_ear_d / 2) > (H - wall) * tt + wall / ct + 1, "Ring speaker's seat runs into the screen face");
+assert(speaker != "ring" || ring_face || ring_at[1] + max(ring_od / 2, max([for (a = ring_ears) ring_ear_r * sin(a)]) + ring_ear_d / 2) < key_y0 - key_fit - 1.6 - 1 || ring_at[0] - ring_reach > ring_x + 2 + 1, "Ring speaker's seat hits the power button's fork");
 assert(speaker != "ring" || ring_cav[0] > ring_d - 2 * ring_clamp - 0.1, "Ring speaker's cap presses past ring_clamp");
-assert(speaker != "ring" || ring_well == 0 || ring_at[1] + ring_well_y - ring_well_t > Yb - 41.4 + 2, "Ring speaker's well hits the Pi's 40-pin header");
-assert(speaker != "ring" || ring_well == 0 || ring_at[1] + ring_well_y - ring_well_t > rtc_y0 + rtc_fit / 2 + 0.5 + 2.54 + 4, "Ring speaker's well hits the clock module's wires");
-echo(str("Ring speaker: cap's back ", H - wall - ring_z1 - ring_cap_h, " mm above the desk", ring_well > 0 ? str(", its well's ", H - wall - ring_z1 - ring_cap_h - ring_well, " (", ring_well, " deep)") : "",
-    "; about ", round((ring_air0 + ring_well * ring_well_a) / 100) / 10, " cm3 of air behind the speaker",
-    back_volume * 1000 > ring_air0 + ring_well * ring_well_a + 50 ? str(" (", back_volume, " won't fit)") : ""));
+assert(speaker != "ring" || ring_face || ring_well == 0 || ring_at[1] + ring_well_y - ring_well_t > Yb - 41.4 + 2, "Ring speaker's well hits the Pi's 40-pin header");
+assert(speaker != "ring" || ring_face || ring_well == 0 || ring_at[1] + ring_well_y - ring_well_t > rtc_y0 + rtc_fit / 2 + 0.5 + 2.54 + 4, "Ring speaker's well hits the clock module's wires");
+ring_air_v = ring_air0 + ring_well * ring_well_a;
+ring_fit_note = back_volume * 1000 > ring_air_v + 50 ? str(" (", back_volume, " won't fit)") : "";
+if (!ring_face) echo(str("Ring speaker: in the lid; cap's back ", H - wall - ring_z1 - ring_cap_h, " mm above the desk", ring_well > 0 ? str(", its well's ", H - wall - ring_z1 - ring_cap_h - ring_well, " (", ring_well, " deep)") : "",
+    "; about ", round(ring_air_v / 100) / 10, " cm3 of air behind the speaker", ring_fit_note));
+// on the face: clear of the screen's board and its posts, the lid, the floor and the clock
+// module's wires. The cap's back is a disc ring_back deep, square to the face
+ring_back = ring_z1 + ring_cap_h + ring_well;
+function on_face_pt(u, w) = [u * st + w * ct, u * ct - w * st];   // a point up the face and into it: [y, z]
+ring_low  = on_face_pt(ring_face_at[1] - ring_od / 2, wall + ring_back);   // the cap's back, lowest point
+ring_top_u = ring_face_at[1] + max(ring_od / 2, ring_ear_r + ring_ear_d / 2);
+if (ring_face) {
+    assert(ring_face_at[0] + ring_od / 2 < lcd_x0 - 1 && ring_face_at[0] + ring_od / 2 < lcd_hole_pts()[0][0] - lcd_post_d / 2 - 1, "Ring speaker hits the screen's board or its posts");
+    assert(on_face_pt(ring_top_u, wall)[1] < H - wall - 1, "Ring speaker's top screw reaches the lid: lower ring_face_u");
+    assert(ring_low[1] > wall + 2, "Ring speaker's cap reaches the floor: raise ring_face_u or make back_volume smaller");
+    assert(ring_low[0] < rtc_y0 - 2 || ring_face_at[0] - ring_od / 2 > rtc_x0 + rtc_in[0] + 1, "Ring speaker's cap reaches the clock module");
+    echo(str("Ring speaker: on the face, left of the screen, its centre ", -ring_face_at[0], " mm left of the middle and ", ring_face_at[1],
+        " up the face; its cap goes ", ring_back, " mm back (", ring_well, " of well), its lowest point ", ring_low[1], " mm above the desk at y ", ring_low[0],
+        "; about ", round(ring_air_v / 100) / 10, " cm3 of air behind the speaker", ring_fit_note));
+}
+echo(str("Case: ", X1 - X0, " wide, ", D, " deep, ", H, " tall"));
 
 // the transducer, its 26 mm face taped to the panel
 spk_z1 = H - panel_t;                 // the panel's underside
@@ -853,7 +988,7 @@ if (part == "assembly") {
 if (part == "exploded") {
     color("SteelBlue") tray();
     pi_one(); rtc(); amp();
-    translate([0, 0, 45]) { color("LightSteelBlue") shell(); lcd(); speaker_model(); button_model(); if (power_key == "bar") color("Orange") power_key_bar(); }
+    translate([0, 0, H - 2]) { color("LightSteelBlue") shell(); lcd(); speaker_model(); button_model(); if (power_key == "bar") color("Orange") power_key_bar(); }
 }
 if (part == "section") {   // everything right of cut_x, seen from the left
     intersection() {
@@ -876,7 +1011,13 @@ if (part == "led_check") {   // the tray from above, the clock module see-throug
 }
 // a piece of the lid with only the speaker's holder, upside down as it prints: try the
 // speaker's fit on it before printing the shell (about 15-20 min)
-module speaker_test() translate([0, 0, H]) rotate([180, 0, 0]) intersection() {
+module speaker_test() if (ring_face) {   // the same piece, cut square to the face
+    translate([0, 0, wall]) intersection() {
+        to_ring() shell();
+        let(r = ring_ear_r + ring_ear_d / 2 + 1, rx = ring_od / 2 + 2)
+            translate([max(-rx, xi0 - ring_face_at[0] + eps), -r, -wall - 1]) cube([rx + min(rx, lcd_x0 - ring_face_at[0] - 0.5) , 2 * r, ring_z1 + wall + 2]);
+    }
+} else translate([0, 0, H]) rotate([180, 0, 0]) intersection() {
     shell();
     if (speaker == "ring") let(r = ring_ear_r + ring_ear_d / 2 + 1)
         translate([max(ring_at[0] - r, xi0 + eps), ring_at[1] - r, H - wall - ring_z1 - 1]) cube([2 * r, 2 * r, ring_z1 + wall + 2]);
@@ -885,7 +1026,8 @@ module speaker_test() translate([0, 0, H]) rotate([180, 0, 0]) intersection() {
 if (part == "speaker_test") speaker_test();
 if (part == "speaker_test_view") {   // the test piece with the speaker in place, and where it drops in
     color("LightSteelBlue") speaker_test();
-    translate([0, 0, H]) rotate([180, 0, 0]) {
+    if (ring_face) translate([0, 0, wall]) to_ring() { ring_speaker(); color("SlateGray") at_ring() translate([0, 0, ring_z1 + 12]) ring_cap(); }
+    else translate([0, 0, H]) rotate([180, 0, 0]) {
         if (speaker == "ring") { ring_speaker(); color("SlateGray") translate([0, 0, -12]) ring_cap_placed(); }
         else { dell_speaker(); %dell_speaker(dell_slide); }
     }

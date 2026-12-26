@@ -3,7 +3,9 @@
 A 3D-printed desk case for a monitor-io box turned weather clock. It holds:
 
 - the Orange Pi One;
-- a 16x2 screen with an RGB backlight (Adafruit 398, black text on a colour backlight);
+- a 16x2 screen with an RGB backlight (Adafruit 398, black text on a colour backlight), or
+  a SparkFun 20x4 SerLCD in a wider version of the case (see
+  [The 20x4 SerLCD version](#the-20x4-serlcd-version));
 - a ZS-042 / HW-84 DS3231 clock module;
 - a speaker: the 8 ohm speaker out of a Ring Chime (2nd gen), sealed in under the lid, and
   an Adafruit MAX98357A I2S amp board;
@@ -56,6 +58,7 @@ as power input".
 | `stl/speaker_cap.stl` | The cap that screws on behind the speaker and seals about 10 cm³ of air behind it. Prints on its flat open face. |
 | `stl/speaker_cap_small.stl` | The shallow cap instead, about 4 cm³, with no well. |
 | `stl/speaker_test.stl` | A square of the lid with only the speaker's holder on it, about 20 minutes. Print it with the cap to try the speaker's fit before the shell. |
+| `stl/*_serlcd.stl` | The SerLCD version: `tray_serlcd`, `shell_serlcd` (or `shell_button_serlcd`), `power_key_serlcd`, `speaker_cap_serlcd` (about 20 cm³) or `speaker_cap_small_serlcd`. It shares `fit_test.stl` and `speaker_test.stl`. |
 | `screw_guide.pdf` | Which screw goes where, with pictures: a page to print and keep by the bench. |
 | `previews/` | The pictures on this page. `section.png` is a cut through the speaker, `clip.png` the clock module's clip, `clock_led.png` where its LED hole is, `wifi.png` the Wi-Fi dongle, `speaker.png` the lid from underneath with the speaker, `speaker_test.png` the test piece, `speaker_cap.png` the speaker's cap, `button.png` the button. |
 
@@ -77,6 +80,91 @@ the fit test again. The settings to look at are `pi_holes`, `back_ports`, `side_
 The screen's numbers come from Adafruit's own drawing and need no test. Solder its header
 on the row of 18 pins along the top edge (pin 1 at the left, seen from the front), not
 the row along the bottom: the case leaves room for the wires at the top.
+
+## The 20x4 SerLCD version
+
+There is a second version of the case for SparkFun's 20x4 SerLCD (RGB backlight, Qwiic,
+LCD-16398). Set `screen = "serlcd2004"` at the top of the `.scad` file to switch to it. The
+16x2 version stays exactly as it was.
+
+![The SerLCD version, with the speaker on the face](previews/front_serlcd.png)
+
+**It's bigger: 149 mm wide, 95 deep and 70 tall** (the 16x2 one is 105 x 95 x 47). The
+screen's board is 98 x 60 mm, and the speaker moves out of the lid onto the face, beside it.
+
+**The speaker.** It sits on the face, left of the screen, facing you, behind its own round
+grille. Its centre is 73 mm left of the middle, 45 mm up the face. The ring that holds it,
+the 1.5 mm clamp on its rim and the 1 mm squeeze on its foam are the same as the tested
+ones, so `speaker_test.stl` tests this fit too. Only two things are different:
+- its two screws sit above and below it, not on the diagonal, so the case is no wider for
+  them;
+- the cap's well is the whole cap, going straight back behind the speaker.
+
+The cap seals about **20 cm³** of air (`back_volume_face`; 19.9 measured in the model), twice
+the lid version's, for a fuller sound. Anything from 0 (`speaker_cap_small_serlcd.stl`,
+about 4 cm³) to about 24 fits. Past that, the cap gets too near the clock module. The cap reaches
+30 mm back from the face, clear of the screen and everything under it.
+
+Fit it the same way as the lid version: with the shell upside down, drop the speaker into
+the ring on the inside of the face, foam first, and screw the cap on. Feed the wires out
+through the small hole in its side, which faces the amp, and seal the hole with hot glue.
+The wires need to be about 20 cm to reach the amp.
+
+![Inside the shell: the speaker's cap behind the face, left of the screen](previews/inside_serlcd.png)
+![A cut through the speaker: the cap goes straight back from the face](previews/section_serlcd.png)
+![The SerLCD version's speaker cap](previews/speaker_cap_serlcd.png)
+
+**The screen's sizes** come from SparkFun's dimension drawing for the 20x4 Qwiic version:
+- the board: 3.850 x 2.370 in (97.8 x 60.2 mm);
+- four 0.1 in holes, 0.1 in from each edge (92.7 x 55.1 apart);
+- the LCD's frame: 87.6 x 42.4, centred;
+- the header row along the top edge;
+- the Qwiic socket.
+
+The overall depth, 15.32 mm, is from SparkFun's product page. Two numbers aren't published:
+**check them with calipers before printing.**
+
+| Setting | Now | What to measure |
+|---|---|---|
+| `sl_bezel` | 10.0 | front of the LCD's frame to the front of the board. The posts hold the frame this far behind the face. Set high, so the frame never presses on the window |
+| `sl_va`, `sl_va_at` | 83.6 x 38.4, 7.1 in, 10.9 down | the window. It's the frame less 2 mm all round. Measure the lit glass and set it if you want a tighter window |
+
+The holes are for 2-56 screws. The same M2 x 6 screws as the 16x2's go through them and
+tap into the posts. SparkFun says boards vary a little. The window is generous, and the
+posts' holes are 2.54 mm, so there's room either way.
+
+**Qwiic and wires.** The Qwiic socket is on the back of the board, near the top edge,
+right-angled: its plug goes in from the right, seen from the front. The case leaves room
+behind it for the plug and for the cable to leave flat toward the Pi. A Qwiic-to-female
+jumper cable (100 mm or longer) goes to the 40-pin header:
+
+| SerLCD (Qwiic) | Header pin |
+|---|---|
+| 3.3 V (red) | 1 |
+| GND (black) | 6 |
+| SDA (blue) | 3 |
+| SCL (yellow) | 5 |
+
+The clock module uses pins 1, 3 and 5 too: both are on the same I2C bus, so those wires
+have to share the pins. No contrast pot, no backlight wires.
+
+**Firmware updates.** The 6-pin programming header is the left end of the pin row along
+the top edge, seen from the front. Solder a straight 6-pin header there, pins pointing back.
+With the case open (the shell lifted off), a USB serial adapter plugs straight onto it from
+behind. The case keeps a 20 mm wide, 30 mm deep space behind it clear.
+
+**Other changes in this version:**
+- the amp sits 2.5 mm further back, because the deeper screen hangs lower over it;
+- the clock module moves to the new left wall, about 44 mm further from the Pi: its
+  jumpers have to reach the header (4 inch ones do);
+- the flat power button is longer (77 mm), and a thin web stiffens its fork;
+- with the shell upside down to print, the speaker's ring and its two screw posts stick out
+  of the face sideways, so let the slicer support them as well as the window.
+
+`screw_guide.pdf` shows the 16x2 version, but the screws are the same: one more pair for
+the speaker's cap, into its posts on the face.
+
+![The SerLCD version opened up](previews/exploded_serlcd.png)
 
 ## Print settings
 
