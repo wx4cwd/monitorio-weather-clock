@@ -2689,19 +2689,18 @@ def sound_tab(current, voice=None):
                       field('chime', current) + field('chime_hours', current) + sound_picker('chime_sound', current)
                       + '<button class="save" type="submit">Save</button>'))
     have_voice = speech.available() if voice is None else voice
-    talk = card('Talking Clock', 'sound',
-                auto(field('speech_voice', current) + field('speech_speed', current)
-                     + '<button class="save" type="submit">Save</button>')
-                + ('' if have_voice else '<div class="warn">The voice installs with the next update.</div>')
-                + '<div class="buttons pad"><button type="button" id="say-time">%sSay the Time</button></div>'
-                  '<p class="wd-msg" id="say-msg" role="status"></p><script>%s</script>' % (icon('sound'), SAY_JS),
-                'Needs the amp or a USB sound card')
+    talk = talking_card(current, have_voice)
     return (speaker + tuning_card(current) + alerts + chime + talk + alarm + screens_card + keys + tester(current)
             + maker)
 
 
 SAY_JS = r"""
 (function () {
+  var pick = document.querySelector('select[name="speech_engine"]');
+  if (pick) pick.addEventListener("change", function () {
+    document.querySelector("[data-when-eleven]").hidden = pick.value !== "elevenlabs";
+    document.querySelector("[data-when-espeak]").hidden = pick.value === "elevenlabs";
+  });
   var b = document.getElementById("say-time"), msg = document.getElementById("say-msg");
   if (!b) return;
   b.addEventListener("click", function () {
@@ -2712,6 +2711,55 @@ SAY_JS = r"""
   });
 })();
 """
+
+
+def talking_card(current, have_voice=True):
+    """The Talking Clock card: which voice, ElevenLabs' key (typed here,
+    never sent back), and Say the Time."""
+    eleven = current.get('speech_engine') == 'elevenlabs'
+    saved_key = bool(current.get('elevenlabs_key'))
+    q, tipbox = _q('elevenlabs_key', 'Make a key at elevenlabs.io, under Developers, API Keys (it only needs Text '
+                   'to Speech). Each sentence the clock says uses ElevenLabs characters from your plan; the hourly '
+                   'chime\'s sentences are kept on the clock and bought once. The key is kept on the clock and never '
+                   'shown again. When ElevenLabs cannot answer, the built-in voice speaks instead.',
+                   help_mode(current), 'ElevenLabs')
+    err = speech.last_error
+    status = ''
+    if eleven and not saved_key:
+        status = '<div class="warn">Type your ElevenLabs API key to use it. Until then the built-in voice speaks.</div>'
+    elif eleven and err and time.time() - err[0] < 3600:
+        status = '<div class="warn">%s. The built-in voice spoke instead.</div>' % e(err[1])
+    elif not eleven and not have_voice:
+        status = '<div class="warn">The built-in voice installs with the next update.</div>'
+    opts = lambda key: ''.join('<option value="%s"%s>%s</option>' % (e(str(v)), ' selected' if current.get(key) == v
+                                                                   else '', e(n)) for v, n in CHOICES[key])
+    row = lambda ic, key, ctl: ('<div class="row"><span class="ic">%s</span><div class="t"><div>%s</div></div>'
+                                '<span class="ctl">%s</span></div>' % (icon(ic), e(LABELS[key]), ctl))
+    body = ('<form method="post" action="/voice">'
+            + row('sound', 'speech_engine', '<select name="speech_engine" aria-label="Voice">%s</select>'
+                  % opts('speech_engine'))
+            + '<div data-when-eleven%s>' % ('' if eleven else ' hidden')
+            + '<div class="row"><span class="ic">%s</span><div class="t"><div>%s%s</div><small>%s</small></div></div>%s'
+              '<div class="fl"><input type="password" name="elevenlabs_key" maxlength="128" placeholder="%s" '
+              'aria-label="ElevenLabs API key" autocomplete="new-password" spellcheck="false"></div>'
+              % (icon('key'), e(LABELS['elevenlabs_key']), q, 'Saved on the clock' if saved_key else 'From elevenlabs.io',
+                 tipbox, 'API key · saved' if saved_key else 'API key')
+            + row('sound', 'elevenlabs_voice', '<select name="elevenlabs_voice" aria-label="ElevenLabs voice">%s</select>'
+                  % opts('elevenlabs_voice'))
+            + row('look', 'elevenlabs_model', '<select name="elevenlabs_model" aria-label="Quality">%s</select>'
+                  % opts('elevenlabs_model'))
+            + '</div><div data-when-espeak%s>' % (' hidden' if eleven else '')
+            + row('sound', 'speech_voice', '<select name="speech_voice" aria-label="Built-in voice">%s</select>'
+                  % opts('speech_voice'))
+            + row('clock', 'speech_speed', '<select name="speech_speed" aria-label="Speed">%s</select>'
+                  % opts('speech_speed'))
+            + '</div><div class="buttons pad"><button class="pri" name="action" value="save">Save</button>%s</div></form>'
+            % ('<button class="danger" name="action" value="forget">Forget Key</button>' if saved_key else ''))
+    return card('Talking Clock', 'sound',
+                body + status
+                + '<div class="buttons pad"><button type="button" id="say-time">%sSay the Time</button></div>'
+                  '<p class="wd-msg" id="say-msg" role="status"></p><script>%s</script>' % (icon('sound'), SAY_JS),
+                'Needs the amp or a USB sound card')
 
 
 def message_card(current, board):
@@ -3198,7 +3246,7 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
             where = urllib.parse.urlparse(self.path).path
             known = {'/', '/place', '/update', '/tuning', '/tuning/tone', '/tuning/play', '/words', '/pictures', '/test/picture', '/restore', '/timer', '/davis/find', '/davis/cloud', '/sound/play', '/sound/stop', '/sound/test',
                      '/test/alert', '/test/alarm', '/test/color', '/message', '/reminders', '/speak', '/notify/test',
-                     '/mqtt'} | \
+                     '/mqtt', '/voice'} | \
                     ({'/wifi'} if wifi else set()) | ({'/restart'} if restart else set())
             if where not in known:
                 return self._send(404, 'Not found', 'text/plain; charset=utf-8')
@@ -3383,7 +3431,7 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
                     why = 'Pick a speaker first.'
                 elif sound.output(cur)[0] != 'usb':
                     why = 'Talking needs the speaker amp or a USB sound card.'
-                elif not speech.available():
+                elif not speech.natural(cur) and not speech.available():
                     why = 'The voice installs with the next update.'
                 if why:
                     return self._send(200, json.dumps({'error': why}), 'application/json')
@@ -3394,6 +3442,22 @@ def handler(settings, shown, geocode=sources.geocode, state_dir=None, wifi=None,
                 why = note.send('Weather Clock Test', 'Notifications from the weather clock are working.',
                                 'default', 'white_check_mark') if note else 'Not here'
                 return self._send(200, json.dumps({'error': why} if why else {'ok': True}), 'application/json')
+            if where == '/voice':
+                if form.get('action') == 'forget':
+                    settings.update({'elevenlabs_key': '', 'speech_engine': 'espeak'})
+                    return self._go('/?saved=1#sound')
+                # An empty key keeps the saved one: the page never has it to send back.
+                change = {k: form[k] for k in ('speech_engine', 'elevenlabs_voice', 'elevenlabs_model', 'speech_voice',
+                                               'speech_speed') if k in form}
+                key = form.get('elevenlabs_key', '').strip()
+                if key:
+                    if not TEXT['elevenlabs_key'].fullmatch(key):
+                        return self._send(400, 'That API key has characters an ElevenLabs key cannot have.',
+                                          'text/plain; charset=utf-8')
+                    change['elevenlabs_key'] = key
+                    speech.last_error = None
+                settings.update(change)
+                return self._go('/?saved=1#sound')
             if where == '/mqtt':
                 if form.get('action') == 'forget':
                     settings.update({'mqtt_password': ''})

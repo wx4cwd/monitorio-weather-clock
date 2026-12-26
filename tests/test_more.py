@@ -360,6 +360,94 @@ class Trends(unittest.TestCase):
         self.assertEqual(lcd.encode('→'), bytes([0x7E]))
 
 
+class ElevenLabs(unittest.TestCase):
+    CFG = {'speech_engine': 'elevenlabs', 'elevenlabs_key': 'sk_' + 'a' * 40,
+           'elevenlabs_voice': 'EXAVITQu4vr4xnSDxMaL', 'elevenlabs_model': 'eleven_flash_v2_5'}
+
+    def opener(self, reply=b'\x01\x00' * 2205, error=None):
+        asked = []
+
+        def open_(req, timeout=15):
+            asked.append(req)
+            if error:
+                raise error
+            return _Ctx(reply)
+        return open_, asked
+
+    def test_a_sentence_from_elevenlabs_kept_on_the_card(self):
+        with tempfile.TemporaryDirectory() as d:
+            op, asked = self.opener()
+            data = speech.wav("It's 7:05 PM.", self.CFG, opener=op, cache=d)
+            with wave.open(io.BytesIO(data)) as w:
+                self.assertEqual((w.getframerate(), w.getnframes()), (22050, 2205))
+            req = asked[0]
+            self.assertIn('/text-to-speech/EXAVITQu4vr4xnSDxMaL?output_format=pcm_22050', req.full_url)
+            self.assertEqual(req.get_header('Xi-api-key'), self.CFG['elevenlabs_key'])
+            self.assertEqual(json.loads(req.data), {'text': "It's 7:05 PM.", 'model_id': 'eleven_flash_v2_5'})
+            self.assertEqual(speech.wav("It's 7:05 PM.", self.CFG, opener=op, cache=d), data)
+            self.assertEqual(len(asked), 1)                            # the second time from the card
+
+    def test_when_elevenlabs_cannot_answer_the_built_in_voice_speaks(self):
+        err = urllib.error.HTTPError('u', 401, 'no', {}, io.BytesIO(b'{"detail":{"status":"quota_exceeded"}}'))
+        op, _ = self.opener(error=err)
+
+        def run(args, **kw):
+            class R:
+                returncode = 0
+                stdout = _espeak_wav()
+            return R()
+        data = speech.wav('Hello.', self.CFG, run=run, opener=op, cache='')
+        with wave.open(io.BytesIO(data)) as w:
+            self.assertEqual(w.getframerate(), 22050)                  # eSpeak's own
+        self.assertEqual(speech.last_error[1], 'No ElevenLabs characters left this month')
+
+    def test_without_a_key_it_is_the_built_in_voice(self):
+        self.assertFalse(speech.natural({'speech_engine': 'elevenlabs'}))
+        self.assertTrue(speech.natural(self.CFG))
+
+    def test_the_words_read_naturally(self):
+        tw = speech.time_words
+        self.assertEqual(tw(datetime(2026, 1, 1, 19, 5), natural=True), '7:05 PM')
+        self.assertEqual(tw(datetime(2026, 1, 1, 21, 0), natural=True), '9 PM')
+        self.assertEqual(speech.alert_words('Tornado Warning', ' until 4:45 PM', True),
+                         'Tornado Warning, until 4:45 PM.')
+
+    def test_the_voice_is_made_off_the_clocks_loop(self):
+        """playing() is true while the voice is being made, so nothing starts
+        over it, and the loop never waits for ElevenLabs."""
+        gate = threading.Event()
+        started = []
+
+        def make(text, cfg):
+            gate.wait(5)
+            return speech.pcm_wav(b'\x00\x00' * 100)
+        p = sound.Player(run=lambda *a, **k: started.append(a) or _Proc())
+        real = sound.sound_card
+        sound.sound_card = lambda cards='/proc/asound/cards': ('plughw:1', 'USB')
+        try:
+            self.assertIsNone(p.speak('hi', dict(self.CFG, sound_out='usb'), make=make))
+            self.assertTrue(p.playing())
+            self.assertEqual(started, [])
+            gate.set()
+            for _ in range(50):
+                if started:
+                    break
+                threading.Event().wait(0.05)
+            self.assertTrue(started)
+        finally:
+            sound.sound_card = real
+
+
+class _Proc:
+    stdin = io.BytesIO()
+
+    def poll(self):
+        return 0
+
+    def wait(self, timeout=None):
+        return 0
+
+
 class Mqtt(unittest.TestCase):
     def test_the_packets(self):
         self.assertEqual(mqtt._varint(321), b'\xc1\x02')
@@ -495,6 +583,22 @@ class Page(unittest.TestCase):
         self.assertIn('Password · saved', page)
         backup = urllib.request.urlopen(self.base + '/backup').read().decode()
         self.assertNotIn('S3cret-pass', backup)
+
+    def test_the_elevenlabs_key_is_kept_and_never_sent_back(self):
+        key = 'sk_' + 'b7' * 20
+        self.post('/voice', {'speech_engine': 'elevenlabs', 'elevenlabs_key': key,
+                             'elevenlabs_voice': 'CwhRBWXzGAHq8TQ4Fs17', 'elevenlabs_model': 'eleven_v4'})
+        self.post('/voice', {'speech_engine': 'elevenlabs', 'elevenlabs_key': '',
+                             'elevenlabs_voice': 'JBFqnCBsd6RMkjVDRZzb', 'elevenlabs_model': 'eleven_v4'})
+        cur = self.live.current()
+        self.assertEqual((cur['elevenlabs_key'], cur['elevenlabs_voice']), (key, 'JBFqnCBsd6RMkjVDRZzb'))
+        page = self.page()
+        self.assertNotIn(key, page)
+        self.assertIn('API key · saved', page)
+        self.assertNotIn(key, urllib.request.urlopen(self.base + '/backup').read().decode())
+        self.post('/voice', {'action': 'forget'})
+        self.assertFalse(self.live.current()['elevenlabs_key'])
+        self.assertEqual(self.live.current()['speech_engine'], 'espeak')
 
     def test_a_test_notification_needs_a_topic(self):
         _, body = self.post('/notify/test', {})

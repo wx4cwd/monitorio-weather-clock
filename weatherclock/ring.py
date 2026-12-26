@@ -212,7 +212,8 @@ class Ring:
             from . import speech
             for event, tier, ends in sorted(new):
                 if tier in tiers and event:
-                    said.append(('speak', speech.alert_words(event, screens.until_text(ends, now, cfg.get('time_format') or '12h'))))
+                    said.append(('speak', speech.alert_words(event, screens.until_text(ends, now, cfg.get('time_format') or '12h'),
+                                                           speech.natural(cfg))))
         self._queue([cfg['alert_sound']] * times + said)
         return cfg['alert_sound']
 
@@ -239,7 +240,7 @@ class Ring:
             return None
         if how == 'say':
             from . import speech
-            item = [('speak', speech.hour_words(now, cfg.get('time_format') or '12h'))]
+            item = [('speak', speech.hour_words(now, cfg.get('time_format') or '12h', speech.natural(cfg)))]
         elif how == 'count':
             item = [cfg.get('chime_sound') or 'bell'] * (now.hour % 12 or 12)
         else:

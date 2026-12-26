@@ -521,6 +521,7 @@ class Player:
         self._open_pin, self._sleep = open_pin, sleep
         self._amp = None           # (pin name, set, close) while a pin switches the amp
         self._turn = 0             # which sound the amp's timer belongs to
+        self._preparing = None     # the turn whose voice is being made (speak)
 
     def ready(self, cfg):
         """Hold the amp's pin (off) when one is set; let it go when not. Cheap
@@ -652,7 +653,7 @@ class Player:
 
     def playing(self):
         with self._lock:
-            return self._proc is not None and self._proc.poll() is None
+            return self._preparing is not None or (self._proc is not None and self._proc.poll() is None)
 
     def stop(self):
         with self._lock:
@@ -700,6 +701,9 @@ class Player:
 
     def speak(self, text, cfg, use='alerts', make=None):
         """Say `text` (speech.py) on a sound card, through Speaker Tuning.
+        The voice is made on its own thread, since ElevenLabs takes up to a
+        second over the internet and the clock's loop must not wait;
+        `playing()` is true meanwhile, so nothing else starts over it.
         Answers why it could not, or None."""
         how, _ = output(cfg, use)
         if how == 'off':
@@ -710,21 +714,40 @@ class Player:
         if not found:
             return 'No sound card found'
         from . import speech
-        data = (make or speech.wav)(text, cfg)
-        if not data:
-            return 'The voice is not installed yet' if not speech.available() else 'Could not make the voice'
-        volume = card_volume(cfg.get('sound_volume') or 100, found[1])
-        if volume < 100:
-            with wave.open(io.BytesIO(data)) as w:
-                rate, frames = w.getframerate(), w.readframes(w.getnframes())
-            a = array.array('h', frames)
-            k = volume / 100
-            data = wav(array.array('h', (int(v * k) for v in a)).tobytes(), rate)
+        if not speech.natural(cfg) and not speech.available() and make is None:
+            return 'The voice is not installed yet'
         self.stop()
-        p = self._card(data, cfg)
         with self._lock:
-            self._proc = p
+            self._turn += 1
+            turn = self._turn
+            self._preparing = turn
+        threading.Thread(target=self._say, args=(text, cfg, make or speech.wav, found[1], turn),
+                         daemon=True).start()
         return None
+
+    def _say(self, text, cfg, make, card_name, turn):
+        try:
+            data = make(text, cfg)
+            if not data or self._turn != turn:            # stopped while the voice was being made
+                return
+            volume = card_volume(cfg.get('sound_volume') or 100, card_name)
+            if volume < 100:
+                with wave.open(io.BytesIO(data)) as w:
+                    rate, frames = w.getframerate(), w.readframes(w.getnframes())
+                k = volume / 100
+                data = wav(array.array('h', (int(v * k) for v in array.array('h', frames))).tobytes(), rate)
+            with self._lock:
+                if self._turn != turn:
+                    return
+            p = self._card(data, cfg)
+            with self._lock:
+                self._proc = p
+        except Exception as e:                            # a voice never stops the clock
+            print('voice: %s' % e, flush=True)
+        finally:
+            with self._lock:
+                if self._preparing == turn:
+                    self._preparing = None
 
     def play_test(self, plan, cfg):
         """Play a Sound Tester sound on the alerts' speaker or the alarm's.

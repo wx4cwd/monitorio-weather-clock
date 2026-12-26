@@ -366,11 +366,21 @@ above 1,000 Hz, where small speakers stay clean.
 set to it) or the Talking Clock card, says the time, the temperature and how
 it feels, the sky, today's forecast high and rain chance, and any warning in
 force. Say the Alert, on the Weather Alert Sound card, reads a new alert out
-after its sound: "Tornado Warning, until 4 45 PM." The voice is eSpeak NG,
-which runs on the board with no internet; an update installs it (about 10
-MB), and if that download fails the update carries on and the next one tries
-again. Talking needs the speaker amp or a USB sound card: a piezo on a pin
-cannot talk.
+after its sound: "Tornado Warning, until 4:45 PM." Talking needs the speaker
+amp or a USB sound card: a piezo on a pin cannot talk. Two voices:
+
+- **ElevenLabs**, a natural voice. Make an API key at elevenlabs.io
+  (Developers, API Keys; Text to Speech is all it needs), pick Voice:
+  ElevenLabs on the Talking Clock card, and type the key there. Pick one of
+  ElevenLabs' stock voices and Best or Fast. Each sentence uses characters
+  from your ElevenLabs plan; sentences said before (the hourly chime's) are
+  kept on the clock and bought once. The key stays on the clock, is never
+  shown again and is left out of backups. When ElevenLabs cannot answer (no
+  internet, no characters left), the built-in voice speaks instead, and the
+  card says why.
+- **Built-In**, eSpeak NG, on the board with no internet. It sounds like a
+  machine. An update installs it (about 10 MB), and if that download fails
+  the update carries on and the next one tries again.
 
 ## Messages and reminders
 

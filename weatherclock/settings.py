@@ -174,6 +174,9 @@ CHOICES = {
     'alert_speak': [(True, 'On'), (False, 'Off')],
     'speech_voice': list(speech.VOICES),
     'speech_speed': list(speech.SPEEDS),
+    'speech_engine': list(speech.ENGINES),
+    'elevenlabs_voice': list(speech.EL_VOICES),
+    'elevenlabs_model': list(speech.EL_MODELS),
     'show_trends': [(True, 'Show'), (False, 'Hide')],
     'ntfy_alerts': [('off', 'Off'), ('warning', 'Warnings'), ('watch', 'Watches'), ('advisory', 'All')],
     'ntfy_restarts': [(True, 'On'), (False, 'Off')],
@@ -288,7 +291,9 @@ LABELS = {
     'alarm_sound': 'Alarm Sound',
     'alarm_minutes': 'Rings For',
     'chime': 'Hourly Chime', 'chime_sound': 'Chime Sound', 'chime_hours': 'Chime Hours',
-    'alert_speak': 'Say the Alert', 'speech_voice': 'Voice', 'speech_speed': 'Speed',
+    'alert_speak': 'Say the Alert', 'speech_voice': 'Built-In Voice', 'speech_speed': 'Speed',
+    'speech_engine': 'Voice', 'elevenlabs_voice': 'ElevenLabs Voice', 'elevenlabs_model': 'Quality',
+    'elevenlabs_key': 'ElevenLabs API Key',
     'show_trends': 'Trend Arrows',
     'ntfy_alerts': 'Weather Alerts', 'ntfy_restarts': 'Unexpected Restarts', 'ntfy_wifi': 'Wi-Fi Resets',
     'ntfy_topic': 'Topic', 'ntfy_server': 'Server',
@@ -310,10 +315,11 @@ TEXT = {
     'mqtt_port': re.compile(r'[1-9][0-9]{0,4}'),
     'mqtt_user': re.compile(r'[A-Za-z0-9_.@-]{1,64}'),
     'mqtt_password': re.compile(r'[\x21-\x7e]{1,128}'),
+    'elevenlabs_key': re.compile(r'[A-Za-z0-9_-]{20,128}'),
 }
 SOUND_KEYS = ('alert_sound', 'alarm_sound', 'alarm2_sound', 'alarm3_sound', 'chime_sound')
-SECRET = ('davis_secret', 'mqtt_password')
-NOT_BACKED_UP = ('davis_key', 'davis_secret', 'mqtt_password')    # the WeatherLink.com keys stay on the clock
+SECRET = ('davis_secret', 'mqtt_password', 'elevenlabs_key')
+NOT_BACKED_UP = ('davis_key', 'davis_secret', 'mqtt_password', 'elevenlabs_key')    # the WeatherLink.com keys stay on the clock
 
 DEFAULTS = {'weather_source': 'auto', 'updates': 'ask', 'location': None}
 
