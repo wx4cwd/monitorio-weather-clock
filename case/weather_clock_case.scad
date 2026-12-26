@@ -31,7 +31,8 @@
 //           Pi's own corner hole: one long screw from underneath goes up through the floor,
 //           the standoff and the board into it. To open the case, take out the four screws.
 //   power_key  The flat power button, printed lying flat: it snaps into the shell's fork.
-//   speaker_cap  The cap that closes the pocket behind the speaker. Prints on its back.
+//   speaker_cap  The cap that closes the pocket behind the speaker (back_volume says how big).
+//           Prints on its open face.
 //   speaker_test  A square of the lid with only the speaker's holder, about 20 min: try the
 //           speaker's fit on it, with the cap, first.
 //   fit_test  The back and right walls with the Pi's standoffs only, about 45 min to print.
@@ -165,7 +166,15 @@ ring_foam  = 3;       // the foam ring on its front edge (8 mm overall with it)
 ring_press = 1.0;     // how much the foam is squeezed: 1 of its 3 mm, so it seals but isn't flat
 ring_clamp = 1.5;     // how far in from the edge the cap presses on the back of the rim. The
                       // speaker's frame must stay flat this far in, or the cap won't seat
-ring_air   = 3;       // the sealed pocket goes this far past the magnet
+ring_air   = 3;       // the cap's pocket goes at least this far past the magnet
+back_volume = 10;     // cm3 of air sealed behind the speaker. More air behind the cone gives a
+                      // fuller sound: past what the cap above holds (about 3.8), a well goes
+                      // down from its back half, over the clock module's battery and the Pi,
+                      // deep enough for this much. 0 = the shallow cap, no well
+ring_well_min = 16;   // the well's back stays this high above the desk: 3 mm over the clock
+                      // module's battery, 7 over the Pi
+ring_well_y = 1;      // the well's inside starts this far behind the speaker's centre: its
+                      // front wall stays behind the Pi's 40-pin header and the wires on it
 ring_grille = 12.5;   // the grille's holes stay inside this radius, inside the foam ring
 ring_at    = [-26.5, 55];   // its centre on the lid
 ring_fit   = 0.3;
@@ -546,7 +555,8 @@ module rtc_pocket() {
 // squeezed to ring_fz; the rim sits below it, inside a short ring that hangs from the lid; the
 // cap closes against the ring's end, pressing on the back of the rim, and screws into two
 // posts beside the ring. A small hole in the cap's side lets the wires out: a dab of glue or
-// Blu-Tack in it keeps the pocket sealed.
+// Blu-Tack in it keeps the pocket sealed. For back_volume, a well goes further down from the
+// cap's back half. The cap's front edge is cut back where it would sit on the screen's plug.
 ring_in  = ring_d + 2 * ring_fit;               // the holder's bore
 ring_od  = ring_in + 2 * 1.6;
 ring_fz  = ring_foam - ring_press;              // the foam, squeezed
@@ -554,6 +564,16 @@ ring_z1  = ring_fz + ring_rim;                  // the back of the rim: where th
 ring_cav = [ring_in - 2 * ring_clamp, ring_depth - ring_rim + ring_air];   // the pocket: across, deep
 ring_cap_t = 1.6;
 ring_cap_h = ring_cav[1] + ring_cap_t;          // the cap, contact face to back
+// the air behind the speaker: the pocket, less the speaker's frame and magnet behind the rim
+// (all of it counted as solid, so the real figure is a little more), then the well under it
+function seg_area(r, d) = r * r * acos(d / r) * PI / 180 - d * sqrt(r * r - d * d);   // a circle past a chord
+ring_mag_r = [(ring_d - 2 * ring_clamp - 1) / 2, 7];
+ring_mag_v = PI * (ring_depth - ring_rim) / 3 * (ring_mag_r[0] ^ 2 + ring_mag_r[0] * ring_mag_r[1] + ring_mag_r[1] ^ 2);
+ring_air0  = PI * (ring_cav[0] / 2) ^ 2 * ring_cav[1] - ring_mag_v;
+ring_well_a = seg_area(ring_cav[0] / 2, ring_well_y);
+ring_well_t = 2;                                // the well's front wall
+ring_well_max = H - wall - ring_z1 - ring_cap_h - ring_well_min;
+ring_well  = back_volume * 1000 <= ring_air0 ? 0 : min(ring_well_max, (back_volume * 1000 - ring_air0) / ring_well_a);
 ring_ear_r = ring_od / 2 + 2.6;                 // the screws, from the centre
 ring_ears  = [45, 225];                         // and their angles
 ring_ear_d = 7;
@@ -573,18 +593,38 @@ module ring_grille_holes() at_ring() for (i = [-5:5], j = [-5:5]) let(x = (i + (
     if (norm([x, y]) < ring_grille - 1) translate([x, y, -wall - 1]) cylinder(d = 2, h = wall + 2, $fn = 16);
 // the cap, in the holder's frame: its contact face at ring_z1, its back at ring_z1 + ring_cap_h
 module ring_cap() difference() {
-    hull() {
-        cylinder(d = ring_od, h = ring_cap_h);
-        for (a = ring_ears) rotate(a) translate([ring_ear_r, 0, 0]) cylinder(d = ring_ear_d, h = ring_cap_h);
+    union() {
+        hull() {
+            cylinder(d = ring_od, h = ring_cap_h);
+            for (a = ring_ears) rotate(a) translate([ring_ear_r, 0, 0]) cylinder(d = ring_ear_d, h = ring_cap_h);
+        }
+        if (ring_well > 0) intersection() {
+            cylinder(d = ring_od, h = ring_cap_h + ring_well);
+            translate([-ring_od, ring_well_y - ring_well_t, 0]) cube([2 * ring_od, ring_od, ring_cap_h + ring_well]);
+        }
     }
-    translate([0, 0, -1]) cylinder(d = ring_cav[0], h = ring_cav[1] + 1);
+    difference() {
+        ring_cavity();
+        in_cap_frame() lcd_plug_zone(1 + 1.2);   // keep 1.2 of wall over the plug
+    }
+    in_cap_frame() lcd_plug_zone(1);             // and 1 mm of air
     for (a = ring_ears) rotate(a) translate([ring_ear_r, 0, 0]) {
         translate([0, 0, -1]) cylinder(d = base_clear, h = ring_cap_h + 2);
         translate([0, 0, ring_head_up]) cylinder(d = base_head[0], h = ring_cap_h);
     }
     rotate(ring_wire_a) translate([ring_cav[0] / 2 - 1, 0, ring_cav[1] / 2]) rotate([0, 90, 0]) cylinder(d = 2.4, h = 10, $fn = 16);
 }
+// the air inside the cap, in its frame
+module ring_cavity() {
+    translate([0, 0, -1]) cylinder(d = ring_cav[0], h = ring_cav[1] + 1);
+    if (ring_well > 0) intersection() {
+        translate([0, 0, -1]) cylinder(d = ring_cav[0], h = ring_cav[1] + ring_well + 1);
+        translate([-ring_od, ring_well_y, -1]) cube([2 * ring_od, ring_od, ring_cav[1] + ring_well + 1]);
+    }
+}
 module ring_cap_placed() at_ring() translate([0, 0, ring_z1]) ring_cap();
+// world shapes into the cap's frame (contact face at z = 0, its back toward +z)
+module in_cap_frame() translate([0, 0, -ring_z1]) mirror([0, 0, 1]) translate([-ring_at[0], -ring_at[1], -(H - wall)]) children();
 // the speaker itself, foam squeezed
 module ring_speaker() at_ring() {
     color("Black") difference() { cylinder(d = ring_d - 0.4, h = ring_fz); translate([0, 0, -1]) cylinder(d = ring_d - 6, h = ring_fz + 2); }
@@ -667,6 +707,9 @@ module lcd() {
         %translate([lcd_x0 + 8 - 1.3, lcd_u0 + lcd_pcb[1] - 2.5 - 1.3, -wall - bezel_h - pcb_t - 20]) cube([43.18 + 2.6, 2.6, 20]);
     }
 }
+// the plug, grown by g, and everything under it: what the speaker cap keeps out of
+module lcd_plug_zone(g) on_face()
+    translate([lcd_x0 + 8 - 1.3 - g, lcd_u0 + lcd_pcb[1] - 2.5 - 1.3 - 30, -wall - bezel_h - pcb_t - 20 - g]) cube([43.18 + 2.6 + 2 * g, 2.6 + 30 + g, 20 + 2 * g]);
 module rtc() {
     x0 = rtc_x0 + rtc_fit / 2; y0 = rtc_y0 + rtc_fit / 2; z0 = wall + rtc_ledge;
     color("MediumBlue") translate([x0, y0, z0]) cube([rtc_size[0], rtc_size[1], pcb_t]);
@@ -754,7 +797,11 @@ assert(speaker != "ring" || ring_at[0] + max(ring_od / 2, max([for (a = ring_ear
 assert(speaker != "ring" || ring_at[1] + min(-ring_od / 2, min([for (a = ring_ears) ring_ear_r * sin(a)]) - ring_ear_d / 2) > (H - wall) * tt + wall / ct + 1, "Ring speaker's seat runs into the screen face");
 assert(speaker != "ring" || ring_at[1] + max(ring_od / 2, max([for (a = ring_ears) ring_ear_r * sin(a)]) + ring_ear_d / 2) < key_y0 - key_fit - 1.6 - 1 || ring_at[0] - ring_reach > ring_x + 2 + 1, "Ring speaker's seat hits the power button's fork");
 assert(speaker != "ring" || ring_cav[0] > ring_d - 2 * ring_clamp - 0.1, "Ring speaker's cap presses past ring_clamp");
-echo(str("Ring speaker: cap's back ", H - wall - ring_z1 - ring_cap_h, " mm above the desk; plug top ", plug_u * ct - plug_w * st, " at y ", plug_y));
+assert(speaker != "ring" || ring_well == 0 || ring_at[1] + ring_well_y - ring_well_t > Yb - 41.4 + 2, "Ring speaker's well hits the Pi's 40-pin header");
+assert(speaker != "ring" || ring_well == 0 || ring_at[1] + ring_well_y - ring_well_t > rtc_y0 + rtc_fit / 2 + 0.5 + 2.54 + 4, "Ring speaker's well hits the clock module's wires");
+echo(str("Ring speaker: cap's back ", H - wall - ring_z1 - ring_cap_h, " mm above the desk", ring_well > 0 ? str(", its well's ", H - wall - ring_z1 - ring_cap_h - ring_well, " (", ring_well, " deep)") : "",
+    "; about ", round((ring_air0 + ring_well * ring_well_a) / 100) / 10, " cm3 of air behind the speaker",
+    back_volume * 1000 > ring_air0 + ring_well * ring_well_a + 50 ? str(" (", back_volume, " won't fit)") : ""));
 
 // the transducer, its 26 mm face taped to the panel
 spk_z1 = H - panel_t;                 // the panel's underside
@@ -841,7 +888,7 @@ if (part == "tray_print") tray();
 if (part == "shell_print") translate([0, 0, H]) rotate([180, 0, 0]) shell();
 if (part == "fit_test_print") fit_test();
 if (part == "speaker_test_print") speaker_test();
-if (part == "cap_print") rotate([180, 0, 0]) translate([0, 0, -ring_cap_h]) ring_cap();   // its back on the plate
+if (part == "cap_print") ring_cap();   // its flat contact face on the plate
 if (part == "key_print") translate([-key_x0, -key_y0, -(power_at[2] - key_t / 2)]) power_key_bar();
 if (part == "key_view") {   // the flat button in place: the shell cut away above it
     color("SteelBlue") tray();

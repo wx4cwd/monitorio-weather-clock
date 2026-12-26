@@ -53,10 +53,11 @@ as power input".
 | `stl/shell_button.stl` | The same top with a hole for the 16 mm button. Print this one instead of `shell.stl` if you want the button. |
 | `stl/power_key.stl` | The flat power button, about 5 minutes. Prints lying flat. |
 | `stl/fit_test.stl` | Only the back and right walls with the Pi's standoffs. **Print this first.** |
-| `stl/speaker_cap.stl` | The cap that screws on behind the speaker and seals the pocket behind it. Prints on its flat back. |
+| `stl/speaker_cap.stl` | The cap that screws on behind the speaker and seals about 10 cm³ of air behind it. Prints on its flat open face. |
+| `stl/speaker_cap_small.stl` | The shallow cap instead, about 4 cm³, with no well. |
 | `stl/speaker_test.stl` | A square of the lid with only the speaker's holder on it, about 20 minutes. Print it with the cap to try the speaker's fit before the shell. |
 | `screw_guide.pdf` | Which screw goes where, with pictures: a page to print and keep by the bench. |
-| `previews/` | The pictures on this page. `section.png` is a cut through the speaker, `clip.png` the clock module's clip, `clock_led.png` where its LED hole is, `wifi.png` the Wi-Fi dongle, `speaker.png` the lid from underneath with the speaker, `speaker_test.png` the test piece, `button.png` the button. |
+| `previews/` | The pictures on this page. `section.png` is a cut through the speaker, `clip.png` the clock module's clip, `clock_led.png` where its LED hole is, `wifi.png` the Wi-Fi dongle, `speaker.png` the lid from underneath with the speaker, `speaker_test.png` the test piece, `speaker_cap.png` the speaker's cap, `button.png` the button. |
 
 ## Print the fit test first
 
@@ -184,6 +185,21 @@ its front, and a small speaker sounds thin.
    1 mm of its 3, enough to seal without flattening it.
 4. Put a dab of hot glue or Blu-Tack in the wire hole, around the wires, so the pocket stays
    sealed.
+
+**The pocket.** More air behind the cone gives a fuller sound, so the cap seals about
+10 cm³ of air behind the speaker (`back_volume`, in cm³). That's counting the speaker's
+frame and magnet as solid, so the real figure is a little more. The cap alone holds about
+4 cm³. For the rest, a well goes 15 mm further down from the cap's back half, over the
+clock module's battery and the Pi. It stays behind the 40-pin header and the wires on it.
+Its back ends 17.6 mm above the desk. Set `back_volume` to 0 for the shallow cap
+(`stl/speaker_cap_small.stl`). Anything in between makes a shallower well. The most that
+fits is about 10.7. The cap prints with its open face on the plate. That face is the one
+that seals against the ring, so it comes out flat. Its inside walls are smooth. A little
+loose polyfill inside is optional.
+
+The cap's front edge is cut back to stay 1 mm clear of the screen's plug.
+
+![The speaker's cap: the shallow part over the speaker and the well behind it](previews/speaker_cap.png)
 
 The cap presses on the back of the speaker's rim, 1.5 mm in from its edge (`ring_clamp`),
 so the cap's pocket is 32.8 mm across. If your speaker's frame steps back sooner than that,
