@@ -3,7 +3,7 @@
 A 3D-printed desk case for a monitor-io box turned weather clock. It holds:
 
 - the Orange Pi One;
-- the monitor-io 16x2 screen (Winstar WH1602B-CFH-JT#, RGB backlight);
+- a 16x2 screen with an RGB backlight (Adafruit 398, black text on a colour backlight);
 - a ZS-042 / HW-84 DS3231 clock module;
 - a speaker: the 8 ohm speaker out of a Ring Chime (2nd gen), sealed in under the lid, and
   an Adafruit MAX98357A I2S amp board;
@@ -74,7 +74,9 @@ If anything is off, measure it, change the matching setting in the `.scad` file,
 the fit test again. The settings to look at are `pi_holes`, `back_ports`, `side_ports`,
 `side_gap` and `back_gap`.
 
-The screen's numbers come from Winstar's own drawing and need no test.
+The screen's numbers come from Adafruit's own drawing and need no test. Solder its header
+on the row of 18 pins along the top edge (pin 1 at the left, seen from the front), not
+the row along the bottom: the case leaves room for the wires at the top.
 
 ## Print settings
 
@@ -271,12 +273,16 @@ To have the hole somewhere else, change `btn_at` in the
 - **Orange Pi One:**
   - 69 x 48 mm and the power wording: Orange Pi's product page and its user manual, v3.2.
   - Hole and port positions: scaled from Orange Pi's official top-view photos.
-- **Screen:** Winstar's WH1602B-CFH-JT# specification, page 9:
+- **Screen:** Adafruit's dimension drawing for product 398 (`rgblcddimensions.gif`, linked
+  from its product page):
   - board 80 x 36;
-  - frame 71.2 x 25.2;
-  - viewing area 66 x 16;
-  - four 2.5 mm holes, 75 x 31 apart;
-  - frame 8.6 mm deep on that sheet, 8.9 mm on later drawings (the posts suit both).
+  - frame 71.3 x 26.3, 4.35 in from the left edge and 5.15 down from the top;
+  - viewing area 64.5 x 16.4, 10.1 down from the top;
+  - four holes 75 x 31 apart, 2.5 in from the edges: 3.2 mm across since 2016, says
+    Adafruit's page (2.5 on the drawing);
+  - the 18-pin row 1.75 mm down from the top edge, pin 1 8 mm in from the left;
+  - frame 8.6 ±0.3 deep, 13.0 overall at most. The posts suit 8.9 (`bezel_h`), so the frame
+    never presses on the window. Caliper yours and set it.
 - **Clock module:** 38 x 22 mm, the size sellers give. Measure yours and change
   `rtc_size` if it differs. Its power LED, measured on one: 12.75 mm from the 6-pin end
   and 3 mm from the right edge, looking down at it battery side up with that end toward

@@ -1,6 +1,6 @@
 // Weather Clock Case
-// A desk wedge for a monitor-io box turned weather clock: an Orange Pi One, the monitor-io
-// 16x2 screen (Winstar WH1602B-CFH-JT#, RGB backlight) and a ZS-042 / HW-84 DS3231 clock
+// A desk wedge for a monitor-io box turned weather clock: an Orange Pi One, a
+// 16x2 screen (Adafruit 398, RGB backlight, black on colour) and a ZS-042 / HW-84 DS3231 clock
 // module. Replaces the original monitor-io case, which covers every port.
 //
 // Layout, from the front: the screen on a face that leans back (20 deg), then the Pi lying
@@ -43,7 +43,7 @@
 // dimensioned one. Holes and ports were scaled from Orange Pi's own top-view photos,
 // good to about +-1 mm, so the openings have extra room (port_fit). Change them below
 // if your calipers disagree, then print fit_test again.
-// The screen's numbers ARE from Winstar's drawing (WH1602B-CFH-JT# spec, page 9).
+// The screen's numbers ARE from Adafruit's drawing for product 398 (rgblcddimensions.gif).
 //
 // Hardware
 //   3x M2 x 6 pan or socket head     Pi to the standoffs (self tapping)
@@ -91,16 +91,24 @@ board_tap = 1.7;   // the Pi's and the amp's screws self tap into their standoff
 dongle   = [8.5, 16.5];   // width, height of the opening at the USB-A port
 dongle_body = [7, 15, 18];  // the reference model: width, height, how far it sticks out
 
-/* [Screen: Winstar WH1602B-CFH-JT#] */
+/* [Screen: Adafruit 398] */
 lcd_pcb   = [80, 36];
 lcd_u0    = 10;    // the board's bottom edge, up the face from its foot
-bezel_h   = 8.9;   // metal frame front to board front: 8.6 on the 2007 sheet, 8.9 on later
-                   // drawings. The posts use 8.9; with an 8.6 frame it floats 0.3 off the glass
-lcd_depth = 13.5;  // overall, frame front to the back of the parts behind the board
-lcd_holes = [75, 31];   // 4x 2.5 mm holes, each 2.5 mm in from both edges
-lcd_va    = [66, 16];   // viewing area
-lcd_va_at = [7.55, 10.3];  // viewing area's left and top edge, from the board's left and top
-lcd_post_d = 4.6;  // the pads are 5.0; the frame starts 4.95 in from the left edge
+bezel_h   = 8.9;   // metal frame front to board front: 8.6 +-0.3 on the drawing. The posts
+                   // use the top of that, so the frame never presses on the window: an 8.6
+                   // frame floats 0.3 off it. Calipered, set it to yours
+lcd_depth = 13.0;  // overall, frame front to the back of the parts behind the board (max)
+lcd_holes = [75, 31];   // 4 holes, each 2.5 mm in from both edges: 3.2 mm across since 2016
+                        // (2.5 on the drawing). The M2 screws' heads still cover them
+lcd_va    = [64.5, 16.4];   // viewing area
+lcd_va_at = [7.75, 10.1];   // viewing area's left and top edge, from the board's left and top
+                            // (centred left to right)
+lcd_frame = [71.3, 26.3];   // the metal frame
+lcd_frame_at = [4.35, 5.15];   // its left and top edge, from the board's
+lcd_pins  = [8, 1.75];  // the 18-pin row along the top edge: pin 1's centre from the board's
+                        // left edge, seen from the front, and the row's from the top edge.
+                        // Solder the header on this row, not the one along the bottom
+lcd_post_d = 4.6;  // clear of the frame, which starts 4.35 in from the left, 5.15 from the top
 m2_tap    = 1.7;
 win_flare = 1.2;   // chamfer around the window, outside
 win_ribs  = 0;     // snap-off ribs across the window that hold its bottom edge up while it
@@ -700,17 +708,17 @@ module pi_one() {
 module lcd() {
     on_face() {
         color("DarkGreen") translate([lcd_x0, lcd_u0, -wall - bezel_h - pcb_t]) cube([lcd_pcb[0], lcd_pcb[1], pcb_t]);
-        color("Silver") translate([lcd_x0 + 4.95, lcd_u0 + lcd_pcb[1] - 5.7 - 25.2, -wall - bezel_h]) cube([71.2, 25.2, bezel_h]);
+        color("Silver") translate([lcd_x0 + lcd_frame_at[0], lcd_u0 + lcd_pcb[1] - lcd_frame_at[1] - lcd_frame[1], -wall - bezel_h]) cube([lcd_frame[0], lcd_frame[1], bezel_h]);
         color("LightGreen") translate([lcd_x0 + lcd_va_at[0], lcd_u0 + lcd_pcb[1] - lcd_va_at[1] - lcd_va[1], -wall - 0.3]) cube([lcd_va[0], lcd_va[1], 0.2]);
         // parts behind the board
         color("DimGray") translate([lcd_x0, lcd_u0, -wall - lcd_depth]) cube([lcd_pcb[0], lcd_pcb[1], lcd_depth - bezel_h - pcb_t]);
         // the harness plug on the 18-pin row along the top edge
-        %translate([lcd_x0 + 8 - 1.3, lcd_u0 + lcd_pcb[1] - 2.5 - 1.3, -wall - bezel_h - pcb_t - 20]) cube([43.18 + 2.6, 2.6, 20]);
+        %translate([lcd_x0 + lcd_pins[0] - 1.3, lcd_u0 + lcd_pcb[1] - lcd_pins[1] - 1.3, -wall - bezel_h - pcb_t - 20]) cube([43.18 + 2.6, 2.6, 20]);
     }
 }
 // the plug, grown by g, and everything under it: what the speaker cap keeps out of
 module lcd_plug_zone(g) on_face()
-    translate([lcd_x0 + 8 - 1.3 - g, lcd_u0 + lcd_pcb[1] - 2.5 - 1.3 - 30, -wall - bezel_h - pcb_t - 20 - g]) cube([43.18 + 2.6 + 2 * g, 2.6 + 30 + g, 20 + 2 * g]);
+    translate([lcd_x0 + lcd_pins[0] - 1.3 - g, lcd_u0 + lcd_pcb[1] - lcd_pins[1] - 1.3 - 30, -wall - bezel_h - pcb_t - 20 - g]) cube([43.18 + 2.6 + 2 * g, 2.6 + 30 + g, 20 + 2 * g]);
 module rtc() {
     x0 = rtc_x0 + rtc_fit / 2; y0 = rtc_y0 + rtc_fit / 2; z0 = wall + rtc_ledge;
     color("MediumBlue") translate([x0, y0, z0]) cube([rtc_size[0], rtc_size[1], pcb_t]);
@@ -744,7 +752,7 @@ assert(back_corner != "screw" || min([for (f = feet) norm([f[0] - corner_at[0], 
 assert(back_corner != "screw" || corner_at[0] + corner_d / 2 < xi1 && corner_at[1] + corner_d / 2 < yi1, "corner post hits a wall");
 assert(back_corner != "screw" || Xb - (9.7 - 3.75) < corner_at[0] - corner_tip / 2 - 0.4, "corner post's foot hits the micro USB jack");
 // the screen's harness plug, its top back corner (the plug model below)
-plug_u = lcd_u0 + lcd_pcb[1] - 2.5 + 1.3;
+plug_u = lcd_u0 + lcd_pcb[1] - lcd_pins[1] + 1.3;
 plug_w = wall + bezel_h + pcb_t + 20;
 plug_y = plug_u * st + plug_w * ct;
 assert(speaker != "transducer" || spk_at[1] - spk_d / 2 > plug_y - 1 || spk_z1 - spk_h > plug_u * ct - plug_w * st + 1, "transducer hits the screen's plug");
