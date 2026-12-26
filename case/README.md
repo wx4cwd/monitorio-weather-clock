@@ -55,7 +55,7 @@ as power input".
 | `stl/fit_test.stl` | Only the back and right walls with the Pi's standoffs. **Print this first.** |
 | `stl/speaker_test.stl` | A square of the lid with only the speaker's holder on it, about 15 minutes. Print it to try the speaker's click before the shell. |
 | `screw_guide.pdf` | Which screw goes where, with pictures: a page to print and keep by the bench. |
-| `previews/` | The pictures on this page. `section.png` is a cut through the speaker, `clip.png` the clock module's clip, `clock_led.png` where its LED hole is, `wifi.png` the Wi-Fi dongle, `speaker.png` the lid from underneath with the speaker, `speaker_test.png` the test piece, `window_ribs.png` the window's snap-off ribs, `button.png` the button. |
+| `previews/` | The pictures on this page. `section.png` is a cut through the speaker, `clip.png` the clock module's clip, `clock_led.png` where its LED hole is, `wifi.png` the Wi-Fi dongle, `speaker.png` the lid from underneath with the speaker, `speaker_test.png` the test piece, `button.png` the button. |
 
 ## Print the fit test first
 
@@ -80,18 +80,11 @@ These are for a Bambu Lab printer with a 0.4 mm nozzle:
 
 - **Filament: PETG.** The H3 chip runs warm, and PLA can soften in a closed box.
 - 0.2 mm layers, 3 walls, 15-20 % infill.
-- **No supports**, on either part.
+- **Supports on the shell, for the screen window only.** The window goes straight through
+  the wall, with a small chamfer outside. Upside down its bottom edge is a 66 mm ceiling, so
+  turn on supports in Bambu Studio and let it support that edge (tree supports, or paint
+  them on just there). The tray needs none.
 - The shell prints upside down, standing on its top, as the STL is laid out.
-- The screen window's edges are bevelled the same all round, about 7 mm out on each side.
-  The bottom edge is the window's ceiling upside down, and at a shallower 45 degree bevel it
-  sagged; at this one it slopes about 50 degrees from flat. The top and sides match it, so
-  the frame looks even.
-- That edge's first layer still starts in mid air, so seven thin ribs (0.8 mm) across the
-  window hold it up while it prints. They sit on the inside of the wall. **After printing,
-  snip them off flush with side cutters** and clean up with a knife or file. Set `win_ribs`
-  to 0 if you'd rather use the slicer's supports.
-
-  ![The window's ribs, seen from inside the shell](previews/window_ribs.png)
 - The speaker's rails under the lid have short overhangs, under 2 mm, that print without
   supports.
 
@@ -115,11 +108,11 @@ to 2.9 and `base_head` to [5.1, 2.7].
 
 ## Putting it together
 
-1. **Screen into the shell.** Snip the seven ribs out of the window first, if you haven't.
-   Set the screen face down onto its four posts, with its pin row at the top, then fit the
-   four M2 screws. Leave its wires on. Then the power button: with the shell still upside
-   down, put the bar's narrow end out through the slot in the left wall from inside, and
-   press its other end into the fork near the middle until it clicks.
+1. **Screen into the shell.** Pull the supports out of the window first. Set the screen
+   face down onto its four posts, with its pin row at the top, then fit the four M2 screws.
+   Leave its wires on. Then the power button: with the shell still upside down, put the
+   bar's narrow end out through the slot in the left wall from inside, and press its other
+   end into the fork near the middle until it clicks.
 2. **Pi into the tray.** Fit the microSD first if you like. Put the Pi on its standoffs,
    ports to the back and right, then fit three M2 x 6 screws. Leave the back right corner's
    hole empty: the long screw goes there in step 7.

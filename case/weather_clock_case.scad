@@ -100,12 +100,9 @@ lcd_va    = [66, 16];   // viewing area
 lcd_va_at = [7.55, 10.3];  // viewing area's left and top edge, from the board's left and top
 lcd_post_d = 4.6;  // the pads are 5.0; the frame starts 4.95 in from the left edge
 m2_tap    = 1.7;
-win_bevel = 70;    // the window's top and side edges slope this far from straight through the
-                   // wall, so looking down at the screen the edge doesn't hide the top row
-win_sill  = 70;    // and its bottom edge: printed upside down it is the window's ceiling, so
-                   // keep it 70 or more. The same as win_bevel, so the frame looks even
-win_ribs  = 7;     // snap-off ribs across the window that hold its bottom edge up while it
-                   // prints (0 = none); cut them off after printing
+win_flare = 1.2;   // chamfer around the window, outside
+win_ribs  = 0;     // snap-off ribs across the window that hold its bottom edge up while it
+                   // prints, if you'd rather not use the slicer's supports there
 win_rib   = [0.8, 1.0];  // each rib's width, and how far it comes out from the inside of the wall
 
 /* [Clock module: ZS-042 / HW-84] */
@@ -335,22 +332,16 @@ module lcd_post_holes() {
 }
 module lcd_window() {
     va0 = [lcd_x0 + lcd_va_at[0], lcd_u0 + lcd_pcb[1] - lcd_va_at[1] - lcd_va[1]];
-    b = wall * tan(win_bevel);
-    b2 = wall * tan(win_sill);
-    // a sloped frame, 70 deg all round. Printed upside down the bottom edge is the window's
-    // ceiling; at 45 deg it was 25 deg from flat and sagged, at win_sill = 70 it is about
-    // 50 deg from flat and builds up without supports. The other edges match it
-    // Even so, the ceiling's first layer starts in mid air along the inside edge, 66 mm wide.
-    // win_ribs thin ribs across the window, on the inside of the wall, hold that edge up while it
-    // prints; snip them off flush with side cutters afterwards
+    // straight through, the size of the screen's viewing area, with a small chamfer outside.
+    // Printed upside down its bottom edge is a 66 mm ceiling: let the slicer support it
     on_face() difference() {
         hull() {
-            translate([va0[0], va0[1], -wall - 1]) cube([lcd_va[0], lcd_va[1], 1]);
-            translate([va0[0] - b, va0[1] - b2, -eps]) cube([lcd_va[0] + 2 * b, lcd_va[1] + b + b2, 1]);
+            translate([va0[0], va0[1], -wall - 1]) cube([lcd_va[0], lcd_va[1], wall + 1 - win_flare]);
+            translate([va0[0] - win_flare, va0[1] - win_flare, -eps]) cube([lcd_va[0] + 2 * win_flare, lcd_va[1] + 2 * win_flare, 1]);
         }
         if (win_ribs > 0) for (i = [1 : win_ribs])
-            translate([va0[0] + i * lcd_va[0] / (win_ribs + 1) - win_rib[0] / 2, va0[1] - b2 - 1, -wall - 2])
-                cube([win_rib[0], lcd_va[1] + b + b2 + 2, 2 + win_rib[1]]);
+            translate([va0[0] + i * lcd_va[0] / (win_ribs + 1) - win_rib[0] / 2, va0[1] - win_flare - 1, -wall - 2])
+                cube([win_rib[0], lcd_va[1] + 2 * win_flare + 2, 2 + win_rib[1]]);
     }
 }
 
