@@ -237,6 +237,34 @@ class Speech(unittest.TestCase):
                          ['ev_flood_watch', 'until', 'day_mon', 'h_6', 'oclock_am'])
         self.assertEqual(self.keys(voicebank.alert_parts('Tornado Warning')), ['evs_tornado_warning'])
 
+    def test_the_test_alert_says_test_then_its_real_name(self):
+        """The test's event is 'Test Tornado Emergency', which is no recording:
+        it is said as 'Test.' and the real alert's name (the owner heard the
+        built-in voice for the whole name, 25 Dec 2026)."""
+        bell = ring.Ring(FakePlayer(), clock=lambda: 0.0)
+        bell.test_alert('emergency')
+        w = bell.with_test({'alerts': []})
+        a = w['alerts'][0]
+        parts = voicebank.spoken_alert(a, None, None, {})
+        self.assertEqual(self.keys(parts), ['test', 'evs_tornado_emergency'])
+
+    def test_your_own_alerts_are_recorded(self):
+        sa = lambda a, cfg=None: self.keys(voicebank.spoken_alert(a, None, None, cfg or {}))
+        self.assertEqual(sa({'kind': 'cold', 'value': 28.4}), ['a_cold', 'degs_28'])
+        self.assertEqual(sa({'kind': 'freezing', 'value': 31}), ['a_freezing', 'degs_31'])
+        self.assertEqual(sa({'kind': 'heat', 'value': 101}), ['a_heat', 'degs_101'])
+        self.assertEqual(sa({'kind': 'wind', 'value': 44.6}), ['a_wind', 'mph_45'])
+        self.assertEqual(sa({'kind': 'rain'}), ['a_rain'])
+        self.assertEqual(sa({'kind': 'pressure'}), ['a_pressure'])
+        # km/h has no recording: the built-in voice says the clock's own words
+        self.assertEqual(sa({'kind': 'wind', 'value': 44.6, 'event': 'High wind, gusts 72 km/h'},
+                            {'wind_unit': 'kmh'}), [None])
+
+    def test_the_clocks_own_alerts_carry_what_to_say(self):
+        from weatherclock import alarms
+        got = alarms.Alarms().check({'temperature_f': 30}, dict(screens.DEFAULTS, alarm_cold=32), 0)
+        self.assertEqual((got[0]['kind'], got[0]['value']), ('freezing', 30))
+
     def test_every_piece_a_sentence_uses_is_one_to_record(self):
         clips = voicebank.clips()
         now = datetime(2026, 12, 25, 0, 0)

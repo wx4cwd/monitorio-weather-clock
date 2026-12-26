@@ -74,6 +74,12 @@ Law Enforcement Warning, Extreme Fire Danger, Low Water Advisory""".replace('\n'
 EVENTS = [x.strip() for x in EVENTS.split(',') if x.strip()]
 
 
+# The clock's own alerts (alarms.py), and the gusts a High Wind alert can say.
+LOCAL = {'cold': 'Cold,', 'freezing': 'Freezing,', 'heat': 'Heat, feels like', 'wind': 'High wind, gusts',
+         'rain': 'Rain started.', 'pressure': 'Pressure falling fast.'}
+MPH = range(10, 101)
+
+
 def slug(text):
     return re.sub(r'[^a-z0-9]+', '_', text.lower()).strip('_')
 
@@ -109,6 +115,11 @@ def clips():
     for p in RAIN:
         out['rain_%d' % p] = chance(p)
     out['in_effect'] = 'is in effect.'
+    out['test'] = 'Test.'
+    for kind, words in LOCAL.items():
+        out['a_' + kind] = words
+    for n in MPH:
+        out['mph_%d' % n] = '%s miles per hour.' % number(n)
     for e in EVENTS:
         out['ev_' + slug(e)] = e + ','
         out['evs_' + slug(e)] = e + '.'
@@ -184,7 +195,10 @@ def clock_parts(now, w, cfg, outlook=None):
             break
     for a in (w or {}).get('alerts') or []:
         if a.get('tier') in ('warning', 'emergency') and a.get('event'):
-            parts += [event_part(a['event']), Part('in_effect', 'is in effect.', STOP)]
+            if a.get('test') and a.get('name'):
+                parts.append(Part('test', 'Test.', COMMA))
+            parts += [event_part(a.get('name') if a.get('test') and a.get('name') else a['event']),
+                      Part('in_effect', 'is in effect.', STOP)]
             break
     return parts
 
@@ -204,6 +218,37 @@ def alert_parts(event, end=None, now=None):
     else:
         parts.append(Part('m%02d_%s' % (m, mark), '%s %s.' % (minute_words(m), mark.upper()), STOP))
     return parts
+
+
+def local_parts(alert, cfg):
+    """One of the clock's own alerts: 'Cold,' + '28 degrees.', 'High wind,
+    gusts' + '45 miles per hour.', or None when it is not one."""
+    kind, value = alert.get('kind'), alert.get('value')
+    if kind not in LOCAL:
+        return None
+    first = Part('a_' + kind, LOCAL[kind].rstrip(','), STOP if LOCAL[kind].endswith('.') else SHORT)
+    if kind in ('rain', 'pressure'):
+        return [first]
+    if value is None:
+        return None
+    if kind == 'wind':
+        n = int(round(value))
+        if (cfg or {}).get('wind_unit', 'mph') not in (None, 'mph') or n not in MPH:
+            return None
+        return [first, Part('mph_%d' % n, '%s miles per hour.' % number(n), STOP)]
+    return [first, _deg(_temp(value, cfg or {}), last=True)]
+
+
+def spoken_alert(alert, end=None, now=None, cfg=None):
+    """What a new alert says: the clock's own alerts and the test alerts in
+    their recorded words ('Test.' before a test's real name), the weather
+    service's by alert_parts."""
+    own = local_parts(alert, cfg)
+    if own:
+        return own
+    if alert.get('test') and alert.get('name'):
+        return [Part('test', 'Test.', COMMA)] + alert_parts(alert['name'], end, now)
+    return alert_parts(alert.get('event') or '', end, now)
 
 
 def hour_parts(now):

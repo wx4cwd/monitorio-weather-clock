@@ -31,22 +31,24 @@ class Alarms:
         out = []
         unit = readings.temp_unit(cfg)
 
-        def add(text):
-            out.append({'event': text, 'tier': 'advisory', 'ends': None, 'local': True})
+        def add(text, kind, value=None):
+            # kind and value (°F, or mph) let the recorded voice say it (voicebank.local_parts)
+            out.append({'event': text, 'tier': 'advisory', 'ends': None, 'local': True, 'kind': kind, 'value': value})
 
         cold = cfg.get('alarm_cold')
         t = station.get('temperature_f')
         if cold is not None and t is not None and t <= cold:
-            add(say('a.freezing' if cold == 32 else 'a.cold', t='%s%s' % (readings.temp(t, cfg), unit)))
+            add(say('a.freezing' if cold == 32 else 'a.cold', t='%s%s' % (readings.temp(t, cfg), unit)),
+                'freezing' if cold == 32 else 'cold', t)
         heat = cfg.get('alarm_heat')
         feels = station.get('feels_like_f', t)
         if heat is not None and feels is not None and feels >= heat:
-            add(say('a.heat', t='%s%s' % (readings.temp(feels, cfg), unit)))
+            add(say('a.heat', t='%s%s' % (readings.temp(feels, cfg), unit)), 'heat', feels)
         wind = cfg.get('alarm_wind')
         gust = station.get('wind_gust_mph') or station.get('wind_mph')
         if wind is not None and gust is not None and gust >= wind:
             unit_w = readings.WIND.get(cfg.get('wind_unit') or 'mph', readings.WIND['mph'])[1]
-            add(say('a.wind', n='%s %s' % (readings.wind(gust, cfg), unit_w)))
+            add(say('a.wind', n='%s %s' % (readings.wind(gust, cfg), unit_w)), 'wind', gust)
         if cfg.get('alarm_rain'):
             raining = (station.get('rain_rate_in_hr') or 0) > 0
             if raining:
@@ -57,7 +59,7 @@ class Alarms:
                     self._wet_since = now_ts if dry_for is not None and dry_for >= RAIN_QUIET else -1
                 self._dry_since = None
                 if self._wet_since >= 0 and now_ts - self._wet_since <= RAIN_SHOW:
-                    add(say('a.rain'))
+                    add(say('a.rain'), 'rain')
             else:
                 self._wet_since = None
                 if self._dry_since is None:
@@ -65,5 +67,5 @@ class Alarms:
         if cfg.get('alarm_pressure') and history is not None:
             fall = history.change('pressure_in_hg', 3 * 3600, now_ts)
             if fall is not None and fall <= -PRESSURE_FALL:
-                add(say('a.pressure'))
+                add(say('a.pressure'), 'pressure')
         return out

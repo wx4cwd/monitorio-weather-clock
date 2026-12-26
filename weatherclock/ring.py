@@ -124,7 +124,7 @@ class Ring:
             self._test = None
             return w
         from .words import say
-        test = {'event': say('a.test', event=TEST_EVENTS[tier]), 'tier': tier, 'test': True,
+        test = {'event': say('a.test', event=TEST_EVENTS[tier]), 'tier': tier, 'test': True, 'name': TEST_EVENTS[tier],
                 'ends': datetime.fromtimestamp(ends, timezone.utc).isoformat()}
         base = dict(w) if w else {'status': 'offline'}
         top = max([base.get('highest_tier') or 'none', tier], key=lambda x: screens.TIER_RANK.get(x, 0))
@@ -210,12 +210,15 @@ class Ring:
         said = []
         if cfg.get('alert_speak'):
             from . import voicebank
-            for event, tier, ends in sorted(new):
+            full = {(a.get('event'), a.get('tier'), a.get('ends')): a
+                    for a in list((w or {}).get('alerts') or []) + list((w or {}).get('local_alerts') or [])}
+            for key in sorted(new):
+                event, tier, ends = key
                 if tier in tiers and event:
                     end = screens.when(ends, now)
                     if end is not None and end <= now.replace(tzinfo=end.tzinfo):
                         end = None                 # an end already past says nothing
-                    said.append(('speak', voicebank.alert_parts(event, end, now)))
+                    said.append(('speak', voicebank.spoken_alert(full.get(key) or {'event': event}, end, now, cfg)))
         self._queue([cfg['alert_sound']] * times + said)
         return cfg['alert_sound']
 
