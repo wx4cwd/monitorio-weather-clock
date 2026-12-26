@@ -634,5 +634,22 @@ class Page(unittest.TestCase):
         self.assertIn('|| echo', text[text.index('espeak-ng'):])
 
 
+    def test_the_log_goes_on_the_card_not_armbians_memory_copy(self):
+        """Armbian's RAM log reaches the card once a day: a freeze lost the
+        night's log. install.sh turns it off, and only that setting."""
+        import subprocess
+        with open(os.path.join(ROOT, 'deploy', 'install.sh')) as f:
+            text = f.read()
+        start = text.index('ramlog=/etc/default/armbian-ramlog')
+        snippet = text[start:text.index('fi\n', start) + 3]
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, 'armbian-ramlog')
+            with open(path, 'w') as f:
+                f.write('ENABLED=true\nSIZE=50M\n')
+            subprocess.run(['sh', '-c', snippet.replace('/etc/default/armbian-ramlog', path)], check=True)
+            with open(path) as f:
+                self.assertEqual(f.read(), 'ENABLED=false\nSIZE=50M\n')
+
+
 if __name__ == '__main__':
     unittest.main()

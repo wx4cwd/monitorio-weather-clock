@@ -90,6 +90,15 @@ mkdir -p /etc/systemd/journald.conf.d /var/log/journal
 install -m 0644 deploy/weather-clock-journald.conf /etc/systemd/journald.conf.d/weather-clock.conf
 [ "$(was /etc/systemd/journald.conf.d/weather-clock.conf)" = "$journal_was" ] \
   || systemctl restart systemd-journald 2>/dev/null || true
+# Armbian keeps /var/log in memory (zram) and copies it to the card only once a
+# day and at a clean shutdown, so the minute's sync above reached memory, not
+# the card: the board froze during Find the Rattle (26 Dec 2026) and every line
+# after that night's copy was gone. Off, /var/log is the card itself. Takes
+# effect at the next start.
+ramlog=/etc/default/armbian-ramlog
+if [ -f "$ramlog" ] && grep -q '^ENABLED=true' "$ramlog"; then
+    sed 's/^ENABLED=true/ENABLED=false/' "$ramlog" > "$ramlog.new" && mv "$ramlog.new" "$ramlog"
+fi
 # The board's button: a short press is the clock's, a long one still shuts
 # down. logind reads this on reload; only when it changed.
 logind_was=$(was /etc/systemd/logind.conf.d/50-weather-clock-logind.conf)
