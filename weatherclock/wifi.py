@@ -30,11 +30,25 @@ That same adapter can go deaf. On 25 Dec 2026 the router dropped it at
 no networks at all, until the adapter was unplugged and plugged back in.
 wpa_supplicant kept trying the whole time; the adapter was the one not
 listening. So the watchdog here does the unplug in software: Wi-Fi down for
-RESET_AFTER seconds resets the adapter (its USB "authorized" switch, which
-drops and re-finds it the way a replug does, firmware and all), and again
-every RESET_EVERY while it stays down, from the second time on reloading the
-driver as well. It does not restart the box: a restart does not cut the
-adapter's power either, so it would add nothing but a blank clock.
+RESET_AFTER seconds turns the adapter's USB port off and on, which drops and
+re-finds it the way a replug does, firmware and all, and again every
+RESET_EVERY while it stays down, from the second time on reloading the driver
+as well.
+
+The first version did that with the adapter's own USB "authorized" switch, and
+the first time it ran for real (26 Dec 2026, 7:22 AM) it took the clock off the
+network for seven hours: turning the switch off made the driver reset the
+adapter, the adapter left the bus, its folder went with it, and there was no
+switch left to turn back on. The port's `disable` switch belongs to the hub,
+not the adapter, so it is still there whatever the adapter does.
+
+And with no adapter at all, nothing was left to retry. Now an adapter that has
+gone missing is looked for again: after GONE_RESCAN the USB controller it hung
+off is restarted (which finds whatever is plugged in, like a replug), again
+every GONE_EVERY, and after GONE_REBOOT the whole clock restarts, at most once
+every REBOOT_GAP, written to the card so a clock with its adapter pulled out
+does not restart forever. A restart does not cut the adapter's power, so it
+does not cure a deaf adapter, but it does bring back one that fell off the bus.
 """
 
 import hashlib
@@ -57,6 +71,12 @@ CONF = RUN + '/wpa_supplicant.conf'
 NOT_FOUND_AFTER = 25          # seconds of looking before "can't find it"
 RESET_AFTER = 180             # seconds of Wi-Fi down before the adapter is reset
 RESET_EVERY = 900             # and again this often while it stays down
+GONE_RESCAN = 30              # seconds with no adapter before its USB controller is restarted
+GONE_EVERY = 300              # and again this often while it stays gone
+GONE_REBOOT = 600             # seconds with no adapter before the clock restarts
+REBOOT_GAP = 6 * 3600         # at most one such restart in this long
+REBOOTED = '/var/lib/weather-clock/wifi-reboot.json'
+WHERE = '/var/lib/weather-clock/wifi-adapter.json'   # where it was last seen, for after a restart
 
 
 # --- checking what the page sends -------------------------------------------
@@ -270,35 +290,163 @@ def cabled(net=NET):
     return False
 
 
-def usb_switch(iface, net=NET):
-    """The adapter's USB "authorized" file, or None when it is not on USB."""
-    dev = os.path.realpath(os.path.join(net, iface, 'device'))    # .../usb2/2-1/2-1:1.0
+def usb_device(iface, net=NET):
+    """The adapter's USB device folder (.../usb2/2-1), or None when it is not on USB."""
+    dev = os.path.realpath(os.path.join(net, iface, 'device'))      # .../usb2/2-1/2-1:1.0
     for d in (dev, os.path.dirname(dev)):
-        path = os.path.join(d, 'authorized')
-        if os.path.exists(path) and os.path.exists(os.path.join(d, 'idVendor')):
-            return path
+        if os.path.exists(os.path.join(d, 'idVendor')):
+            return d
     return None
 
 
-def reset_adapter(iface, reload_driver=False, net=NET, run=subprocess.run, pause=time.sleep):
-    """Unplug and replug the adapter in software. Returns words for the log."""
-    switch = usb_switch(iface, net)
-    if not switch:
+def usb_port(device):
+    """The hub port a USB device is plugged into: the folder (beside the
+    device, under its hub's interface) holding `disable` and a `device` link
+    back to it. None when the kernel offers no port switch."""
+    parent = os.path.dirname(device)
+    try:
+        entries = sorted(os.listdir(parent))
+    except OSError:
+        return None
+    for e in entries:
+        if ':' not in e:
+            continue                                         # hub interfaces are N-M:C.I
+        hub = os.path.join(parent, e)
+        try:
+            ports = sorted(os.listdir(hub))
+        except OSError:
+            continue
+        for p in ports:
+            port = os.path.join(hub, p)
+            if os.path.exists(os.path.join(port, 'disable')) and \
+                    os.path.realpath(os.path.join(port, 'device')) == device:
+                return port
+    return None
+
+
+def usb_controller(device):
+    """The USB host controller a device hangs off, as (its driver's folder,
+    its name), so it can be unbound and bound again. None if not found."""
+    d = device
+    while d and d != os.path.dirname(d):
+        if re.match(r'usb\d+$', os.path.basename(d)):
+            ctrl = os.path.dirname(d)
+            drv = os.path.realpath(os.path.join(ctrl, 'driver'))
+            if os.path.exists(os.path.join(drv, 'bind')):
+                return drv, os.path.basename(ctrl)
+            return None
+        d = os.path.dirname(d)
+    return None
+
+
+def locate(iface, net=NET):
+    """Where the adapter is, remembered while it is here so it can be found
+    again once it is gone: its port, its controller and its driver."""
+    device = usb_device(iface, net)
+    if not device:
+        return None
+    link = os.path.join(net, iface, 'device', 'driver', 'module')
+    module = os.path.basename(os.path.realpath(link)) if os.path.exists(link) else None
+    return {'port': usb_port(device), 'controller': usb_controller(device), 'module': module}
+
+
+def load_where(path=WHERE):
+    try:
+        with open(path) as f:
+            w = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(w, dict):
+        return None
+    ctrl = w.get('controller')
+    w['controller'] = tuple(ctrl) if isinstance(ctrl, list) and len(ctrl) == 2 else None
+    return w
+
+
+def save_where(where, path=WHERE):
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + '.tmp'
+        with open(tmp, 'w') as f:
+            json.dump(where, f)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def _write(path, text):
+    with open(path, 'w') as f:
+        f.write(text)
+
+
+def reset_adapter(where, reload_driver=False, run=subprocess.run, pause=time.sleep):
+    """Unplug and replug the adapter in software, at its USB port. Returns
+    words for the log."""
+    if not where:
         return 'not a USB adapter, left alone'
-    module = None
-    if reload_driver:
-        link = os.path.join(net, iface, 'device', 'driver', 'module')
-        if os.path.exists(link):
-            module = os.path.basename(os.path.realpath(link))
-    with open(switch, 'w') as f:
-        f.write('0')
-    pause(1)
-    if module:
-        run(['modprobe', '-r', module], capture_output=True)
-        run(['modprobe', module], capture_output=True)
-    with open(switch, 'w') as f:
-        f.write('1')
-    return 'reset' + (' and reloaded %s' % module if module else '')
+    port = where.get('port')
+    if not port:
+        return restart_controller(where, pause=pause)
+    module = where.get('module') if reload_driver else None
+    _write(os.path.join(port, 'disable'), '1')
+    try:
+        pause(1)
+        if module:
+            run(['modprobe', '-r', module], capture_output=True)
+            run(['modprobe', module], capture_output=True)
+    finally:
+        _write(os.path.join(port, 'disable'), '0')          # always back on
+    return 'reset at its USB port' + (' and reloaded %s' % module if module else '')
+
+
+def restart_controller(where, pause=time.sleep):
+    """Restart the USB controller the adapter hung off, which looks again for
+    everything plugged into it. Returns words for the log."""
+    ctrl = where.get('controller') if where else None
+    if not ctrl:
+        return 'no USB controller to restart'
+    drv, name = ctrl
+    try:
+        _write(os.path.join(drv, 'unbind'), name)
+    except OSError:
+        pass                                                  # already unbound: bind it
+    pause(2)
+    _write(os.path.join(drv, 'bind'), name)
+    return 'USB controller %s restarted' % name
+
+
+def gone_action(gone_since, last_rescan, now, last_reboot):
+    """What to do about an adapter that has gone missing: None, 'rescan' or
+    'reboot'."""
+    if gone_since is None:
+        return None
+    if now - gone_since >= GONE_REBOOT and (last_reboot is None or now - last_reboot >= REBOOT_GAP):
+        return 'reboot'
+    if now - gone_since < GONE_RESCAN:
+        return None
+    if last_rescan is None or last_rescan < gone_since or now - last_rescan >= GONE_EVERY:
+        return 'rescan'
+    return None
+
+
+def read_reboot(path=REBOOTED):
+    try:
+        with open(path) as f:
+            t = json.load(f).get('at')
+        return float(t) if isinstance(t, (int, float)) else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def reboot(path=REBOOTED, clock=time.time, run=subprocess.run):
+    """Restart the clock, writing down when first (to the card, so the gap
+    holds across the restart)."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w') as f:
+        json.dump({'at': clock()}, f)
+        f.flush()
+        os.fsync(f.fileno())
+    run(['systemctl', 'reboot'])
 
 
 class Ctrl:
@@ -372,8 +520,14 @@ def address(iface):
 
 
 class Service:
-    def __init__(self, log=print, reset=reset_adapter, cable=cabled, clock=time.time):
+    def __init__(self, log=print, reset=reset_adapter, cable=cabled, clock=time.time,
+                 rescan=restart_controller, restart=reboot, rebooted=read_reboot):
         self.log, self.reset, self.cable, self.clock = log, reset, cable, clock
+        self.rescan, self.restart, self.rebooted = rescan, restart, rebooted
+        self.where = load_where()         # the adapter's USB port and controller, once seen
+        self.remember = save_where
+        self.gone_since = None            # when the adapter went missing
+        self.last_rescan = None
         self.down_since = None
         self.last_reset = None
         self.resets = 0                   # this outage
@@ -414,6 +568,10 @@ class Service:
         self.ctrl = Ctrl(path)
         self.events = Ctrl(path, attach=True)
         self.iface, self.since, self.wrong_key, self.last_scan = iface, time.time(), False, 0
+        where = locate(iface)
+        if where and where != self.where:
+            self.where = where
+            self.remember(where)
         self.log('Wi-Fi: watching %s' % iface)
 
     def apply(self, entry):
@@ -502,22 +660,45 @@ class Service:
         if state == 'connected' or not self.saved:
             if self.resets and state == 'connected':
                 self.log('Wi-Fi: back after %d reset%s' % (self.resets, '' if self.resets == 1 else 's'))
-            self.down_since, self.resets = None, 0
+            self.down_since, self.resets, self.gone_since = None, 0, None
             return
         if self.down_since is None:
             self.down_since = now
-        if not self.iface or not reset_due(state, self.down_since, self.last_reset, now, self.cable()):
+        if not self.iface:
+            self.watch_gone(now)
+            return
+        self.gone_since = None
+        if not reset_due(state, self.down_since, self.last_reset, now, self.cable()):
             return
         iface = self.iface
         self.stop()
         self.iface = None
         try:
-            done = self.reset(iface, reload_driver=self.resets >= 1)
+            done = self.reset(self.where, reload_driver=self.resets >= 1)
         except OSError as e:
             done = 'reset failed: %s' % e
         self.resets += 1
         self.last_reset = self.reset_at = now
         self.log('Wi-Fi: down %d minutes, adapter %s' % ((now - self.down_since) // 60, done))
+
+    def watch_gone(self, now):
+        """No adapter at all (it fell off the bus, or was pulled out)."""
+        if self.cable():
+            self.gone_since = None
+            return
+        if self.gone_since is None:
+            self.gone_since = now
+        act = gone_action(self.gone_since, self.last_rescan, now, self.rebooted())
+        if act == 'rescan':
+            try:
+                done = self.rescan(self.where)
+            except OSError as e:
+                done = 'USB controller restart failed: %s' % e
+            self.last_rescan = now
+            self.log('Wi-Fi: adapter missing %d seconds, %s' % (now - self.gone_since, done))
+        elif act == 'reboot':
+            self.log('Wi-Fi: adapter missing %d minutes, restarting the clock' % ((now - self.gone_since) // 60))
+            self.restart()
 
 
 def write_status(status):

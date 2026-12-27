@@ -83,8 +83,9 @@ class Watchdog(unittest.TestCase):
     def run_service(self, states, cable=False):
         resets, logs, now = [], [], [0]
         svc = wifi.Service(log=logs.append, cable=lambda: cable, clock=lambda: now[0],
-                           reset=lambda iface, reload_driver: resets.append((iface, reload_driver)) or 'reset')
+                           reset=lambda where, reload_driver: resets.append((where, reload_driver)) or 'reset')
         svc.saved = {'ssid': 'Home'}
+        svc.where = 'wlx0'
         svc.stop = lambda: None
         for t, state in states:
             now[0] = t
@@ -96,7 +97,7 @@ class Watchdog(unittest.TestCase):
         A, E = wifi.RESET_AFTER, wifi.RESET_EVERY
         svc, resets, logs = self.run_service([(0, 'connected'), (10, 'not_found'), (10 + A, 'not_found'),
                                               (10 + A + 60, 'not_found'), (10 + A + E, 'not_found')])
-        self.assertEqual(resets, [('wlx0', False), ('wlx0', True)])
+        self.assertEqual(resets, [('wlx0', False), ('wlx0', True)])  # where, reload
         self.assertEqual(svc.resets, 2)
         svc.watch({'state': 'connected'})
         self.assertEqual(svc.resets, 0)
@@ -109,28 +110,140 @@ class Watchdog(unittest.TestCase):
         _, resets, _ = self.run_service([(0, 'wrong_password'), (A * 3, 'wrong_password')])
         self.assertEqual(resets, [])
 
-    def test_the_reset_flips_the_usb_switch_off_then_on(self):
+    def fake_usb(self):
+        """A /sys shaped like the clock's: the adapter 2-1 on root hub usb2,
+        its port usb2-port1 under the hub's interface 2-0:1.0, the
+        controller 1c1b000.usb bound to ehci-platform."""
         d = tempfile.mkdtemp()
-        usb = os.path.join(d, 'devices', '2-1')
+        ctrl = os.path.join(d, 'devices', '1c1b000.usb')
+        usb = os.path.join(ctrl, 'usb2', '2-1')
         os.makedirs(os.path.join(usb, '2-1:1.0'))
-        for name, text in (('authorized', '1'), ('idVendor', '0bda')):
-            with open(os.path.join(usb, name), 'w') as f:
-                f.write(text)
+        with open(os.path.join(usb, 'idVendor'), 'w') as f:
+            f.write('0bda')
+        port = os.path.join(ctrl, 'usb2', '2-0:1.0', 'usb2-port1')
+        os.makedirs(port)
+        with open(os.path.join(port, 'disable'), 'w') as f:
+            f.write('0')
+        os.symlink(usb, os.path.join(port, 'device'))
+        drv = os.path.join(d, 'drivers', 'ehci-platform')
+        os.makedirs(drv)
+        for name in ('bind', 'unbind'):
+            open(os.path.join(drv, name), 'w').close()
+        os.symlink(drv, os.path.join(ctrl, 'driver'))
         net = os.path.join(d, 'net')
         os.makedirs(os.path.join(net, 'wlx0'))
         os.symlink(os.path.join(usb, '2-1:1.0'), os.path.join(net, 'wlx0', 'device'))
+        return d, net, usb, port, drv
+
+    def test_finds_the_adapters_port_and_controller(self):
+        d, net, usb, port, drv = self.fake_usb()
+        where = wifi.locate('wlx0', net)
+        self.assertEqual(where['port'], os.path.realpath(port))
+        self.assertEqual(where['controller'], (os.path.realpath(drv), '1c1b000.usb'))
+        os.makedirs(os.path.join(net, 'eth0'))
+        self.assertIsNone(wifi.locate('eth0', net))
+        self.assertEqual(wifi.reset_adapter(None), 'not a USB adapter, left alone')
+
+    def test_the_reset_turns_the_port_off_then_on(self):
+        d, net, usb, port, drv = self.fake_usb()
         seen = []
-        real_open = open
 
         def pause(_):
-            with real_open(os.path.join(usb, 'authorized')) as f:
+            with open(os.path.join(port, 'disable')) as f:
                 seen.append(f.read())
-        self.assertEqual(wifi.reset_adapter('wlx0', net=net, pause=pause), 'reset')
-        with open(os.path.join(usb, 'authorized')) as f:
+        self.assertEqual(wifi.reset_adapter(wifi.locate('wlx0', net), pause=pause), 'reset at its USB port')
+        with open(os.path.join(port, 'disable')) as f:
             seen.append(f.read())
-        self.assertEqual(seen, ['0', '1'])
-        os.makedirs(os.path.join(net, 'eth0'))
-        self.assertEqual(wifi.reset_adapter('eth0', net=net), 'not a USB adapter, left alone')
+        self.assertEqual(seen, ['1', '0'])
+
+    def test_the_port_comes_back_on_even_when_the_adapter_leaves_the_bus(self):
+        """26 Dec 2026: turning the adapter off made it leave the bus, its
+        folder went with it, and the old reset had nothing left to turn back
+        on. The port is the hub's, so it is still there."""
+        import shutil
+        d, net, usb, port, drv = self.fake_usb()
+        where = wifi.locate('wlx0', net)
+        wifi.reset_adapter(where, pause=lambda _: shutil.rmtree(usb))
+        with open(os.path.join(port, 'disable')) as f:
+            self.assertEqual(f.read(), '0')
+
+    def test_the_port_comes_back_on_even_when_the_driver_reload_fails(self):
+        d, net, usb, port, drv = self.fake_usb()
+        where = dict(wifi.locate('wlx0', net), module='rtl8xxxu')
+
+        def run(*a, **k):
+            raise OSError('no modprobe')
+        with self.assertRaises(OSError):
+            wifi.reset_adapter(where, reload_driver=True, run=run, pause=lambda _: None)
+        with open(os.path.join(port, 'disable')) as f:
+            self.assertEqual(f.read(), '0')
+
+    def test_restarting_the_controller_unbinds_then_binds_it(self):
+        d, net, usb, port, drv = self.fake_usb()
+        where = wifi.locate('wlx0', net)
+        self.assertEqual(wifi.restart_controller(where, pause=lambda _: None), 'USB controller 1c1b000.usb restarted')
+        for name in ('unbind', 'bind'):
+            with open(os.path.join(drv, name)) as f:
+                self.assertEqual(f.read(), '1c1b000.usb')
+        self.assertEqual(wifi.restart_controller(None), 'no USB controller to restart')
+
+    def test_where_it_was_survives_a_restart(self):
+        d, net, usb, port, drv = self.fake_usb()
+        path = os.path.join(d, 'lib', 'wifi-adapter.json')
+        where = wifi.locate('wlx0', net)
+        wifi.save_where(where, path)
+        self.assertEqual(wifi.load_where(path), where)
+        self.assertIsNone(wifi.load_where(os.path.join(d, 'nothing.json')))
+
+    def test_what_to_do_about_a_missing_adapter(self):
+        act = wifi.gone_action
+        R, E, B, G = wifi.GONE_RESCAN, wifi.GONE_EVERY, wifi.GONE_REBOOT, wifi.REBOOT_GAP
+        self.assertIsNone(act(None, None, 1000, None))                     # not missing
+        self.assertIsNone(act(0, None, R - 1, None))                        # give it a moment
+        self.assertEqual(act(0, None, R, None), 'rescan')
+        self.assertIsNone(act(0, R, R + E - 1, None))                       # waits between rescans
+        self.assertEqual(act(0, R, R + E, None), 'rescan')
+        self.assertEqual(act(0, R, B, None), 'reboot')
+        self.assertNotEqual(act(10 ** 6, R, 10 ** 6 + B, 10 ** 6 - 60), 'reboot')   # restarted lately
+        self.assertEqual(act(10 ** 6, R, 10 ** 6 + B, 10 ** 6 - G), 'reboot')
+
+    def run_gone(self, times, cable=False, rebooted=None):
+        logs, rescans, reboots, now = [], [], [], [0]
+        svc = wifi.Service(log=logs.append, cable=lambda: cable, clock=lambda: now[0],
+                           rescan=lambda where: rescans.append(now[0]) or 'USB controller restarted',
+                           restart=lambda: reboots.append(now[0]), rebooted=lambda: rebooted)
+        svc.saved = {'ssid': 'Home'}
+        svc.where = {'port': None, 'controller': ('drv', '1c1b000.usb'), 'module': None}
+        for t in times:
+            now[0] = t
+            svc.iface = None
+            svc.watch({'state': 'none'})
+        return svc, rescans, reboots, logs
+
+    def test_a_missing_adapter_is_looked_for_then_the_clock_restarts(self):
+        """The 7-hour outage: with no adapter, nothing was ever tried again."""
+        R, E, B = wifi.GONE_RESCAN, wifi.GONE_EVERY, wifi.GONE_REBOOT
+        svc, rescans, reboots, logs = self.run_gone(range(0, B + 1, 10))
+        self.assertEqual(rescans, [R, R + E])
+        self.assertEqual(reboots, [B])
+        self.assertTrue(any('restarting the clock' in m for m in logs))
+        svc.watch({'state': 'connected'})
+        self.assertIsNone(svc.gone_since)
+
+    def test_no_restart_with_the_cable_in_or_after_a_recent_one(self):
+        B = wifi.GONE_REBOOT
+        _, rescans, reboots, _ = self.run_gone(range(0, B + 1, 10), cable=True)
+        self.assertEqual((rescans, reboots), ([], []))
+        _, rescans, reboots, _ = self.run_gone(range(10 ** 6, 10 ** 6 + B + 1, 10), rebooted=10 ** 6 - 60)
+        self.assertEqual(reboots, [])
+        self.assertTrue(rescans)
+
+    def test_the_restart_is_written_down_first(self):
+        d = tempfile.mkdtemp()
+        path = os.path.join(d, 'lib', 'wifi-reboot.json')
+        ran = []
+        wifi.reboot(path, clock=lambda: 1234.0, run=lambda cmd: ran.append((cmd, wifi.read_reboot(path))))
+        self.assertEqual(ran, [(['systemctl', 'reboot'], 1234.0)])
 
     def test_a_cable_counts_only_with_a_link_on_a_real_port(self):
         d = tempfile.mkdtemp()

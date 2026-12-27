@@ -632,6 +632,12 @@ USB adapters can stop hearing any network after the router drops them, and
 this brings them back. It never happens while the cable is in, or when the
 network turned down the password.
 
+If the adapter disappears altogether, the clock restarts its USB connection
+after 30 seconds (again every 5 minutes), which finds whatever is plugged in.
+If it is still missing after 10 minutes, the whole clock restarts, at most
+once every 6 hours, so a clock with its adapter pulled out does not keep
+restarting.
+
 The clock can't make its own setup network yet, so the first setup needs the
 cable. That needs an adapter whose driver supports access-point mode, and the
 RTL8188EUS adapter's driver does not.
